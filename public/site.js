@@ -19,7 +19,7 @@ var m=document.getElementById('msg');if(m)m.addEventListener('input',function(){
 // forms: send to /api/enquiry
 document.querySelectorAll('form[data-kind]').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();
 var btn=f.querySelector('button[type=submit]'),d={},k=f.dataset.kind;new FormData(f).forEach(function(v,key){d[key]=v});
-var map={Name:'name',Business:'business',Email:'email',Phone:'phone',Where:'place',Areas:'place',Contact:'email',Details:'details',Experience:'details','Found us':'source',Insurance:'insurance',website:'website'};
+var map={Name:'name',Business:'business',Email:'email',Phone:'phone',Where:'place',Areas:'place',Contact:'email',Details:'details',Country:'country',Experience:'details','Found us':'source',Insurance:'insurance',website:'website'};
 var o={kind:k};Object.keys(d).forEach(function(x){var m=map[x]||x;o[m]=o[m]?o[m]+' | '+d[x]:d[x]});
 if(k==='cleaner'){o.details='Insurance: '+(d.Insurance||'')+'. '+(d.Experience||'');o.phone=/@/.test(d.Contact||'')?'':d.Contact;o.email=/@/.test(d.Contact||'')?d.Contact:''}
 var old=btn.textContent;btn.disabled=true;btn.textContent='Sending...';
