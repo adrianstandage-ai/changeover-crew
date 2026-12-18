@@ -1,0 +1,125 @@
+/* Changeover Crew: enquiry form + small CRM (D1) + passwordless admin login (magic link by email).
+   Bindings: DB (D1), MAIL (send_email, one verified destination = the owner), ASSETS (static site). */
+import { EmailMessage } from "cloudflare:email";
+import { ADMIN_HTML } from "./admin.js";
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const hex = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, "0")).join(""); };
+const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store", ...h } });
+const b64 = s => btoa(unescape(encodeURIComponent(s))).replace(/.{1,76}/g, "$&\r\n");
+const encH = s => `=?UTF-8?B?${btoa(unescape(encodeURIComponent(s)))}?=`;
+const STATUSES = ["new", "contacted", "matched", "won", "lost"];
+const KINDS = ["host", "cleaner"];
+
+let ready;
+function ensure(env) {
+  return ready || (ready = env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS tokens(t TEXT PRIMARY KEY, exp INTEGER)`)
+  ]));
+}
+async function secret(env) {
+  let r = await env.DB.prepare("SELECT v FROM settings WHERE k='secret'").first();
+  if (!r) { await env.DB.prepare("INSERT OR IGNORE INTO settings(k,v) VALUES('secret',?)").bind(hex(32)).run(); r = await env.DB.prepare("SELECT v FROM settings WHERE k='secret'").first(); }
+  return r.v;
+}
+async function sign(env, msg) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(await secret(env)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)))].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+const same = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
+async function authed(env, req) {
+  const m = /(?:^|; )cc_s=([^;]+)/.exec(req.headers.get("cookie") || "");
+  if (!m) return false;
+  const [exp, sig] = m[1].split(".");
+  return Number(exp) > Date.now() && same(sig || "", await sign(env, "s" + exp));
+}
+async function sendMail(env, to, subject, text) {
+  const from = env.FROM_EMAIL, bd = "b" + hex(8);
+  const raw = [`From: ${encH(env.SITE_NAME)} <${from}>`, `To: <${to}>`, `Subject: ${encH(subject)}`, `Message-ID: <${hex(12)}@${from.split("@")[1]}>`, `Date: ${new Date().toUTCString()}`, "MIME-Version: 1.0",
+    'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", b64(text)].join("\r\n");
+  await env.MAIL.send(new EmailMessage(from, to, raw));
+}
+const clip = (v, n) => String(v ?? "").trim().slice(0, n);
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), p = url.pathname;
+    if (!(p.startsWith("/api/") || p.startsWith("/admin"))) return env.ASSETS.fetch(req);
+    try { await ensure(env); } catch (e) { return json({ error: "setup" }, 500); }
+
+    // public enquiry (host or cleaning team)
+    if (p === "/api/enquiry" && req.method === "POST") {
+      let d; try { d = await req.json(); } catch { return json({ error: "bad" }, 400); }
+      if (d.website) return json({ ok: true }); // honeypot
+      const kind = KINDS.includes(d.kind) ? d.kind : "host";
+      const c = { name: clip(d.name, 120), business: clip(d.business, 160), email: clip(d.email, 200), phone: clip(d.phone, 60), place: clip(d.place, 160), country: clip(d.country, 80), details: clip(d.details, 2000), source: clip(d.source, 80) };
+      if (!c.name || (!c.email && !c.phone)) return json({ error: "Please give a name and an email or phone." }, 400);
+      if (c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) return json({ error: "That email doesn't look right." }, 400);
+      const now = new Date().toISOString();
+      const r = await env.DB.prepare("INSERT INTO contacts(kind,name,business,email,phone,place,country,details,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(kind, c.name, c.business, c.email, c.phone, c.place, c.country, c.details, c.source, now, now).run();
+      try {
+        await sendMail(env, env.ADMIN_EMAIL, `New ${kind} enquiry: ${c.name}${c.place ? " (" + c.place + ")" : ""}`,
+          `New ${kind} enquiry #${r.meta.last_row_id}\n\nName: ${c.name}\nBusiness: ${c.business}\nEmail: ${c.email}\nPhone: ${c.phone}\nWhere: ${c.place} ${c.country}\nHow they found us: ${c.source}\n\n${c.details}\n\nOpen the list: ${env.SITE_URL}/admin`);
+      } catch (e) { /* saved anyway; it will still be in the list */ }
+      return json({ ok: true });
+    }
+
+    // admin login by emailed link
+    if (p === "/api/admin/login" && req.method === "POST") {
+      let d = {}; try { d = await req.json(); } catch {}
+      if (String(d.email || "").trim().toLowerCase() === env.ADMIN_EMAIL.toLowerCase()) {
+        const t = hex(24);
+        await env.DB.prepare("DELETE FROM tokens WHERE exp < ?").bind(Date.now()).run();
+        await env.DB.prepare("INSERT INTO tokens(t,exp) VALUES(?,?)").bind(t, Date.now() + 15 * 60e3).run();
+        try { await sendMail(env, env.ADMIN_EMAIL, "Your Changeover Crew login link", `Tap to open your list (works for 15 minutes, once):\n${env.SITE_URL}/admin/verify?t=${t}`); } catch (e) { return json({ error: "Could not send the email yet. Check Email Routing is set up." }, 500); }
+      }
+      return json({ ok: true });
+    }
+    if (p === "/admin/verify") {
+      const t = url.searchParams.get("t") || "";
+      const row = await env.DB.prepare("SELECT t FROM tokens WHERE t=? AND exp>?").bind(t, Date.now()).first();
+      if (!row) return new Response("This link has expired. Go to /admin and ask for a new one.", { status: 400, headers: { "content-type": "text/plain" } });
+      await env.DB.prepare("DELETE FROM tokens WHERE t=?").bind(t).run();
+      const exp = Date.now() + 30 * 864e5;
+      return new Response(null, { status: 302, headers: { location: "/admin", "set-cookie": `cc_s=${exp}.${await sign(env, "s" + exp)}; Path=/; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Lax` } });
+    }
+    if (p === "/admin") return new Response(ADMIN_HTML, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+
+    // everything below needs login
+    if (!(await authed(env, req))) return json({ error: "login" }, 401);
+    if (p === "/api/admin/logout") return json({ ok: true }, 200, { "set-cookie": "cc_s=; Path=/; Max-Age=0; HttpOnly; Secure" });
+    if (p === "/api/admin/list") {
+      const r = await env.DB.prepare("SELECT * FROM contacts ORDER BY id DESC LIMIT 1000").all();
+      return json({ rows: r.results, statuses: STATUSES });
+    }
+    if (p === "/api/admin/save" && req.method === "POST") {
+      const d = await req.json(), now = new Date().toISOString();
+      const f = { kind: KINDS.includes(d.kind) ? d.kind : "host", status: STATUSES.includes(d.status) ? d.status : "new", name: clip(d.name, 120), business: clip(d.business, 160), email: clip(d.email, 200), phone: clip(d.phone, 60), place: clip(d.place, 160), country: clip(d.country, 80), details: clip(d.details, 2000), source: clip(d.source, 80), matched_with: clip(d.matched_with, 200), notes: clip(d.notes, 4000), follow_up: clip(d.follow_up, 10) };
+      if (d.id) {
+        await env.DB.prepare("UPDATE contacts SET kind=?,status=?,name=?,business=?,email=?,phone=?,place=?,country=?,details=?,source=?,matched_with=?,notes=?,follow_up=?,updated_at=? WHERE id=?")
+          .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, now, d.id).run();
+      } else {
+        await env.DB.prepare("INSERT INTO contacts(kind,status,name,business,email,phone,place,country,details,source,matched_with,notes,follow_up,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+          .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, now, now).run();
+      }
+      return json({ ok: true });
+    }
+    if (p === "/api/admin/delete" && req.method === "POST") { const d = await req.json(); await env.DB.prepare("DELETE FROM contacts WHERE id=?").bind(d.id).run(); return json({ ok: true }); }
+    return json({ error: "not found" }, 404);
+  },
+
+  // daily nudge: anyone with a follow-up date today or earlier who isn't won/lost
+  async scheduled(event, env) {
+    await ensure(env);
+    const today = new Date().toISOString().slice(0, 10);
+    const r = await env.DB.prepare("SELECT kind,name,place,follow_up FROM contacts WHERE follow_up!='' AND follow_up<=? AND status NOT IN ('won','lost') ORDER BY follow_up").bind(today).all();
+    const n = new Date().toISOString().slice(0, 10) === today ? r.results : [];
+    const fresh = await env.DB.prepare("SELECT COUNT(*) c FROM contacts WHERE status='new'").first();
+    if (!n.length && !fresh.c) return;
+    await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${n.length} to follow up, ${fresh.c} new`,
+      (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (fresh.c ? `${fresh.c} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
+  }
+};
