@@ -17,7 +17,7 @@ function ensure(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS tokens(t TEXT PRIMARY KEY, exp INTEGER)`)
-  ]));
+  ]).then(async () => { for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
 }
 async function secret(env) {
   let r = await env.DB.prepare("SELECT v FROM settings WHERE k='secret'").first();
@@ -97,13 +97,13 @@ export default {
     }
     if (p === "/api/admin/save" && req.method === "POST") {
       const d = await req.json(), now = new Date().toISOString();
-      const f = { kind: KINDS.includes(d.kind) ? d.kind : "host", status: STATUSES.includes(d.status) ? d.status : "new", name: clip(d.name, 120), business: clip(d.business, 160), email: clip(d.email, 200), phone: clip(d.phone, 60), place: clip(d.place, 160), country: clip(d.country, 80), details: clip(d.details, 2000), source: clip(d.source, 80), matched_with: clip(d.matched_with, 200), notes: clip(d.notes, 4000), follow_up: clip(d.follow_up, 10) };
+      const f = { kind: KINDS.includes(d.kind) ? d.kind : "host", status: STATUSES.includes(d.status) ? d.status : "new", name: clip(d.name, 120), business: clip(d.business, 160), email: clip(d.email, 200), phone: clip(d.phone, 60), place: clip(d.place, 160), country: clip(d.country, 80), details: clip(d.details, 2000), source: clip(d.source, 80), currency: clip(d.currency, 3).toUpperCase(), job_value: Number(d.job_value) || 0, fee_due: Number(d.fee_due) || 0, fee_paid: Number(d.fee_paid) || 0, matched_with: clip(d.matched_with, 200), notes: clip(d.notes, 4000), follow_up: clip(d.follow_up, 10) };
       if (d.id) {
-        await env.DB.prepare("UPDATE contacts SET kind=?,status=?,name=?,business=?,email=?,phone=?,place=?,country=?,details=?,source=?,matched_with=?,notes=?,follow_up=?,updated_at=? WHERE id=?")
-          .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, now, d.id).run();
+        await env.DB.prepare("UPDATE contacts SET kind=?,status=?,name=?,business=?,email=?,phone=?,place=?,country=?,details=?,source=?,matched_with=?,notes=?,follow_up=?,currency=?,job_value=?,fee_due=?,fee_paid=?,updated_at=? WHERE id=?")
+          .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, f.currency, f.job_value, f.fee_due, f.fee_paid, now, d.id).run();
       } else {
-        await env.DB.prepare("INSERT INTO contacts(kind,status,name,business,email,phone,place,country,details,source,matched_with,notes,follow_up,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-          .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, now, now).run();
+        await env.DB.prepare("INSERT INTO contacts(kind,status,name,business,email,phone,place,country,details,source,matched_with,notes,follow_up,currency,job_value,fee_due,fee_paid,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+          .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, f.currency, f.job_value, f.fee_due, f.fee_paid, now, now).run();
       }
       return json({ ok: true });
     }
