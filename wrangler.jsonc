@@ -6,5 +6,5 @@
   "d1_databases": [{ "binding": "DB" }],
   "send_email": [{ "name": "MAIL", "destination_address": "adrianstandage@gmail.com" }],
   "triggers": { "crons": ["0 8 * * *", "*/30 * * * *"] },
-  "vars": { "SITE_NAME": "Changeover Crew", "FROM_EMAIL": "hello@changeovercrew.co.uk", "ADMIN_EMAIL": "adrianstandage@gmail.com", "SITE_URL": "https://changeovercrew.co.uk" }
+  "vars": { "FEE_PCT": "10", "SITE_NAME": "Changeover Crew", "FROM_EMAIL": "hello@changeovercrew.co.uk", "ADMIN_EMAIL": "adrianstandage@gmail.com", "SITE_URL": "https://changeovercrew.co.uk" }
 }
