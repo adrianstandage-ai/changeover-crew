@@ -25,7 +25,7 @@ function ensure(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, property_id INTEGER, host_id INTEGER, team_id INTEGER, date TEXT, checkout_time TEXT, next_checkin TEXT, status TEXT DEFAULT 'requested', source TEXT DEFAULT 'manual', ical_uid TEXT, notes TEXT, created_at TEXT, updated_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS rl(k TEXT, ts INTEGER)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_off(user_id INTEGER, date TEXT, PRIMARY KEY(user_id,date))`)
-  ]).then(async () => { for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
+  ]).then(async () => { for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
 }
 export async function secret(env) {
   let r = await env.DB.prepare("SELECT v FROM settings WHERE k='secret'").first();
@@ -68,6 +68,11 @@ export default {
     const ar = await handleApp(env, req, url); if (ar) return ar;
 
     // public enquiry (host or cleaning team)
+    if (p === "/api/teams" && req.method === "GET") {
+      if (await limited(env, req, "teams", 60, 600e3)) return json({ error: "Too many requests." }, 429);
+      const r = await env.DB.prepare("SELECT id,name,pub_area,pub_exp,photo,chk_id,chk_ins,chk_ref FROM contacts WHERE kind='cleaner' AND status='won' AND pub=1 ORDER BY id LIMIT 60").all();
+      return json({ ok: true, teams: r.results.map(t => ({ id: t.id, first: String(t.name || "").trim().split(/\s+/)[0], area: t.pub_area || "", exp: t.pub_exp || "", photo: t.photo || "", id_chk: t.chk_id || "", ins: t.chk_ins || "", ref: t.chk_ref || "" })) });
+    }
     if (p === "/api/coverage" && req.method === "GET") {
       if (await limited(env, req, "cov", 30, 600e3)) return json({ error: "Too many checks. Please try again in a few minutes." }, 429);
       const u = new URL(req.url);
@@ -145,6 +150,13 @@ export default {
       } else {
         await env.DB.prepare("INSERT INTO contacts(kind,status,name,business,email,phone,place,country,details,source,matched_with,notes,follow_up,currency,job_value,fee_due,fee_paid,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
           .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, f.currency, f.job_value, f.fee_due, f.fee_paid, now, now).run();
+        d.id = (await env.DB.prepare("SELECT last_insert_rowid() i").first()).i;
+      }
+      if (d.id && d.pub !== undefined) {
+        const ck = v => (["requested", "verified"].includes(v) ? v : "");
+        const ph = clip(d.photo, 300); const okPh = /^(https:\/\/|img\/)/.test(ph) ? ph : "";
+        await env.DB.prepare("UPDATE contacts SET pub=?,pub_area=?,pub_exp=?,photo=?,chk_id=?,chk_ins=?,chk_ref=? WHERE id=?")
+          .bind(d.pub ? 1 : 0, clip(d.pub_area, 80), clip(d.pub_exp, 400), okPh, ck(d.chk_id), ck(d.chk_ins), ck(d.chk_ref), d.id).run();
       }
       return json({ ok: true });
     }

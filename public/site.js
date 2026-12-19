@@ -54,5 +54,6 @@ document.querySelectorAll('.covbtn').forEach(function(b){b.addEventListener('cli
 // prefill from ?area= &country=
 var P=new URLSearchParams(location.search),a=P.get('area'),k=P.get('country');
 if(a){var i=document.querySelector('input[name=Where],input[name=Areas]');if(i)i.value=a.slice(0,80)}
+var rf=P.get('ref');if(rf){var ta=document.querySelector('textarea');if(ta)ta.value="I'd like an introduction to "+rf.slice(0,40)+"."}
 if(k){var j=document.querySelector('input[name=Country]');if(j)j.value=k.slice(0,60)}})();
 })();

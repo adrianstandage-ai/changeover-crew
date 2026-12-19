@@ -1,5 +1,12 @@
 /* Italian text for the website. Keys are the exact English strings. Draft: to be checked by a native speaker. */
 window.CC_IT={
+"Reliable local cleaners": "Addetti alle pulizie locali e affidabili",
+"for your Airbnb or holiday let.": "per il tuo Airbnb o la tua casa vacanza.",
+"We match short-let hosts with local cleaning teams who know guest changeovers. Tell us about your place and we’ll find a fit. We ask for proof of insurance and a reference first.": "Mettiamo in contatto gli host di affitti brevi con squadre di pulizia locali che conoscono i cambi ospiti. Parlaci della tua casa e troveremo la soluzione giusta. Prima chiediamo prova dell'assicurazione e una referenza.",
+"Find a cleaner": "Trova un addetto alle pulizie",
+"Join as a cleaner": "Unisciti come squadra di pulizia",
+"Our teams": "Le nostre squadre",
+"Who we are": "Chi siamo",
 "Close": "Chiudi",
 "Are hosts looking near you?": "Ci sono host che cercano vicino a te?",
 "Is my area covered?": "La mia zona è coperta?",

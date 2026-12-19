@@ -1,5 +1,12 @@
 /* Romanian text for the website. Keys are the exact English strings. Draft: to be checked by a native speaker. */
 window.CC_RO={
+"Reliable local cleaners": "Curățători locali de încredere",
+"for your Airbnb or holiday let.": "pentru Airbnb-ul sau locuința ta de vacanță.",
+"We match short-let hosts with local cleaning teams who know guest changeovers. Tell us about your place and we’ll find a fit. We ask for proof of insurance and a reference first.": "Punem gazdele de închirieri pe termen scurt în legătură cu echipe locale care știu schimburile de oaspeți. Spune-ne despre locuința ta și găsim o potrivire. Cerem mai întâi dovada asigurării și o referință.",
+"Find a cleaner": "Găsește un curățător",
+"Join as a cleaner": "Alătură-te ca echipă de curățenie",
+"Our teams": "Echipele noastre",
+"Who we are": "Cine suntem",
 "Close": "Închide",
 "Are hosts looking near you?": "Caută gazde în zona ta?",
 "Is my area covered?": "Este zona mea acoperită?",

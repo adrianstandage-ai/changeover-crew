@@ -160,3 +160,4 @@ body:has(.hero.one) .sticky{display:none}
 .covx{position:absolute;right:14px;top:10px;width:44px;height:44px;border:0;background:none;font-size:30px;cursor:pointer;color:#10282A}
 .covr{font-size:18px;min-height:24px;margin:0}.covr .btn{margin-top:12px}
 @media(min-width:600px){.covm{align-items:center}.covc{border-radius:24px}}
+.ltog{white-space:nowrap;padding:0 10px;font-size:13px}
