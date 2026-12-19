@@ -52,7 +52,7 @@ small{color:#5b6f6d;display:block;margin-top:10px}.btn{display:inline-block;back
 <small>Adrian, Partnerships, Changeover Crew. <span class="en">Romanian wording to be checked by you before use.</span><span class="ro">Textul în română să-l verifici tu înainte de folosire.</span></small>
 </main>
 <script>
-var q=new URLSearchParams(location.hash.slice(1)),n=q.get('n');if(n)document.querySelectorAll('.nm').forEach(function(e){e.textContent=n.slice(0,60)});
+var q=new URLSearchParams(location.hash.slice(1)),n=q.get('n')||document.body.dataset.name;if(n)document.querySelectorAll('.nm').forEach(function(e){e.textContent=n.slice(0,60)});
 var L=localStorage.getItem('cc_lang')||((navigator.language||'').slice(0,2)==='ro'?'ro':'en'),B=document.body;
 function setL(){B.dataset.l=L;document.documentElement.lang=L==='ro'?'ro':'en-GB';document.getElementById('lt').textContent=L==='ro'?'EN':'RO'}
 document.getElementById('lt').onclick=function(){L=L==='ro'?'en':'ro';localStorage.setItem('cc_lang',L);setL()};setL();
