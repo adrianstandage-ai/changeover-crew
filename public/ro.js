@@ -1,5 +1,6 @@
 /* Romanian text for the website. Keys are the exact English strings. Draft: to be checked by a native speaker. */
 window.CC_RO={
+"Launch offer: the first 10 hosts pay no fee in their first month.": "Ofertă de lansare: primele 10 gazde nu plătesc taxa în prima lună.",
 "Reliable local cleaners": "Curățători locali de încredere",
 "for your Airbnb or holiday let.": "pentru Airbnb-ul sau locuința ta de vacanță.",
 "We match short-let hosts with local cleaning teams who know guest changeovers. Tell us about your place and we’ll find a fit.": "Punem gazdele de închirieri pe termen scurt în legătură cu echipe locale care știu schimburile de oaspeți. Spune-ne despre locuința ta și găsim o potrivire.",
