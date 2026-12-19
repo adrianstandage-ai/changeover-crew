@@ -59,6 +59,17 @@ export async function limited(env, req, key, max, windowMs) {
 }
 export const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
+
+const LEDGER_STATUSES = ["Doing", "Waiting on Ade", "Parked (cost)", "Parked (later)", "Done", "Said no"];
+async function ledgerInit(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, item TEXT, status TEXT, note TEXT, updated_at TEXT)").run();
+  const c = await env.DB.prepare("SELECT COUNT(*) c FROM ledger").first();
+  if (!c.c) {
+    const seed = [["2026-12-19", "Hourly idea routine (one idea an hour, 9am to midnight UK)", "Doing", "Runs every hour; Ade's yes or no is recorded here"], ["2026-12-19", "Freddie and Ana partner page (changeovercrew.co.uk/freddie), 5% / 50-50", "Done", "Live in Romanian with EN button. Ade chats to Freddie on WhatsApp first"], ["2026-12-19", "Learn the business page (changeovercrew.co.uk/learn)", "Done", "Private, 8 short lessons"], ["2026-12-19", "Host launch offer: first 10 hosts pay no fee in month one", "Done", "On contact and how-it-works pages"], ["2026-12-19", "Forwardable cleaner WhatsApp message (RO + EN)", "Done", "In short-let-brand/launch/cleaner-forward-message.md"], ["2026-12-19", "Emergency-cover WhatsApp group for Basingstoke", "Waiting on Ade", "Ade creates the group, pinned rules ready EN+RO"], ["2026-12-19", "Cleaner-recruit post for Facebook groups and Nextdoor", "Waiting on Ade", "Ade posts it Monday 21 Dec, text ready"], ["2026-12-19", "App login emails to hosts and cleaners", "Parked (cost)", "Needs Workers Paid ($5/mo) or Resend free. Revisit when the first real user signs up"], ["2026-12-19", "Romania: payments and tax questions for accountants", "Waiting on Ade", "Before any Romanian host pays us. Notes in launch/romania.md"], ["2026-12-19", "Freddie and Ana pick their own Romanian city", "Waiting on Ade", "They choose; test with 5 cleaners"], ["2026-12-19", "Italy, Sardinia and other countries", "Parked (later)", "UK first. Needs a local-language partner + 5 cleaners"], ["2026-12-19", "Franchising", "Said no", "Ade's rule: don't go down that line"], ["2026-12-19", "Gemini check of the partner page", "Waiting on Ade", "Prompt ready on request"], ["2026-12-19", "Local partner tiers (recruiter about 3%, full partner about 5%, never over half our 10%)", "Done", "On Partners page as to be confirmed"], ["2026-12-19", "Solicitor fixed-fee check of terms", "Parked (later)", "Calendar Mon 11 Jan 2027, 10am"], ["2026-12-19", "Changeover Crew logo", "Parked (later)", "Calendarise whenever"], ["2026-12-19", "Stripe signup for payments", "Parked (later)", "Ade's one step, once there are paying hosts"]];
+    await env.DB.batch(seed.map(r => env.DB.prepare("INSERT INTO ledger(date,item,status,note,updated_at) VALUES(?,?,?,?,?)").bind(r[0], r[1], r[2], r[3], new Date().toISOString())));
+  }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
@@ -161,6 +172,15 @@ export default {
       return json({ ok: true });
     }
     if (p === "/api/admin/delete" && req.method === "POST") { const d = await req.json(); await env.DB.prepare("DELETE FROM contacts WHERE id=?").bind(d.id).run(); return json({ ok: true }); }
+    if (p === "/api/admin/ledger") { await ledgerInit(env); const r = await env.DB.prepare("SELECT * FROM ledger ORDER BY date DESC, id DESC LIMIT 500").all(); return json({ rows: r.results, statuses: LEDGER_STATUSES }); }
+    if (p === "/api/admin/ledger/save" && req.method === "POST") {
+      await ledgerInit(env); const d = await req.json(), st = LEDGER_STATUSES.includes(d.status) ? d.status : "Doing", now = new Date().toISOString();
+      const dt = /^\d{4}-\d{2}-\d{2}$/.test(d.date || "") ? d.date : now.slice(0, 10);
+      if (d.id) await env.DB.prepare("UPDATE ledger SET date=?,item=?,status=?,note=?,updated_at=? WHERE id=?").bind(dt, clip(d.item, 300), st, clip(d.note, 600), now, d.id).run();
+      else await env.DB.prepare("INSERT INTO ledger(date,item,status,note,updated_at) VALUES(?,?,?,?,?)").bind(dt, clip(d.item, 300), st, clip(d.note, 600), now).run();
+      return json({ ok: true });
+    }
+    if (p === "/api/admin/ledger/delete" && req.method === "POST") { const d = await req.json(); await env.DB.prepare("DELETE FROM ledger WHERE id=?").bind(d.id).run(); return json({ ok: true }); }
     { const r2 = await appAdmin(env, req, url); if (r2) return r2; }
     return json({ error: "not found" }, 404);
   },
