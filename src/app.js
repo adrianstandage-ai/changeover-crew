@@ -1,6 +1,6 @@
 /* Changeover Crew app: hosts + cleaning teams. Properties, jobs, iCal sync, team days off.
    Auth: emailed link per user, cookie cc_u = uid.exp.sig. Emails to non-admin people need RESEND_API_KEY (else only the owner gets email). */
-import { json, hex, sign, same, clip, sendMail } from "./worker.js";
+import { json, hex, sign, same, clip, sendMail, limited } from "./worker.js";
 
 const LANGS = ["en", "ro"];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -45,6 +45,7 @@ export async function syncProperty(env, p) {
   if (!p.ical_url) return;
   let u; try { u = new URL(p.ical_url); } catch { return note("Link not valid"); }
   if (u.protocol !== "https:" && !env.DEV_LINKS) return note("Link must start with https");
+  if (!env.DEV_LINKS && (/^[\d.]+$/.test(u.hostname) || u.hostname.includes(":") || u.hostname === "localhost" || !u.hostname.includes(".") || u.port)) return note("That link is not allowed");
   let txt;
   try {
     const r = await fetch(u.toString(), { headers: { "user-agent": "ChangeoverCrew/1.0" } });
@@ -86,10 +87,12 @@ export async function syncAll(env) {
 export async function handleApp(env, req, url) {
   const p = url.pathname;
   if (p === "/api/app/login" && req.method === "POST") {
+    if (await limited(env, req, "alog", 5, 600e3)) return json({ error: "Too many tries. Please wait a few minutes." }, 429);
     let d = {}; try { d = await req.json(); } catch {}
     const email = clip(d.email, 200).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Please enter a valid email." }, 400);
     const lang = LANGS.includes(d.lang) ? d.lang : "en";
+    if (await limited(env, req, "alog-" + email, 2, 600e3)) return json({ ok: true, sent: true });
     let u = await env.DB.prepare("SELECT * FROM users WHERE email=?").bind(email).first();
     if (!u) { await env.DB.prepare("INSERT INTO users(email,role,lang,created_at) VALUES(?,'host',?,?)").bind(email, lang, new Date().toISOString()).run(); u = await env.DB.prepare("SELECT * FROM users WHERE email=?").bind(email).first(); }
     const t = hex(24);

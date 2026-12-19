@@ -22,6 +22,7 @@ function ensure(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS app_tokens(t TEXT PRIMARY KEY, email TEXT, exp INTEGER)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS properties(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, name TEXT, address TEXT, city TEXT, country TEXT, ical_url TEXT, checkout_time TEXT DEFAULT '11:00', notes TEXT, last_sync TEXT, sync_note TEXT, created_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, property_id INTEGER, host_id INTEGER, team_id INTEGER, date TEXT, checkout_time TEXT, next_checkin TEXT, status TEXT DEFAULT 'requested', source TEXT DEFAULT 'manual', ical_uid TEXT, notes TEXT, created_at TEXT, updated_at TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS rl(k TEXT, ts INTEGER)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_off(user_id INTEGER, date TEXT, PRIMARY KEY(user_id,date))`)
   ]).then(async () => { for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
 }
@@ -47,6 +48,14 @@ export async function sendMail(env, to, subject, text) {
     'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", b64(text)].join("\r\n");
   await env.MAIL.send(new EmailMessage(from, to, raw));
 }
+export async function limited(env, req, key, max, windowMs) {
+  const ip = req.headers.get("cf-connecting-ip") || "x", k = key + ":" + ip, now = Date.now();
+  await env.DB.prepare("DELETE FROM rl WHERE ts < ?").bind(now - 3600e3).run();
+  const r = await env.DB.prepare("SELECT COUNT(*) c FROM rl WHERE k=? AND ts>?").bind(k, now - windowMs).first();
+  if (r.c >= max) return true;
+  await env.DB.prepare("INSERT INTO rl(k,ts) VALUES(?,?)").bind(k, now).run();
+  return false;
+}
 export const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
 export default {
@@ -61,6 +70,7 @@ export default {
     if (p === "/api/enquiry" && req.method === "POST") {
       let d; try { d = await req.json(); } catch { return json({ error: "bad" }, 400); }
       if (d.website) return json({ ok: true }); // honeypot
+      if (await limited(env, req, "enq", 5, 600e3)) return json({ error: "Too many messages from this connection. Please try again later." }, 429);
       const kind = KINDS.includes(d.kind) ? d.kind : "host";
       const c = { name: clip(d.name, 120), business: clip(d.business, 160), email: clip(d.email, 200), phone: clip(d.phone, 60), place: clip(d.place, 160), country: clip(d.country, 80), details: clip(d.details, 2000), source: clip(d.source, 80) };
       if (!c.name || (!c.email && !c.phone)) return json({ error: "Please give a name and an email or phone." }, 400);
@@ -77,6 +87,7 @@ export default {
 
     // admin login by emailed link
     if (p === "/api/admin/login" && req.method === "POST") {
+      if (await limited(env, req, "alogin", 5, 600e3)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
       let d = {}; try { d = await req.json(); } catch {}
       if (String(d.email || "").trim().toLowerCase() === env.ADMIN_EMAIL.toLowerCase()) {
         const t = hex(24);
