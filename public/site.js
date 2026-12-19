@@ -33,6 +33,6 @@ var o={kind:k};Object.keys(d).forEach(function(x){var m=map[x]||x;o[m]=o[m]?o[m]
 if(k==='cleaner'){o.details='Insurance: '+(d.Insurance||'')+'. '+(d.Experience||'');o.phone=/@/.test(d.Contact||'')?'':d.Contact;o.email=/@/.test(d.Contact||'')?d.Contact:''}
 var old=btn.textContent;btn.disabled=true;btn.textContent=T('Sending...');
 fetch('/api/enquiry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)}).then(function(r){return r.json()}).then(function(r){
- if(r.ok){f.innerHTML='<div class="result" style="font-size:20px">'+T('Thank you. We have your details. A real person will reply soon.')+'</div>'}else{throw new Error(r.error||'x')}})
+ if(r.ok){f.innerHTML='<div class="result" style="font-size:20px">'+T('Thank you. We have your details. We will reply as soon as we can.')+'</div>'}else{throw new Error(r.error||'x')}})
 .catch(function(er){btn.disabled=false;btn.textContent=old;var m=f.querySelector('.err')||f.appendChild(document.createElement('p'));m.className='err small';m.style.color='#c0392b';m.textContent=(er.message&&er.message!=='x'&&er.message!=='Failed to fetch')?er.message:T('Sorry, that did not send. Please try again in a moment.')})})});
 })();
