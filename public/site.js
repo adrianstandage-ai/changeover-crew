@@ -1,4 +1,13 @@
 (function(){
+var LG=localStorage.getItem('cc_lang')||((navigator.language||'en').slice(0,2)==='ro'?'ro':'en'),RO=window.CC_RO||{};
+function T(s){return LG==='ro'&&RO[s]?RO[s]:s}
+function applyLang(){document.documentElement.lang=LG==='ro'?'ro':'en-GB';
+ var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:function(n){var p=n.parentNode&&n.parentNode.nodeName;return p==='SCRIPT'||p==='STYLE'||p==='TEXTAREA'?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}}),n;
+ while(n=w.nextNode()){if(n.__o===undefined)n.__o=n.nodeValue;var k=n.__o.trim();if(!k)continue;var r=LG==='ro'&&RO[k]?n.__o.replace(k,RO[k]):n.__o;if(n.nodeValue!==r)n.nodeValue=r}
+ if(document.__t===undefined)document.__t=document.title;document.title=LG==='ro'&&RO[document.__t]?RO[document.__t]:document.__t;
+ document.querySelectorAll('.ltog').forEach(function(b){b.textContent=LG==='ro'?'EN':'RO'})}
+document.querySelectorAll('.ltog').forEach(function(b){b.addEventListener('click',function(){LG=LG==='ro'?'en':'ro';localStorage.setItem('cc_lang',LG);applyLang()})});
+applyLang();
 var n=document.querySelector('.nav');var sk=document.querySelector('.sticky');function s(){sk&&sk.classList.toggle("show",scrollY>520);n&&n.classList.toggle('solid',!!(scrollY>40||n.dataset.solid))}s();addEventListener('scroll',s,{passive:true});
 var io=new IntersectionObserver(function(e){e.forEach(function(x){if(x.isIntersecting){x.target.classList.add('in');io.unobserve(x.target)}})},{threshold:.12});
 document.querySelectorAll('.rv').forEach(function(el,i){el.style.transitionDelay=(i%4)*80+'ms';io.observe(el)});
@@ -22,8 +31,8 @@ var btn=f.querySelector('button[type=submit]'),d={},k=f.dataset.kind;new FormDat
 var map={Name:'name',Business:'business',Email:'email',Phone:'phone',Where:'place',Areas:'place',Contact:'email',Details:'details',Country:'country',Experience:'details','Found us':'source',Insurance:'insurance',website:'website'};
 var o={kind:k};Object.keys(d).forEach(function(x){var m=map[x]||x;o[m]=o[m]?o[m]+' | '+d[x]:d[x]});
 if(k==='cleaner'){o.details='Insurance: '+(d.Insurance||'')+'. '+(d.Experience||'');o.phone=/@/.test(d.Contact||'')?'':d.Contact;o.email=/@/.test(d.Contact||'')?d.Contact:''}
-var old=btn.textContent;btn.disabled=true;btn.textContent='Sending...';
+var old=btn.textContent;btn.disabled=true;btn.textContent=T('Sending...');
 fetch('/api/enquiry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)}).then(function(r){return r.json()}).then(function(r){
- if(r.ok){f.innerHTML='<div class="result" style="font-size:20px"><strong>Thank you.</strong> We have your details. A real person will reply soon.</div>'}else{throw new Error(r.error||'x')}})
-.catch(function(er){btn.disabled=false;btn.textContent=old;var m=f.querySelector('.err')||f.appendChild(document.createElement('p'));m.className='err small';m.style.color='#c0392b';m.textContent=(er.message&&er.message!=='x'&&er.message!=='Failed to fetch')?er.message:'Sorry, that did not send. Please try again in a moment.'})})});
+ if(r.ok){f.innerHTML='<div class="result" style="font-size:20px">'+T('Thank you. We have your details. A real person will reply soon.')+'</div>'}else{throw new Error(r.error||'x')}})
+.catch(function(er){btn.disabled=false;btn.textContent=old;var m=f.querySelector('.err')||f.appendChild(document.createElement('p'));m.className='err small';m.style.color='#c0392b';m.textContent=(er.message&&er.message!=='x'&&er.message!=='Failed to fetch')?er.message:T('Sorry, that did not send. Please try again in a moment.')})})});
 })();

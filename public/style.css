@@ -149,3 +149,5 @@ footer .cols{display:grid;gap:30px;grid-template-columns:repeat(auto-fit,minmax(
 body:has(.hero.one){overflow:hidden;height:100svh}
 body:has(.hero.one) .sticky{display:none}
 @media(max-height:620px){.hero.one .in{padding-top:96px}.ticks{display:none}}
+.ltog{background:transparent;border:1.5px solid currentColor;color:inherit;border-radius:30px;padding:0 14px;height:44px;font:700 14px Figtree,sans-serif;cursor:pointer;margin-right:4px}
+.fine a{text-decoration:underline}
