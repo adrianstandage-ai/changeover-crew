@@ -17,7 +17,7 @@ label{display:block;font-weight:700;margin:16px 0 4px}input[type=range]{width:10
 ul{padding-left:22px}li{margin:6px 0}.ro{display:none}body[data-l=ro] .en{display:none}body[data-l=ro] .ro{display:revert}
 .g3{display:grid;gap:12px;margin-top:20px}.g3 .out{margin:0}.out em{font:700 13px Figtree;letter-spacing:.1em;text-transform:uppercase;color:#9fc4bf;font-style:normal;display:block;margin-bottom:6px}.bars{display:flex;align-items:flex-end;gap:4px;height:90px;margin-top:16px}.bars i{flex:1;background:#F2663F;border-radius:4px 4px 0 0;min-height:2px}@media(min-width:600px){.g3{grid-template-columns:repeat(3,1fr)}}table{border-collapse:collapse;width:100%;font-size:17px}td,th{border-bottom:1px solid #dde4e2;padding:9px 4px;text-align:left}
 small{color:#5b6f6d;display:block;margin-top:10px}.btn{display:inline-block;background:#F2663F;color:#fff;text-decoration:none;font-weight:700;padding:15px 24px;border-radius:14px;margin-top:10px}
-</style></head><body data-l="en" data-name="Freddie &amp; Ana">
+</style></head><body data-l="en" data-name="Freddie &amp; Ana" data-lang="ro">
 <div class="top"><div class="bar"><span class="brand">Changeover<i>.</i>Crew</span><button class="lt" id="lt" type="button">RO</button></div>
 <div class="hero"><div class="eb"><span class="en">Partner proposal</span><span class="ro">Propunere de parteneriat</span></div>
 <h1><span class="en">Hi <span class="nm">there</span>. Here is how it works and what you could earn.</span><span class="ro">Salut, <span class="nm">tu</span>. Iată cum funcționează și ce ai putea câștiga.</span></h1>
@@ -53,9 +53,9 @@ small{color:#5b6f6d;display:block;margin-top:10px}.btn{display:inline-block;back
 </main>
 <script>
 var q=new URLSearchParams(location.hash.slice(1)),n=q.get('n')||document.body.dataset.name;if(n)document.querySelectorAll('.nm').forEach(function(e){e.textContent=n.slice(0,60)});
-var L=localStorage.getItem('cc_lang')||((navigator.language||'').slice(0,2)==='ro'?'ro':'en'),B=document.body;
+var L=localStorage.getItem('cc_lang_p')||document.body.dataset.lang||((navigator.language||'').slice(0,2)==='ro'?'ro':'en'),B=document.body;
 function setL(){B.dataset.l=L;document.documentElement.lang=L==='ro'?'ro':'en-GB';document.getElementById('lt').textContent=L==='ro'?'EN':'RO'}
-document.getElementById('lt').onclick=function(){L=L==='ro'?'en':'ro';localStorage.setItem('cc_lang',L);setL()};setL();
+document.getElementById('lt').onclick=function(){L=L==='ro'?'en':'ro';localStorage.setItem('cc_lang_p',L);setL()};setL();
 function $(i){return document.getElementById(i)}
 function calc(){var h=+$('h').value,R=+$('r').value,l=+$('l').value,c=+$('c').value,p=+$('p').value||0;
 $('vh').textContent=h;$('vr').textContent=R;$('vl').textContent=l;$('vc').textContent=c;
