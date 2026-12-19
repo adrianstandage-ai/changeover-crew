@@ -151,3 +151,12 @@ body:has(.hero.one) .sticky{display:none}
 @media(max-height:620px){.hero.one .in{padding-top:96px}.ticks{display:none}}
 .ltog{background:transparent;border:1.5px solid currentColor;color:inherit;border-radius:30px;padding:0 14px;height:44px;font:700 14px Figtree,sans-serif;cursor:pointer;margin-right:4px}
 .fine a{text-decoration:underline}
+
+.covbtn{background:none;border:0;color:inherit;font:700 inherit/1 Figtree,sans-serif;text-decoration:underline;cursor:pointer;padding:6px 0;opacity:1}
+.covm{position:fixed;inset:0;background:rgba(16,40,42,.6);z-index:200;display:flex;align-items:flex-end;justify-content:center}
+.covc{background:#fff;color:#10282A;width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:26px 22px 30px;position:relative;display:grid;gap:14px}
+.covc h2{font:600 26px Fraunces,serif;margin:0 40px 0 0}.covc label{display:grid;gap:6px;font-weight:600;font-size:15px}
+.covc input,.covc select{font:inherit;font-size:18px;padding:12px 14px;border:1.5px solid #cfd8d6;border-radius:12px;background:#fff;color:#10282A}
+.covx{position:absolute;right:14px;top:10px;width:44px;height:44px;border:0;background:none;font-size:30px;cursor:pointer;color:#10282A}
+.covr{font-size:18px;min-height:24px;margin:0}.covr .btn{margin-top:12px}
+@media(min-width:600px){.covm{align-items:center}.covc{border-radius:24px}}

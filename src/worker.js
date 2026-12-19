@@ -1,3 +1,4 @@
+function ctry(s) { s = String(s || "").toLowerCase().trim(); if (!s) return ""; if (/^(uk|gb|united kingdom|england|scotland|wales|britain|great britain|northern ireland)/.test(s)) return "uk"; if (/romania|românia/.test(s)) return "ro"; if (/ital/.test(s) || /sardin/.test(s)) return "it"; return s.slice(0, 30); }
 /* Changeover Crew: enquiry form + small CRM (D1) + passwordless admin login (magic link by email).
    Bindings: DB (D1), MAIL (send_email, one verified destination = the owner), ASSETS (static site). */
 import { EmailMessage } from "cloudflare:email";
@@ -67,6 +68,26 @@ export default {
     const ar = await handleApp(env, req, url); if (ar) return ar;
 
     // public enquiry (host or cleaning team)
+    if (p === "/api/coverage" && req.method === "GET") {
+      if (await limited(env, req, "cov", 30, 600e3)) return json({ error: "Too many checks. Please try again in a few minutes." }, 429);
+      const u = new URL(req.url);
+      const q = String(u.searchParams.get("q") || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+      const cc = ctry(u.searchParams.get("c"));
+      const role = u.searchParams.get("role") === "cleaner" ? "cleaner" : "host";
+      if (q.length < 2) return json({ error: "Type a town or postcode." }, 400);
+      const pm = q.match(/^([a-z]{1,2}[0-9][a-z0-9]?)(?: ?[0-9][a-z]{2})?$/); // UK postcode: use outward code only
+      const key = pm ? pm[1] : q;
+      const want = role === "host" ? "cleaner" : "host";
+      const rows = await env.DB.prepare("SELECT place,country FROM contacts WHERE kind=? AND status" + (want === "cleaner" ? "='won'" : " NOT IN ('lost','won')")).bind(want).all();
+      let n = 0;
+      for (const r of rows.results) {
+        const pl = String(r.place || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ");
+        if (cc && ctry(r.country) && ctry(r.country) !== cc) continue;
+        const hit = pm ? pl.split(" ").includes(key) : pl.includes(key);
+        if (hit) n++;
+      }
+      return json({ ok: true, n: n, role: role });
+    }
     if (p === "/api/enquiry" && req.method === "POST") {
       let d; try { d = await req.json(); } catch { return json({ error: "bad" }, 400); }
       if (d.website) return json({ ok: true }); // honeypot

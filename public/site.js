@@ -35,4 +35,24 @@ var old=btn.textContent;btn.disabled=true;btn.textContent=T('Sending...');
 fetch('/api/enquiry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)}).then(function(r){return r.json()}).then(function(r){
  if(r.ok){f.innerHTML='<div class="result" style="font-size:20px">'+T('Thank you. We have your details. We will reply as soon as we can.')+'</div>'}else{throw new Error(r.error||'x')}})
 .catch(function(er){btn.disabled=false;btn.textContent=old;var m=f.querySelector('.err')||f.appendChild(document.createElement('p'));m.className='err small';m.style.color='#c0392b';m.textContent=(er.message&&er.message!=='x'&&er.message!=='Failed to fetch')?er.message:T('Sorry, that did not send. Please try again in a moment.')})})});
+
+// area coverage checker: buttons with .covbtn (data-role host|cleaner)
+(function(){var m;function open(role){close();m=document.createElement('div');m.className='covm';
+m.innerHTML='<div class="covc" role="dialog"><button class="covx" type="button" aria-label="'+T('Close')+'">×</button><h2>'+T(role==='cleaner'?'Are hosts looking near you?':'Is my area covered?')+'</h2><label>'+T('Town or postcode')+'<input id="cq" autocomplete="off" maxlength="40"></label><label>'+T('Country')+'<select id="cc"><option value="uk">United Kingdom</option><option value="ro">Romania</option><option value="it">Italy</option><option value="">Other</option></select></label><button class="btn" id="cgo" type="button">'+T('Check')+'</button><p class="covr" id="cr" aria-live="polite"></p></div>';
+document.body.appendChild(m);var q=m.querySelector('#cq'),c=m.querySelector('#cc'),r=m.querySelector('#cr');q.focus();
+m.querySelector('.covx').onclick=close;m.onclick=function(e){if(e.target===m)close()};
+function go(){var v=q.value.trim();if(v.length<2){r.textContent=T('Type a town or postcode.');return}r.textContent='...';
+fetch('/api/coverage?role='+role+'&c='+encodeURIComponent(c.value)+'&q='+encodeURIComponent(v)).then(function(x){return x.json()}).then(function(d){
+ if(!d.ok){r.textContent=T(d.error||'Sorry, that did not work. Please try again.');return}
+ var area=encodeURIComponent(v),co=encodeURIComponent(c.options[c.selectedIndex].text),msg,href,lab;
+ if(role==='cleaner'){msg=d.n>0?T('Hosts near you are looking.'):T('No host enquiries near you yet. Sign up and we will tell you when one comes in.');href='for-cleaners.html?area='+area+'&country='+co+'#join';lab=T('Sign up')}
+ else{msg=d.n>0?T('Cleaning teams signed up near you:')+' '+d.n:T('We are building a team near you.');href='contact.html?area='+area+'&country='+co;lab=d.n>0?T('Request a match'):T('Join the list')}
+ r.innerHTML='';var s=document.createElement('b');s.textContent=msg;r.appendChild(s);var a=document.createElement('a');a.className='btn';a.href=href;a.textContent=lab;r.appendChild(document.createElement('br'));r.appendChild(a)}).catch(function(){r.textContent=T('Sorry, that did not work. Please try again.')})}
+m.querySelector('#cgo').onclick=go;q.addEventListener('keydown',function(e){if(e.key==='Enter')go()})}
+function close(){if(m){m.remove();m=null}}
+document.querySelectorAll('.covbtn').forEach(function(b){b.addEventListener('click',function(){open(b.dataset.role)})});
+// prefill from ?area= &country=
+var P=new URLSearchParams(location.search),a=P.get('area'),k=P.get('country');
+if(a){var i=document.querySelector('input[name=Where],input[name=Areas]');if(i)i.value=a.slice(0,80)}
+if(k){var j=document.querySelector('input[name=Country]');if(j)j.value=k.slice(0,60)}})();
 })();
