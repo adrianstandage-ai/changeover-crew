@@ -53,9 +53,9 @@ small{color:#5b6f6d;display:block;margin-top:10px}.btn{display:inline-block;back
 </main>
 <script>
 var q=new URLSearchParams(location.hash.slice(1)),n=q.get('n')||document.body.dataset.name;if(n)document.querySelectorAll('.nm').forEach(function(e){e.textContent=n.slice(0,60)});
-var L=localStorage.getItem('cc_lang')||((navigator.language||'').slice(0,2)==='ro'?'ro':'en'),B=document.body;
+var L=localStorage.getItem('cc_lang_p')||document.body.dataset.lang||((navigator.language||'').slice(0,2)==='ro'?'ro':'en'),B=document.body;
 function setL(){B.dataset.l=L;document.documentElement.lang=L==='ro'?'ro':'en-GB';document.getElementById('lt').textContent=L==='ro'?'EN':'RO'}
-document.getElementById('lt').onclick=function(){L=L==='ro'?'en':'ro';localStorage.setItem('cc_lang',L);setL()};setL();
+document.getElementById('lt').onclick=function(){L=L==='ro'?'en':'ro';localStorage.setItem('cc_lang_p',L);setL()};setL();
 function $(i){return document.getElementById(i)}
 function calc(){var h=+$('h').value,R=+$('r').value,l=+$('l').value,c=+$('c').value,p=+$('p').value||0;
 $('vh').textContent=h;$('vr').textContent=R;$('vl').textContent=l;$('vc').textContent=c;
