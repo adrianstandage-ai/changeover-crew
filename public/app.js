@@ -8,7 +8,7 @@ var D={en:{
  sync:"Check calendar now",synced:"Last checked",never:"Not checked yet",date:"Date",choose:"Choose a property",
  s_requested:"Looking for a team",s_offered:"Offered to a team",s_accepted:"Team confirmed",s_done:"Done",s_cancelled:"Cancelled",
  cancel:"Cancel this clean",accept:"Accept",decline:"Decline",done:"Mark as done",sameday:"Same-day guests arriving",nextin:"Next guests",
- tjobs:"Your cleans",tnone:"Nothing offered yet",tnonep:"When Adrian offers you a clean it appears here.",offtip:"Tap days you cannot work. We won't offer you jobs on those days.",
+ tjobs:"Your cleans",tnone:"Nothing offered yet",tnonep:"When we offer you a clean it appears here.",offtip:"Tap days you cannot work. We won't offer you jobs on those days.",
  booked:"Sent. We'll find a team and confirm.",saved:"Saved",err:"Something went wrong. Please try again.",name:"Your name",welcome:"Welcome",
  today:"Today",free:"Our fee is 10% on top of the team's price, invoiced monthly."},
 ro:{
@@ -20,7 +20,7 @@ ro:{
  sync:"Verifică calendarul acum",synced:"Ultima verificare",never:"Încă neverificat",date:"Data",choose:"Alege o proprietate",
  s_requested:"Căutăm o echipă",s_offered:"Oferit unei echipe",s_accepted:"Echipă confirmată",s_done:"Făcut",s_cancelled:"Anulat",
  cancel:"Anulează această curățenie",accept:"Accept",decline:"Refuz",done:"Marchează ca făcut",sameday:"Sosesc oaspeți în aceeași zi",nextin:"Următorii oaspeți",
- tjobs:"Curățeniile tale",tnone:"Nimic oferit încă",tnonep:"Când Adrian îți oferă o curățenie, apare aici.",offtip:"Apasă zilele în care nu poți lucra. Nu îți vom oferi lucrări în acele zile.",
+ tjobs:"Curățeniile tale",tnone:"Nimic oferit încă",tnonep:"Când îți oferim o curățenie, apare aici.",offtip:"Apasă zilele în care nu poți lucra. Nu îți vom oferi lucrări în acele zile.",
  booked:"Trimis. Găsim o echipă și confirmăm.",saved:"Salvat",err:"Ceva nu a mers. Te rugăm să încerci din nou.",name:"Numele tău",welcome:"Bun venit",
  today:"Azi",free:"Comisionul nostru este 10% peste prețul echipei, facturat lunar."}};
 var L=localStorage.getItem("cc_lang")||((navigator.language||"en").slice(0,2)==="ro"?"ro":"en");
