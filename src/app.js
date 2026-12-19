@@ -13,7 +13,7 @@ async function mail(env, to, subject, text) {
         body: JSON.stringify({ from: `${env.SITE_NAME} <${env.FROM_EMAIL}>`, to: [to], subject, text }) });
       return r.ok;
     }
-    if (to.toLowerCase() === env.ADMIN_EMAIL.toLowerCase()) { await sendMail(env, to, subject, text); return true; }
+    await sendMail(env, to, subject, text); return true; // Cloudflare Email Sending: any recipient works on Workers Paid; on Free only verified addresses (Ade)
   } catch (e) { /* ignore */ }
   return false;
 }
