@@ -2,10 +2,11 @@
    Bindings: DB (D1), MAIL (send_email, one verified destination = the owner), ASSETS (static site). */
 import { EmailMessage } from "cloudflare:email";
 import { ADMIN_HTML } from "./admin.js";
+import { handleApp, syncAll, appAdmin } from "./app.js";
 
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const hex = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, "0")).join(""); };
-const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store", ...h } });
+export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export const hex = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, "0")).join(""); };
+export const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store", ...h } });
 const b64 = s => btoa(unescape(encodeURIComponent(s))).replace(/.{1,76}/g, "$&\r\n");
 const encH = s => `=?UTF-8?B?${btoa(unescape(encodeURIComponent(s)))}?=`;
 const STATUSES = ["new", "contacted", "matched", "won", "lost"];
@@ -16,38 +17,45 @@ function ensure(env) {
   return ready || (ready = env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)`),
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS tokens(t TEXT PRIMARY KEY, exp INTEGER)`)
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS tokens(t TEXT PRIMARY KEY, exp INTEGER)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE, role TEXT NOT NULL DEFAULT 'host', name TEXT, lang TEXT DEFAULT 'en', created_at TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS app_tokens(t TEXT PRIMARY KEY, email TEXT, exp INTEGER)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS properties(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, name TEXT, address TEXT, city TEXT, country TEXT, ical_url TEXT, checkout_time TEXT DEFAULT '11:00', notes TEXT, last_sync TEXT, sync_note TEXT, created_at TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, property_id INTEGER, host_id INTEGER, team_id INTEGER, date TEXT, checkout_time TEXT, next_checkin TEXT, status TEXT DEFAULT 'requested', source TEXT DEFAULT 'manual', ical_uid TEXT, notes TEXT, created_at TEXT, updated_at TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_off(user_id INTEGER, date TEXT, PRIMARY KEY(user_id,date))`)
   ]).then(async () => { for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
 }
-async function secret(env) {
+export async function secret(env) {
   let r = await env.DB.prepare("SELECT v FROM settings WHERE k='secret'").first();
   if (!r) { await env.DB.prepare("INSERT OR IGNORE INTO settings(k,v) VALUES('secret',?)").bind(hex(32)).run(); r = await env.DB.prepare("SELECT v FROM settings WHERE k='secret'").first(); }
   return r.v;
 }
-async function sign(env, msg) {
+export async function sign(env, msg) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(await secret(env)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)))].map(b => b.toString(16).padStart(2, "0")).join("");
 }
-const same = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
+export const same = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
 async function authed(env, req) {
   const m = /(?:^|; )cc_s=([^;]+)/.exec(req.headers.get("cookie") || "");
   if (!m) return false;
   const [exp, sig] = m[1].split(".");
   return Number(exp) > Date.now() && same(sig || "", await sign(env, "s" + exp));
 }
-async function sendMail(env, to, subject, text) {
+export async function sendMail(env, to, subject, text) {
   const from = env.FROM_EMAIL, bd = "b" + hex(8);
   const raw = [`From: ${encH(env.SITE_NAME)} <${from}>`, `To: <${to}>`, `Subject: ${encH(subject)}`, `Message-ID: <${hex(12)}@${from.split("@")[1]}>`, `Date: ${new Date().toUTCString()}`, "MIME-Version: 1.0",
     'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", b64(text)].join("\r\n");
   await env.MAIL.send(new EmailMessage(from, to, raw));
 }
-const clip = (v, n) => String(v ?? "").trim().slice(0, n);
+export const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
-    if (!(p.startsWith("/api/") || p.startsWith("/admin"))) return env.ASSETS.fetch(req);
+    if (!(p.startsWith("/api/") || p.startsWith("/admin") || p.startsWith("/app/"))) return env.ASSETS.fetch(req);
     try { await ensure(env); } catch (e) { return json({ error: "setup" }, 500); }
+
+    const ar = await handleApp(env, req, url); if (ar) return ar;
 
     // public enquiry (host or cleaning team)
     if (p === "/api/enquiry" && req.method === "POST") {
@@ -108,12 +116,14 @@ export default {
       return json({ ok: true });
     }
     if (p === "/api/admin/delete" && req.method === "POST") { const d = await req.json(); await env.DB.prepare("DELETE FROM contacts WHERE id=?").bind(d.id).run(); return json({ ok: true }); }
+    { const r2 = await appAdmin(env, req, url); if (r2) return r2; }
     return json({ error: "not found" }, 404);
   },
 
   // daily nudge: anyone with a follow-up date today or earlier who isn't won/lost
   async scheduled(event, env) {
     await ensure(env);
+    if (event.cron === "*/30 * * * *") { await syncAll(env); return; }
     const today = new Date().toISOString().slice(0, 10);
     const r = await env.DB.prepare("SELECT kind,name,place,follow_up FROM contacts WHERE follow_up!='' AND follow_up<=? AND status NOT IN ('won','lost') ORDER BY follow_up").bind(today).all();
     const n = new Date().toISOString().slice(0, 10) === today ? r.results : [];
