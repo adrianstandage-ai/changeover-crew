@@ -17,7 +17,7 @@ label{display:block;font-weight:700;margin:16px 0 4px}input[type=range]{width:10
 ul{padding-left:22px}li{margin:6px 0}.ro{display:none}body[data-l=ro] .en{display:none}body[data-l=ro] .ro{display:revert}
 .g3{display:grid;gap:12px;margin-top:20px}.g3 .out{margin:0}.out em{font:700 13px Figtree;letter-spacing:.1em;text-transform:uppercase;color:#9fc4bf;font-style:normal;display:block;margin-bottom:6px}.bars{display:flex;align-items:flex-end;gap:4px;height:90px;margin-top:16px}.bars i{flex:1;background:#F2663F;border-radius:4px 4px 0 0;min-height:2px}@media(min-width:600px){.g3{grid-template-columns:repeat(3,1fr)}}table{border-collapse:collapse;width:100%;font-size:17px}td,th{border-bottom:1px solid #dde4e2;padding:9px 4px;text-align:left}
 small{color:#5b6f6d;display:block;margin-top:10px}.btn{display:inline-block;background:#F2663F;color:#fff;text-decoration:none;font-weight:700;padding:15px 24px;border-radius:14px;margin-top:10px}
-</style></head><body data-l="en" data-name="Freddie &amp; Ana" data-lang="ro">
+.cta2{display:flex;flex-direction:column;gap:10px;margin-top:14px}.btn.alt{background:#fff;color:#10282A;border:2px solid #10282A}.btn.wa{text-align:center;margin:0}.stick{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(251,246,238,.96);box-shadow:0 -2px 12px rgba(0,0,0,.12);display:flex;gap:10px}.stick .btn{flex:1;padding:14px 8px;margin:0;font-size:16px;text-align:center}main{padding-bottom:110px}@media(min-width:800px){.stick{display:none}}</style></head><body data-l="en" data-name="Freddie &amp; Ana" data-lang="ro">
 <div class="top"><div class="bar"><span class="brand">Changeover<i>.</i>Crew</span><button class="lt" id="lt" type="button">RO</button></div>
 <div class="hero"><div class="eb"><span class="en">Partner proposal</span><span class="ro">Propunere de parteneriat</span></div>
 <h1><span class="en">Hi <span class="nm">there</span>. Here is how it works and what you could earn.</span><span class="ro">Salut, <span class="nm">tu</span>. Iată cum funcționează și ce ai putea câștiga.</span></h1>
@@ -48,14 +48,16 @@ small{color:#5b6f6d;display:block;margin-top:10px}.btn{display:inline-block;back
 <small><span class="en">Example only, with guesses: about 5 hours of your time per cleaner signed, 4.3 weeks a month, 5% of the price plus £25 once. If hosts don't book, the real figure is lower, or nothing. Other countries have lower prices, so change the price box.</span><span class="ro">Doar exemplu, cu presupuneri: ~5 ore pe curățătoare înscrisă, 4,3 săptămâni pe lună, 5% din preț plus 25 £ o dată. Dacă gazdele nu rezervă, suma reală e mai mică sau zero. Alte țări au prețuri mai mici, schimbă prețul.</span></small></div>
 <h2><span class="en">Good to know</span><span class="ro">Bine de știut</span></h2>
 <p><span class="en">You are self-employed and do this your own way. This is general information, not legal or tax advice. Terms are a proposal until agreed in writing.</span><span class="ro">Ești independent(ă) și lucrezi cum vrei. Informații generale, nu sfat juridic sau fiscal. Condițiile sunt o propunere până se convin în scris.</span></p>
-<a class="btn" href="mailto:hello@changeovercrew.co.uk?subject=Partner%20proposal"><span class="en">Reply to Adrian by email</span><span class="ro">Răspunde-i lui Adrian pe email</span></a>
+<div class="cta2"><a class="btn wa" data-m="yes" href="#"><span class="en">Yes, I'm in</span><span class="ro">Da, particip</span></a><a class="btn wa alt" data-m="q" href="#"><span class="en">I have a question</span><span class="ro">Am o întrebare</span></a></div>
 <small>Adrian, Partnerships, Changeover Crew. <span class="en">Romanian wording to be checked by you before use.</span><span class="ro">Textul în română să-l verifici tu înainte de folosire.</span></small>
-</main>
+</main><div class="stick"><a class="btn wa" data-m="yes" href="#"><span class="en">Yes, I'm in</span><span class="ro">Da, particip</span></a><a class="btn wa alt" data-m="q" href="#"><span class="en">I have a question</span><span class="ro">Am o întrebare</span></a></div>
 <script>
 var q=new URLSearchParams(location.hash.slice(1)),n=q.get('n')||document.body.dataset.name;if(n)document.querySelectorAll('.nm').forEach(function(e){e.textContent=n.slice(0,60)});
 var L=localStorage.getItem('cc_lang_p')||document.body.dataset.lang||((navigator.language||'').slice(0,2)==='ro'?'ro':'en'),B=document.body;
-function setL(){B.dataset.l=L;document.documentElement.lang=L==='ro'?'ro':'en-GB';document.getElementById('lt').textContent=L==='ro'?'EN':'RO'}
+function setL(){B.dataset.l=L;document.documentElement.lang=L==='ro'?'ro':'en-GB';document.getElementById('lt').textContent=L==='ro'?'EN':'RO';if(window.MSG)wa()}
 document.getElementById('lt').onclick=function(){L=L==='ro'?'en':'ro';localStorage.setItem('cc_lang_p',L);setL()};setL();
+var MSG={en:{yes:"Hi Adrian, yes I'm in. Let's talk about Changeover Crew. ",q:"Hi Adrian, I have a question about Changeover Crew. "},ro:{yes:"Salut Adrian, da, particip. Hai să vorbim despre Changeover Crew. ",q:"Salut Adrian, am o întrebare despre Changeover Crew. "}};
+function wa(){document.querySelectorAll('.wa').forEach(function(a){var nm=(document.querySelector('.nm')||{}).textContent;a.href='https://wa.me/447751435993?text='+encodeURIComponent(MSG[L==='ro'?'ro':'en'][a.dataset.m]+'('+(nm||'')+')')})}
 function $(i){return document.getElementById(i)}
 function calc(){var h=+$('h').value,R=+$('r').value,l=+$('l').value,c=+$('c').value,p=+$('p').value||0;
 $('vh').textContent=h;$('vr').textContent=R;$('vl').textContent=l;$('vc').textContent=c;
@@ -67,5 +69,5 @@ var tot=0,inc=[],T={};for(var m=1;m<=12;m++){var d=ke(m)-ke(m-1),i=d*25+ke(m)*c*
 var mx=Math.max.apply(null,inc.concat([1]));$('bars').innerHTML=inc.map(function(v){return '<i style="height:'+Math.max(2,Math.round(v/mx*90))+'px"></i>'}).join('');
 var hrs=Math.round(h*4.33*Math.min(R,12)),ph=hrs?Math.round(T[12][2]/hrs):0,en=document.documentElement.lang!=='ro';
 $('hrs').innerHTML='<span class="en">'+hrs+' hours in total (to month '+R+'). First 12 months: £'+T[12][2]+', about £'+ph+' an hour. After you stop, the monthly part keeps coming while the cleaners stay busy.</span><span class="ro">'+hrs+' ore în total (până în luna '+R+'). Primele 12 luni: £'+T[12][2]+', aproximativ £'+ph+' pe oră. După ce te oprești, partea lunară continuă cât timp curățătoarele au de lucru.</span>'}
-['h','r','l','c','p'].forEach(function(i){$(i).addEventListener('input',calc)});calc();
+['h','r','l','c','p'].forEach(function(i){$(i).addEventListener('input',calc)});calc();wa();
 </script></body></html>
