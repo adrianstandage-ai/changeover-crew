@@ -22,22 +22,34 @@ ro:{
  cancel:"Anulează această curățenie",accept:"Accept",decline:"Refuz",done:"Marchează ca făcut",sameday:"Sosesc oaspeți în aceeași zi",nextin:"Următorii oaspeți",
  tjobs:"Curățeniile tale",tnone:"Nimic oferit încă",tnonep:"Când îți oferim o curățenie, apare aici.",offtip:"Apasă zilele în care nu poți lucra. Nu îți vom oferi lucrări în acele zile.",
  booked:"Trimis. Găsim o echipă și confirmăm.",saved:"Salvat",err:"Ceva nu a mers. Te rugăm să încerci din nou.",name:"Numele tău",welcome:"Bun venit",
- today:"Azi",free:"Comisionul nostru este 10% peste prețul echipei, facturat lunar."}};
-var L=localStorage.getItem("cc_lang")||((navigator.language||"en").slice(0,2)==="ro"?"ro":"en");
+ today:"Azi",free:"Comisionul nostru este 10% peste prețul echipei, facturat lunar."},
+it:{
+ appname:"Changeover Crew",hi:"Accedi",loginp:"Scrivi la tua email. Ti mandiamo un link. Toccalo per entrare. Nessuna password.",email:"Email",send:"Mandami il link",sent:"Controlla la posta. Tocca il link per accedere.",sentno:"Abbiamo salvato la tua email, ma l'email con il link non è ancora partita. Scrivi a hello@changeovercrew.co.uk.",
+ cal:"Calendario",props:"Proprietà",book:"Prenota una pulizia",jobs:"Lavori",days:"Giorni liberi",out:"Esci",
+ nojobs:"Ancora nessuna pulizia",nojobsp:"Aggiungi una proprietà e incolla il link del calendario Airbnb. Ogni check-out diventa automaticamente una pulizia.",
+ noprops:"Ancora nessuna proprietà",nopropsp:"Aggiungi la tua prima casa. Ci vuole un minuto.",addprop:"Aggiungi una proprietà",edit:"Modifica",
+ pname:"Nome della proprietà",addr:"Indirizzo",city:"Città o paese",country:"Paese",ical:"Link del calendario (iCal) da Airbnb, Booking.com o Vrbo",icalh:"Incollalo una volta sola. Lo controlliamo ogni 30 minuti e creiamo una pulizia a ogni check-out.",cotime:"Orario abituale di check-out",notes:"Note per chi pulisce (codice porta, parcheggio, biancheria...)",save:"Salva",close:"Chiudi",del:"Elimina",delq:"Eliminare questa proprietà?",
+ sync:"Controlla il calendario ora",synced:"Ultimo controllo",never:"Non ancora controllato",date:"Data",choose:"Scegli una proprietà",
+ s_requested:"Cerchiamo una squadra",s_offered:"Proposto a una squadra",s_accepted:"Squadra confermata",s_done:"Fatto",s_cancelled:"Annullato",
+ cancel:"Annulla questa pulizia",accept:"Accetta",decline:"Rifiuta",done:"Segna come fatto",sameday:"Arrivano ospiti lo stesso giorno",nextin:"Prossimi ospiti",
+ tjobs:"Le tue pulizie",tnone:"Ancora nulla di proposto",tnonep:"Quando ti proponiamo una pulizia, appare qui.",offtip:"Tocca i giorni in cui non puoi lavorare. Non ti proporremo lavori in quei giorni.",
+ booked:"Inviato. Troviamo una squadra e confermiamo.",saved:"Salvato",err:"Qualcosa è andato storto. Riprova.",name:"Il tuo nome",welcome:"Benvenuto",
+ today:"Oggi",free:"Il nostro costo è il 10% in più sul prezzo della squadra, fatturato ogni mese."}};
+var L=localStorage.getItem("cc_lang")||((["ro","it"].indexOf((navigator.language||"en").slice(0,2))>=0?(navigator.language||"en").slice(0,2):"en"));
 function t(k){return (D[L]&&D[L][k])||D.en[k]||k}
 function E(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 var R=document.getElementById("root"),ME=null,view="cal",month=new Date(),selDay=null;
 function api(p,b){return fetch(p,{method:b?"POST":"GET",headers:{"content-type":"application/json"},body:b?JSON.stringify(b):undefined,credentials:"same-origin"}).then(function(r){if(r.status===401)throw new Error("login");return r.json()})}
 function toast(m){var d=document.createElement("div");d.className="toast";d.textContent=m;document.body.appendChild(d);setTimeout(function(){d.remove()},2400)}
 function setLang(l){L=l;localStorage.setItem("cc_lang",l);if(ME)api("/api/app/lang",{lang:l});render()}
-function top(){return '<div class="a-top"><span class="brand">Changeover<i>.</i>Crew</span><div class="r"><div class="lang"><button data-l="en" class="'+(L==="en"?"on":"")+'">EN</button><button data-l="ro" class="'+(L==="ro"?"on":"")+'">RO</button></div>'+(ME?'<button class="b2 l" id="lo" style="padding:8px 14px;font-size:14px">'+t("out")+'</button>':'')+'</div></div>'}
+function top(){return '<div class="a-top"><span class="brand">Changeover<i>.</i>Crew</span><div class="r"><div class="lang"><button data-l="en" class="'+(L==="en"?"on":"")+'">EN</button><button data-l="ro" class="'+(L==="ro"?"on":"")+'">RO</button><button data-l="it" class="'+(L==="it"?"on":"")+'">IT</button></div>'+(ME?'<button class="b2 l" id="lo" style="padding:8px 14px;font-size:14px">'+t("out")+'</button>':'')+'</div></div>'}
 function bindTop(){document.querySelectorAll(".lang button").forEach(function(b){b.onclick=function(){setLang(b.dataset.l)}});var lo=document.getElementById("lo");if(lo)lo.onclick=function(){api("/api/app/logout",{}).then(function(){ME=null;render()})}}
-function login(){R.innerHTML='<div class="login"><div class="card"><div class="lang" style="display:inline-flex;border-color:rgba(16,40,42,.25);margin-bottom:14px"><button data-l="en" class="'+(L==="en"?"on":"")+'" style="color:#10282A">EN</button><button data-l="ro" class="'+(L==="ro"?"on":"")+'" style="color:#10282A">RO</button></div><div class="eyebrow">Changeover Crew</div><h1>'+t("hi")+'</h1><p>'+t("loginp")+'</p><div class="field"><label>'+t("email")+'</label><input id="em" type="email" autocomplete="email"></div><button class="btn" id="sb" style="width:100%;justify-content:center;margin-top:16px">'+t("send")+'</button><p id="lm" class="small" style="margin-top:12px"></p></div></div>';
+function login(){R.innerHTML='<div class="login"><div class="card"><div class="lang" style="display:inline-flex;border-color:rgba(16,40,42,.25);margin-bottom:14px"><button data-l="en" class="'+(L==="en"?"on":"")+'" style="color:#10282A">EN</button><button data-l="ro" class="'+(L==="ro"?"on":"")+'" style="color:#10282A">RO</button><button data-l="it" class="'+(L==="it"?"on":"")+'" style="color:#10282A">IT</button></div><div class="eyebrow">Changeover Crew</div><h1>'+t("hi")+'</h1><p>'+t("loginp")+'</p><div class="field"><label>'+t("email")+'</label><input id="em" type="email" autocomplete="email"></div><button class="btn" id="sb" style="width:100%;justify-content:center;margin-top:16px">'+t("send")+'</button><p id="lm" class="small" style="margin-top:12px"></p></div></div>';
 document.querySelectorAll(".lang button").forEach(function(b){b.onclick=function(){setLang(b.dataset.l)}});
 document.getElementById("sb").onclick=function(){var m=document.getElementById("lm");m.textContent="";api("/api/app/login",{email:document.getElementById("em").value,lang:L}).then(function(r){m.style.color=r.error?"#c0392b":"#1c7a4a";m.textContent=r.error||(r.sent?t("sent"):t("sentno"));if(r.link){m.innerHTML+='<br><a href="'+r.link+'">dev link</a>'}}).catch(function(){})}}
 function load(){return api("/api/app/me").then(function(r){ME=r;if(ME.user.lang&&!localStorage.getItem("cc_lang"))L=ME.user.lang;render()}).catch(function(){ME=null;login()})}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
-function fmt(s){var d=new Date(s+"T12:00:00");return d.toLocaleDateString(L==="ro"?"ro-RO":"en-GB",{weekday:"short",day:"numeric",month:"short"})}
+function fmt(s){var d=new Date(s+"T12:00:00");return d.toLocaleDateString(({ro:"ro-RO",it:"it-IT"}[L]||"en-GB"),{weekday:"short",day:"numeric",month:"short"})}
 function jobCard(j,team){var s='<div class="job"><div class="t"><span>'+E(j.pname)+'</span><span class="pill '+j.status+'">'+t("s_"+j.status)+'</span></div><small>'+fmt(j.date)+" · "+E(j.checkout_time||"")+(j.next_checkin==="same day"?" · <b>"+t("sameday")+"</b>":(j.next_checkin?" · "+t("nextin")+" "+fmt(j.next_checkin):""))+'</small>';
  if(team){s+='<small>'+E([j.address,j.city].filter(Boolean).join(", "))+'</small>'+(j.pnotes?'<small>'+E(j.pnotes)+'</small>':'')+(j.notes?'<small>'+E(j.notes)+'</small>':'');
   if(j.status==="offered")s+='<div class="row2"><button class="b2 c" data-a="acc" data-id="'+j.id+'">'+t("accept")+'</button><button class="b2 l" data-a="dec" data-id="'+j.id+'">'+t("decline")+'</button></div>';
@@ -46,7 +58,7 @@ function jobCard(j,team){var s='<div class="job"><div class="t"><span>'+E(j.pnam
  return s+'</div>'}
 function calendar(jobs,offs,onpick){var y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),start=(first.getDay()+6)%7,dim=new Date(y,m+1,0).getDate(),td=iso(new Date());
  var names=L==="ro"?["L","M","M","J","V","S","D"]:["M","T","W","T","F","S","S"];
- var h='<div class="cal"><div class="mh"><button id="pm">‹</button><b>'+first.toLocaleDateString(L==="ro"?"ro-RO":"en-GB",{month:"long",year:"numeric"})+'</b><button id="nm">›</button></div><div class="g">'+names.map(function(n){return'<div class="dn">'+n+'</div>'}).join("");
+ var h='<div class="cal"><div class="mh"><button id="pm">‹</button><b>'+first.toLocaleDateString(({ro:"ro-RO",it:"it-IT"}[L]||"en-GB"),{month:"long",year:"numeric"})+'</b><button id="nm">›</button></div><div class="g">'+names.map(function(n){return'<div class="dn">'+n+'</div>'}).join("");
  for(var i=0;i<start;i++)h+="<span></span>";
  for(var d=1;d<=dim;d++){var ds=y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"),js=jobs.filter(function(j){return j.date===ds&&j.status!=="cancelled"}),off=offs&&offs.indexOf(ds)>-1;
   h+='<button class="d'+(ds===td?" t":"")+(ds===selDay?" sel":"")+(off?" off":"")+'" data-d="'+ds+'">'+d+(js.length?'<i class="'+(js.every(function(j){return j.status==="accepted"||j.status==="done"})?"ok":"")+'"></i>':"")+'</button>'}

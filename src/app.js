@@ -2,7 +2,7 @@
    Auth: emailed link per user, cookie cc_u = uid.exp.sig. Emails to non-admin people need RESEND_API_KEY (else only the owner gets email). */
 import { json, hex, sign, same, clip, sendMail, limited } from "./worker.js";
 
-const LANGS = ["en", "ro"];
+const LANGS = ["en", "ro", "it"];
 const today = () => new Date().toISOString().slice(0, 10);
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
 
@@ -99,9 +99,9 @@ export async function handleApp(env, req, url) {
     await env.DB.prepare("DELETE FROM app_tokens WHERE exp < ?").bind(Date.now()).run();
     await env.DB.prepare("INSERT INTO app_tokens(t,email,exp) VALUES(?,?,?)").bind(t, email, Date.now() + 15 * 60e3).run();
     const link = `${env.SITE_URL}/app/verify?t=${t}`;
-    const ro = (u.lang || lang) === "ro";
-    const sent = await mail(env, email, ro ? "Linkul tău de autentificare Changeover Crew" : "Your Changeover Crew login link",
-      ro ? `Apasă ca să intri (valabil 15 minute, o singură dată):\n${link}` : `Tap to sign in (works for 15 minutes, once):\n${link}`);
+    const ul = u.lang || lang, ro = ul === "ro", itl = ul === "it";
+    const sent = await mail(env, email, ro ? "Linkul tău de autentificare Changeover Crew" : itl ? "Il tuo link di accesso a Changeover Crew" : "Your Changeover Crew login link",
+      ro ? `Apasă ca să intri (valabil 15 minute, o singură dată):\n${link}` : itl ? `Tocca per accedere (valido 15 minuti, una sola volta):\n${link}` : `Tap to sign in (works for 15 minutes, once):\n${link}`);
     return json({ ok: true, sent, ...(env.DEV_LINKS ? { link } : {}) });
   }
   if (p === "/app/verify") {
@@ -200,7 +200,7 @@ export async function appAdmin(env, req, url) {
     const off = await env.DB.prepare("SELECT 1 x FROM team_off WHERE user_id=? AND date=?").bind(d.team_id, j.date).first();
     await env.DB.prepare("UPDATE jobs SET team_id=?, status='offered', updated_at=? WHERE id=?").bind(d.team_id, now, j.id).run();
     const t = await env.DB.prepare("SELECT email,lang FROM users WHERE id=?").bind(d.team_id).first();
-    if (t) await mail(env, t.email, t.lang === "ro" ? "Lucrare nouă oferită" : "New clean offered", (t.lang === "ro" ? `Ai o lucrare nouă: ${j.pname}, ${j.date}. Deschide aplicația: ` : `You have a new clean: ${j.pname}, ${j.date}. Open the app: `) + env.SITE_URL + "/app");
+    if (t) await mail(env, t.email, t.lang === "ro" ? "Lucrare nouă oferită" : t.lang === "it" ? "Nuova pulizia proposta" : "New clean offered", (t.lang === "ro" ? `Ai o lucrare nouă: ${j.pname}, ${j.date}. Deschide aplicația: ` : t.lang === "it" ? `Hai una nuova pulizia: ${j.pname}, ${j.date}. Apri l'app: ` : `You have a new clean: ${j.pname}, ${j.date}. Open the app: `) + env.SITE_URL + "/app");
     return json({ ok: true, warning: off ? "That team marked this day off." : undefined });
   }
   if (p === "/api/admin/app/sync") { await syncAll(env); return json({ ok: true }); }
