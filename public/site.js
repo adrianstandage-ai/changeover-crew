@@ -1,5 +1,5 @@
 (function(){
-var NL=(navigator.language||'en').slice(0,2),LG=(localStorage.getItem('cc_lang')==='it'?null:localStorage.getItem('cc_lang'))||(NL==='ro'?NL:'en'),DICT={ro:window.CC_RO||{},it:window.CC_IT||{}};
+var NL=(navigator.language||'en').slice(0,2),LG='en',DICT={ro:window.CC_RO||{},it:window.CC_IT||{}};
 function T(s){var d=DICT[LG];return d&&d[s]?d[s]:s}
 function applyLang(){var d=DICT[LG]||{};document.documentElement.lang=LG==='ro'?'ro':LG==='it'?'it':'en-GB';
  var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:function(n){var p=n.parentNode&&n.parentNode.nodeName;return p==='SCRIPT'||p==='STYLE'||p==='TEXTAREA'||(n.parentNode&&n.parentNode.classList&&n.parentNode.classList.contains('ltog'))?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}}),n;

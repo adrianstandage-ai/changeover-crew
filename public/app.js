@@ -35,23 +35,23 @@ it:{
  tjobs:"Le tue pulizie",tnone:"Ancora nulla di proposto",tnonep:"Quando ti proponiamo una pulizia, appare qui.",offtip:"Tocca i giorni in cui non puoi lavorare. Non ti proporremo lavori in quei giorni.",
  booked:"Inviato. Troviamo una squadra e confermiamo.",saved:"Salvato",err:"Qualcosa è andato storto. Riprova.",name:"Il tuo nome",welcome:"Benvenuto",
  today:"Oggi",free:"Il nostro costo è il 10% in più sul prezzo della squadra, fatturato ogni mese."}};
-var L=localStorage.getItem("cc_lang")||((["ro"].indexOf((navigator.language||"en").slice(0,2))>=0?(navigator.language||"en").slice(0,2):"en"));
+var L="en";
 function t(k){return (D[L]&&D[L][k])||D.en[k]||k}
 function E(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 var R=document.getElementById("root"),ME=null,view="cal",month=new Date(),selDay=null;
 function api(p,b){return fetch(p,{method:b?"POST":"GET",headers:{"content-type":"application/json"},body:b?JSON.stringify(b):undefined,credentials:"same-origin"}).then(function(r){if(r.status===401)throw new Error("login");return r.json()})}
 function toast(m){var d=document.createElement("div");d.className="toast";d.textContent=m;document.body.appendChild(d);setTimeout(function(){d.remove()},2400)}
-function setLang(l){L=l;localStorage.setItem("cc_lang",l);if(ME)api("/api/app/lang",{lang:l});render()}
-function top(){return '<div class="a-top"><span class="brand">Changeover<i>.</i>Crew</span><div class="r"><div class="lang"><button data-l="en" class="'+(L==="en"?"on":"")+'">EN</button><button data-l="ro" class="'+(L==="ro"?"on":"")+'">RO</button></div>'+(ME?'<button class="b2 l" id="lo" style="padding:8px 14px;font-size:14px">'+t("out")+'</button>':'')+'</div></div>'}
+function setLang(l){return;L=l;localStorage.setItem("cc_lang",l);if(ME)api("/api/app/lang",{lang:l});render()}
+function top(){return '<div class="a-top"><span class="brand">Changeover<i>.</i>Crew</span><div class="r">'+(ME?'<button class="b2 l" id="lo" style="padding:8px 14px;font-size:14px">'+t("out")+'</button>':'')+'</div></div>'}
 function bindTop(){document.querySelectorAll(".lang button").forEach(function(b){b.onclick=function(){setLang(b.dataset.l)}});var lo=document.getElementById("lo");if(lo)lo.onclick=function(){api("/api/app/logout",{}).then(function(){ME=null;render()})}}
-function login(){R.innerHTML='<div class="login"><div class="card"><div class="lang" style="display:inline-flex;border-color:rgba(16,40,42,.25);margin-bottom:14px"><button data-l="en" class="'+(L==="en"?"on":"")+'" style="color:#10282A">EN</button><button data-l="ro" class="'+(L==="ro"?"on":"")+'" style="color:#10282A">RO</button></div><div class="eyebrow">Changeover Crew</div><h1>'+t("hi")+'</h1><p>'+t("loginp")+'</p><div class="field"><label>'+t("email")+'</label><input id="em" type="email" autocomplete="email"></div><button class="btn" id="sb" style="width:100%;justify-content:center;margin-top:16px">'+t("send")+'</button><p id="lm" class="small" style="margin-top:12px"></p></div></div>';
+function login(){R.innerHTML='<div class="login"><div class="card"><div class="eyebrow">Changeover Crew</div><h1>'+t("hi")+'</h1><p>'+t("loginp")+'</p><div class="field"><label>'+t("email")+'</label><input id="em" type="email" autocomplete="email"></div><button class="btn" id="sb" style="width:100%;justify-content:center;margin-top:16px">'+t("send")+'</button><p id="lm" class="small" style="margin-top:12px"></p></div></div>';
 document.querySelectorAll(".lang button").forEach(function(b){b.onclick=function(){setLang(b.dataset.l)}});
 document.getElementById("sb").onclick=function(){var m=document.getElementById("lm");m.textContent="";api("/api/app/login",{email:document.getElementById("em").value,lang:L}).then(function(r){m.style.color=r.error?"#c0392b":"#1c7a4a";m.textContent=r.error||(r.sent?t("sent"):t("sentno"));if(r.link){m.innerHTML+='<br><a href="'+r.link+'">dev link</a>'}}).catch(function(){})}}
-function load(){return api("/api/app/me").then(function(r){ME=r;if(ME.user.lang&&!localStorage.getItem("cc_lang"))L=ME.user.lang;render()}).catch(function(){ME=null;login()})}
+function load(){return api("/api/app/me").then(function(r){ME=r;render()}).catch(function(){ME=null;login()})}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function fmt(s){var d=new Date(s+"T12:00:00");return d.toLocaleDateString(({ro:"ro-RO",it:"it-IT"}[L]||"en-GB"),{weekday:"short",day:"numeric",month:"short"})}
 function jobCard(j,team){var s='<div class="job"><div class="t"><span>'+E(j.pname)+'</span><span class="pill '+j.status+'">'+t("s_"+j.status)+'</span></div><small>'+fmt(j.date)+" · "+E(j.checkout_time||"")+(j.next_checkin==="same day"?" · <b>"+t("sameday")+"</b>":(j.next_checkin?" · "+t("nextin")+" "+fmt(j.next_checkin):""))+'</small>';
- if(team){s+='<small>'+E([j.address,j.city].filter(Boolean).join(", "))+'</small>'+(j.pnotes?'<small>'+E(j.pnotes)+'</small>':'')+(j.notes?'<small>'+E(j.notes)+'</small>':'');
+ if(team){s+='<small>'+E([j.address,j.city].filter(Boolean).join(", "))+'</small>'+(j.address?'<a class="b2 l" style="display:inline-block;text-decoration:none;margin-top:6px" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([j.address,j.city].filter(Boolean).join(", "))+'">Open in Maps</a>':(j.status==="offered"?'<small>Full address shown once you accept.</small>':''))+(j.pnotes?'<small>'+E(j.pnotes)+'</small>':'')+(j.notes?'<small>'+E(j.notes)+'</small>':'');
   if(j.status==="offered")s+='<div class="row2"><button class="b2 c" data-a="acc" data-id="'+j.id+'">'+t("accept")+'</button><button class="b2 l" data-a="dec" data-id="'+j.id+'">'+t("decline")+'</button></div>';
   if(j.status==="accepted")s+='<div class="row2"><button class="b2" data-a="done" data-id="'+j.id+'">'+t("done")+'</button></div>'}
  else if(j.status!=="done"&&j.status!=="cancelled")s+='<div class="row2"><button class="b2 l" data-a="cx" data-id="'+j.id+'">'+t("cancel")+'</button></div>';
@@ -72,11 +72,32 @@ function hostView(){var jobs=ME.jobs,out="";
   out+=list.length?list.map(function(j){return jobCard(j,false)}).join(""):'<div class="empty"><b>'+t("nojobs")+'</b>'+t("nojobsp")+'</div>'}
  if(view==="props"){out+='<div class="h2">'+t("props")+'</div>'+(ME.properties.length?ME.properties.map(function(p){return'<div class="job"><div class="t"><span>'+E(p.name)+'</span></div><small>'+E([p.address,p.city,p.country].filter(Boolean).join(", "))+'</small><small>'+(p.ical_url?E(p.sync_note||t("never")):"")+'</small><div class="row2"><button class="b2 l" data-a="ep" data-id="'+p.id+'">'+t("edit")+'</button>'+(p.ical_url?'<button class="b2 l" data-a="sy" data-id="'+p.id+'">'+t("sync")+'</button>':'')+'</div></div>'}).join(""):'<div class="empty"><b>'+t("noprops")+'</b>'+t("nopropsp")+'</div>')+'<div class="row2"><button class="b2 c" id="ap">+ '+t("addprop")+'</button></div>'}
  return out}
+function pf(){return ME.profile||{}}
+function sel(id,l,opts,v){return'<div class="f"><label>'+l+'</label><select id="q_'+id+'"><option value="">Choose</option>'+opts.map(function(o){return'<option value="'+o[0]+'"'+(v===o[0]?" selected":"")+'>'+o[1]+'</option>'}).join("")+'</select></div>'}
+function profileView(){var p=pf(),av=p.avail||{},D=[["mon","Mon"],["tue","Tue"],["wed","Wed"],["thu","Thu"],["fri","Fri"],["sat","Sat"],["sun","Sun"]],S=["morning","afternoon","evening"];
+ var g='<div class="ag"><span></span><span>Morning</span><span>Afternoon</span><span>Evening</span>'+D.map(function(d){return'<b>'+d[1]+'</b>'+S.map(function(s){return'<label><input type="checkbox" data-d="'+d[0]+'" data-s="'+s+'"'+((av[d[0]]||[]).indexOf(s)>=0?" checked":"")+'><i></i></label>'}).join("")}).join("")+'</div>';
+ function I(id,l,v,ty,ph){return'<div class="f"><label>'+l+'</label><input id="q_'+id+'" type="'+(ty||"text")+'" value="'+E(v||"")+'"'+(ph?' placeholder="'+ph+'"':"")+'></div>'}
+ return'<div class="h2">My profile</div>'+(ME.complete?'<p class="hint" style="margin-bottom:12px">Profile complete. Keep it up to date so we can match you to the right jobs.</p>':'<div class="banner">Please finish your profile. You need to do this before you can accept jobs.</div>')+
+ I("name","Your name",p.name||ME.user.name)+I("phone","Phone (WhatsApp is fine)",p.phone,"tel")+I("area","Postcode or area you cover",p.area)+I("langs","Languages you speak",p.langs)+
+ sel("drives","Do you drive?",[["yes","Yes"],["no","No"]],p.drives)+'<div class="f"><label>When can you work? Tick all that fit.</label>'+g+'</div>'+
+ '<div class="f"><label>Any times you can\'t work?</label><textarea id="q_cant" rows="2">'+E(p.cant)+'</textarea></div>'+
+ sel("extra","Extra hours a week you would like",[["0-5","Up to 5"],["5-10","5 to 10"],["10-20","10 to 20"],["20+","More than 20"]],p.extra)+
+ sel("load","How busy are you at the moment?",[["quiet","Quiet, I need work"],["some","Some free time"],["busy","Fairly busy"],["full","Full"]],p.load)+
+ I("rate","Your usual rate",p.rate,"text","For example £15 an hour, or £50 per changeover")+
+ sel("laundry","Can you wash and return linen?",[["yes","Yes"],["no","No"]],p.laundry)+
+ sel("ins","Public liability insurance",[["yes","Yes, I have it"],["soon","I will get it"],["no","Not yet"]],p.ins)+
+ sel("pid","Can you show photo ID?",[["yes","Yes"],["no","No"]],p.pid)+
+ sel("exp","Short-let or hotel cleaning experience",[["none","None yet"],["<1","Under 1 year"],["1-3","1 to 3 years"],["3+","More than 3 years"]],p.exp)+
+ '<div class="f"><label>Anything else about your experience?</label><textarea id="q_expnote" rows="2">'+E(p.expnote)+'</textarea></div><div class="row2"><button class="b2 c" id="pfs">'+t("save")+'</button></div><p class="hint">We store these details to match you to work. See changeovercrew.co.uk/privacy</p>'}
+function saveProfile(){var b={avail:{},country:pf().country||""};["name","phone","area","langs","drives","cant","extra","load","rate","laundry","ins","pid","exp","expnote"].forEach(function(k){b[k]=document.getElementById("q_"+k).value});
+ document.querySelectorAll(".ag input:checked").forEach(function(c){(b.avail[c.dataset.d]=b.avail[c.dataset.d]||[]).push(c.dataset.s)});
+ api("/api/app/team/profile",b).then(function(r){if(r.error){toast(r.error);return}toast(r.complete?t("saved"):"Saved. A few answers are still missing.");view=r.complete?"cal":"profile";load()})}
 function teamView(){var out="";
- if(view==="cal"){out+='<div class="h2">'+t("tjobs")+'</div>'+calendar(ME.jobs,ME.off);var list=selDay?ME.jobs.filter(function(j){return j.date===selDay}):ME.jobs.filter(function(j){return j.date>=iso(new Date())});out+=list.length?list.map(function(j){return jobCard(j,true)}).join(""):'<div class="empty"><b>'+t("tnone")+'</b>'+t("tnonep")+'</div>'}
+ if(view==="profile")return profileView();
+ if(view==="cal"){out+=(ME.complete?"":'<div class="banner">Finish your profile to start accepting jobs. <button class="b2 c" data-a="gop" style="margin-top:8px">Open my profile</button></div>')+(canInstall()?'<button class="b2 l" data-a="inst" style="margin-bottom:12px">Install this app on your phone</button>':"")+'<div class="h2">'+t("tjobs")+'</div>'+calendar(ME.jobs,ME.off);var list=selDay?ME.jobs.filter(function(j){return j.date===selDay}):ME.jobs.filter(function(j){return j.date>=iso(new Date())});out+=list.length?list.map(function(j){return jobCard(j,true)}).join(""):'<div class="empty"><b>'+t("tnone")+'</b>'+t("tnonep")+'</div>'}
  if(view==="off"){out+='<div class="h2">'+t("days")+'</div><p class="hint" style="margin-bottom:12px">'+t("offtip")+'</p>'+calendar([],ME.off)}
  return out}
-function tabs(){var h=ME.user.role==="team"?[["cal","📅",t("jobs")],["off","🌴",t("days")]]:[["cal","📅",t("cal")],["props","🏠",t("props")],["book","＋",t("book")]];
+function tabs(){var h=ME.user.role==="team"?[["cal","📅",t("jobs")],["profile","👤","My profile"],["off","🌴",t("days")]]:[["cal","📅",t("cal")],["props","🏠",t("props")],["book","＋",t("book")]];
  return '<div class="tabs-b">'+h.map(function(x){return'<button data-v="'+x[0]+'" class="'+(view===x[0]?"on":"")+'"><b>'+x[1]+'</b>'+x[2]+'</button>'}).join("")+'</div>'}
 function propForm(p){p=p||{};function F(k,l,ty,h){return'<div class="f"><label>'+l+'</label><input id="p_'+k+'" type="'+(ty||"text")+'" value="'+E(p[k]||(k==="checkout_time"?"11:00":""))+'">'+(h?'<div class="hint">'+h+'</div>':'')+'</div>'}
  sheet('<div class="h2">'+(p.id?t("edit"):t("addprop"))+'</div>'+F("name",t("pname"))+F("address",t("addr"))+'<div class="two">'+F("city",t("city"))+F("country",t("country"))+'</div>'+F("ical_url",t("ical"),"url",t("icalh"))+F("checkout_time",t("cotime"),"time")+'<div class="f"><label>'+t("notes")+'</label><textarea id="p_notes" rows="3">'+E(p.notes)+'</textarea></div><div class="row2"><button class="b2 c" id="ps">'+t("save")+'</button><button class="b2 l" id="pc">'+t("close")+'</button>'+(p.id?'<button class="b2 l" id="pd" style="color:#c0392b">'+t("del")+'</button>':'')+'</div>',function(){
@@ -87,18 +108,25 @@ function bookForm(){if(!ME.properties.length){view="props";render();toast(t("cho
  sheet('<div class="h2">'+t("book")+'</div><div class="f"><label>'+t("props")+'</label><select id="b_p">'+ME.properties.map(function(p){return'<option value="'+p.id+'">'+E(p.name)+'</option>'}).join("")+'</select></div><div class="f"><label>'+t("date")+'</label><input id="b_d" type="date" value="'+(selDay||iso(new Date()))+'"></div><div class="f"><label>'+t("cotime")+'</label><input id="b_t" type="time" value="11:00"></div><div class="f"><label>'+t("notes")+'</label><textarea id="b_n" rows="3"></textarea></div><div class="row2"><button class="b2 c" id="bs">'+t("book")+'</button><button class="b2 l" id="bc">'+t("close")+'</button></div><p class="hint">'+t("free")+'</p>',function(){
   document.getElementById("bc").onclick=function(){closeSheet();view="cal";render()};
   document.getElementById("bs").onclick=function(){api("/api/app/job",{property_id:document.getElementById("b_p").value,date:document.getElementById("b_d").value,checkout_time:document.getElementById("b_t").value,notes:document.getElementById("b_n").value}).then(function(r){if(r.error){toast(r.error);return}closeSheet();toast(t("booked"));view="cal";load()})}})}
+var dip=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();dip=e;if(ME)render()});
+function canInstall(){return !!dip&&!window.matchMedia("(display-mode: standalone)").matches}
+function doInstall(){if(dip){dip.prompt();dip=null;render()}}
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});
 var jumped=false;
 function render(){if(!ME){login();return}
  if(!jumped&&ME.jobs&&ME.jobs.length){jumped=true;var nx=ME.jobs.filter(function(x){return x.date>=iso(new Date())})[0];if(nx){var dd=new Date(nx.date+'T12:00:00');month=new Date(dd.getFullYear(),dd.getMonth(),1)}}
  R.innerHTML=top()+'<div class="a-wrap">'+(ME.user.role==="team"?teamView():hostView())+'</div>'+tabs();bindTop();
  document.querySelectorAll(".tabs-b button").forEach(function(b){b.onclick=function(){var v=b.dataset.v;if(v==="book"){bookForm();return}view=v;selDay=null;render()}});
  if(document.querySelector(".cal"))bindCal(render,function(d){if(ME.user.role==="team"&&view==="off"){var on=ME.off.indexOf(d)===-1;api("/api/app/team/off",{date:d,on:on}).then(load)}else{selDay=selDay===d?null:d;render()}});
+ var pfs=document.getElementById("pfs");if(pfs)pfs.onclick=saveProfile;
  var ap=document.getElementById("ap");if(ap)ap.onclick=function(){propForm()};
  document.querySelectorAll("[data-a]").forEach(function(b){b.onclick=function(){var id=Number(b.dataset.id),a=b.dataset.a;
   if(a==="ep")propForm(ME.properties.filter(function(p){return p.id===id})[0]);
   if(a==="sy")api("/api/app/property/sync",{id:id}).then(function(){toast(t("saved"));load()});
   if(a==="cx")api("/api/app/job/cancel",{id:id}).then(load);
-  if(a==="acc")api("/api/app/team/respond",{id:id,accept:true}).then(load);
+  if(a==="acc")api("/api/app/team/respond",{id:id,accept:true}).then(function(r){if(r.error){toast(r.error);if(r.code==="profile"){view="profile";render()}return}load()});
+  if(a==="gop"){view="profile";render()}
+  if(a==="inst")doInstall();
   if(a==="dec")api("/api/app/team/respond",{id:id,accept:false}).then(load);
   if(a==="done")api("/api/app/team/done",{id:id}).then(load)}});
  if(ME.user.role==="host"&&!ME.user.name&&!sessionStorage.getItem("cc_n")){sessionStorage.setItem("cc_n","1");sheet('<div class="h2">'+t("welcome")+'</div><div class="f"><label>'+t("name")+'</label><input id="nn"></div><div class="row2"><button class="b2 c" id="ns">'+t("save")+'</button></div>',function(){document.getElementById("ns").onclick=function(){api("/api/app/profile",{name:document.getElementById("nn").value}).then(function(){closeSheet();load()})}})}}

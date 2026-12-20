@@ -17,6 +17,14 @@ async function mail(env, to, subject, text) {
   } catch (e) { /* ignore */ }
   return false;
 }
+
+export function cleanProfile(d) {
+  const c = (s, n) => String(s == null ? "" : s).trim().slice(0, n), pick = (v, l) => (l.includes(v) ? v : "");
+  const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], SL = ["morning", "afternoon", "evening"], av = {};
+  for (const k of DAYS) { const x = Array.isArray(d.avail && d.avail[k]) ? d.avail[k].filter(s => SL.includes(s)) : []; if (x.length) av[k] = x; }
+  return { name: c(d.name, 120), phone: c(d.phone, 40), email: c(d.email, 200), area: c(d.area, 80), country: c(d.country, 40), langs: c(d.langs, 120), drives: pick(d.drives, ["yes", "no"]), avail: av, cant: c(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: c(d.rate, 80), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: c(d.expnote, 400) };
+}
+export function profileComplete(d) { return !!(d && d.name && d.phone && d.area && d.avail && Object.keys(d.avail).length && d.extra && d.load && d.rate && d.ins && d.drives); }
 const notifyAdmin = (env, s, t) => mail(env, env.ADMIN_EMAIL, s, t + `\n\n${env.SITE_URL}/admin`);
 
 async function user(env, req) {
@@ -123,7 +131,10 @@ export async function handleApp(env, req, url) {
     if (u.role === "team") {
       const jobs = await env.DB.prepare("SELECT j.*, p.name pname, p.address, p.city, p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND j.status NOT IN ('cancelled') ORDER BY j.date").bind(u.id, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)).all();
       const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, today()).all();
-      return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jobs.results, off: off.results.map(x => x.date) });
+      const pr = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first();
+      let pd = null; try { pd = pr ? JSON.parse(pr.data) : null; } catch { /* none */ }
+      const jr = jobs.results.map(j => (j.status === "accepted" || j.status === "done") ? j : { ...j, address: "", pnotes: "" });
+      return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pd, complete: profileComplete(pd) });
     }
     const props = await env.DB.prepare("SELECT * FROM properties WHERE user_id=? ORDER BY id").bind(u.id).all();
     const jobs = await env.DB.prepare("SELECT j.*, p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND j.date>=? ORDER BY j.date").bind(u.id, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)).all();
@@ -163,9 +174,20 @@ export async function handleApp(env, req, url) {
       const d = await body();
       const j = await env.DB.prepare("SELECT j.*, p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.id=? AND j.team_id=?").bind(d.id, u.id).first();
       if (!j) return json({ error: "not found" }, 404);
+      if (d.accept) { const pr = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first(); let pd = null; try { pd = pr ? JSON.parse(pr.data) : null; } catch { /* none */ } if (!profileComplete(pd)) return json({ error: "Please finish your profile first, then you can accept jobs.", code: "profile" }, 400); }
       await env.DB.prepare("UPDATE jobs SET status=?, team_id=CASE WHEN ?='accepted' THEN team_id ELSE NULL END, updated_at=? WHERE id=?").bind(d.accept ? "accepted" : "requested", d.accept ? "accepted" : "x", now, j.id).run();
       await notifyAdmin(env, `${u.name || u.email} ${d.accept ? "accepted" : "declined"} a clean`, `${j.pname}, ${j.date}.`);
       return json({ ok: true });
+    }
+    if (p === "/api/app/team/profile") {
+      const d = await body(); const pr = cleanProfile(d);
+      if (!pr.name || !pr.phone || !pr.area) return json({ error: "Please give your name, phone and area." }, 400);
+      const ex = await env.DB.prepare("SELECT id FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first();
+      if (ex) await env.DB.prepare("UPDATE profiles SET data=? WHERE id=?").bind(JSON.stringify(pr), ex.id).run();
+      else await env.DB.prepare("INSERT INTO profiles(user_id,data,created_at) VALUES(?,?,?)").bind(u.id, JSON.stringify(pr), now).run();
+      if (!u.name) await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(pr.name, u.id).run();
+      if (profileComplete(pr)) await notifyAdmin(env, `${pr.name} finished their profile`, `${pr.area}. Match view: ${env.SITE_URL}/admin/match`);
+      return json({ ok: true, complete: profileComplete(pr) });
     }
     if (p === "/api/app/team/done") { const d = await body(); await env.DB.prepare("UPDATE jobs SET status='done', updated_at=? WHERE id=? AND team_id=? AND status='accepted'").bind(now, d.id, u.id).run(); return json({ ok: true }); }
     if (p === "/api/app/team/off") { const d = await body(); if (!isDate(d.date)) return json({ error: "date" }, 400);

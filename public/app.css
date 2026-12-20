@@ -25,3 +25,6 @@ body.app{background:var(--cream);min-height:100svh;padding-bottom:84px}
 .f label{display:block;font-weight:700;font-size:15px;margin:12px 0 4px}.hint{font-size:14px;color:#51696b;margin-top:4px}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:30px;z-index:99;font-weight:600}
 .login .card p,.login .card label{color:var(--ink)}
+.banner{background:#fff3cd;color:#5a4500;border-radius:14px;padding:12px 14px;margin-bottom:14px;font-weight:600}
+.ag{display:grid;grid-template-columns:44px repeat(3,1fr);gap:6px;align-items:center;font-size:12px;font-weight:700;text-align:center}.ag b{text-align:left;font-size:14px}.ag label{display:block;margin:0;position:relative}.ag input{position:absolute;opacity:0}.ag i{display:block;height:44px;border:1.5px solid #cfd8d6;border-radius:10px;background:#fff}.ag input:checked+i{border-color:#1c7a4a;background:#1c7a4a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/22px no-repeat}
+.banner .b2{display:block}

@@ -4,7 +4,7 @@ function ctry(s) { s = String(s || "").toLowerCase().trim(); if (!s) return ""; 
 import { EmailMessage } from "cloudflare:email";
 import { ADMIN_HTML } from "./admin.js";
 import { MATCH_HTML } from "./match.js";
-import { handleApp, syncAll, appAdmin } from "./app.js";
+import { handleApp, syncAll, appAdmin, profileComplete, cleanProfile } from "./app.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const hex = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, "0")).join(""); };
@@ -27,7 +27,7 @@ function ensure(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS rl(k TEXT, ts INTEGER)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, data TEXT, created_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_off(user_id INTEGER, date TEXT, PRIMARY KEY(user_id,date))`)
-  ]).then(async () => { for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
+  ]).then(async () => { try { await env.DB.prepare("ALTER TABLE profiles ADD COLUMN user_id INTEGER").run(); } catch (e) { /* there */ } for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
 }
 export async function secret(env) {
   let r = await env.DB.prepare("SELECT v FROM settings WHERE k='secret'").first();
@@ -173,13 +173,15 @@ export default {
     if (p === "/api/admin/logout") return json({ ok: true }, 200, { "set-cookie": "cc_s=; Path=/; Max-Age=0; HttpOnly; Secure" });
     if (p === "/api/admin/match") {
       const day = url.searchParams.get("day") || "", slot = url.searchParams.get("slot") || "", area = (url.searchParams.get("area") || "").toLowerCase().trim();
-      const rs = await env.DB.prepare("SELECT p.id,p.contact_id,p.data,p.created_at,c.status FROM profiles p LEFT JOIN contacts c ON c.id=p.contact_id ORDER BY p.id DESC LIMIT 500").all();
+      const rs = await env.DB.prepare("SELECT p.id,p.contact_id,p.user_id,p.data,p.created_at,c.status FROM profiles p LEFT JOIN contacts c ON c.id=p.contact_id ORDER BY p.id DESC LIMIT 500").all();
       const out = [];
       for (const r of rs.results) { let d; try { d = JSON.parse(r.data); } catch { continue; }
         if (area && !String(d.area || "").toLowerCase().includes(area)) continue;
         if (day) { const a = (d.avail || {})[day]; if (!a || (slot && !a.includes(slot))) continue; }
         out.push({ contact_id: r.contact_id, status: r.status, created_at: r.created_at, p: d }); }
-      return json({ rows: out });
+      const us = await env.DB.prepare("SELECT u.id,u.name,u.email,u.created_at,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) pd FROM users u WHERE u.role='team' ORDER BY u.id").all();
+      const teams = us.results.map(u => { let d = null; try { d = u.pd ? JSON.parse(u.pd) : null; } catch { /* none */ } return { id: u.id, name: u.name || u.email, email: u.email, complete: profileComplete(d), since: String(u.created_at || "").slice(0, 10) }; });
+      return json({ rows: out, teams });
     }
     if (p === "/api/admin/list") {
       const r = await env.DB.prepare("SELECT * FROM contacts ORDER BY id DESC LIMIT 1000").all();
@@ -227,8 +229,10 @@ export default {
     const r = await env.DB.prepare("SELECT kind,name,place,follow_up FROM contacts WHERE follow_up!='' AND follow_up<=? AND status NOT IN ('won','lost') ORDER BY follow_up").bind(today).all();
     const n = new Date().toISOString().slice(0, 10) === today ? r.results : [];
     const fresh = await env.DB.prepare("SELECT COUNT(*) c FROM contacts WHERE status='new'").first();
-    if (!n.length && !fresh.c) return;
-    await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${n.length} to follow up, ${fresh.c} new`,
-      (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (fresh.c ? `${fresh.c} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
+    const inc = await env.DB.prepare("SELECT u.name,u.email,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) pd FROM users u WHERE u.role='team' AND u.created_at<?").bind(new Date(Date.now() - 864e5).toISOString()).all();
+    const incs = inc.results.filter(u => { let d = null; try { d = u.pd ? JSON.parse(u.pd) : null; } catch { /* none */ } return !profileComplete(d); });
+    if (!n.length && !fresh.c && !incs.length) return;
+    await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${n.length} to follow up, ${fresh.c} new${incs.length ? ", " + incs.length + " profiles unfinished" : ""}`,
+      (incs.length ? "Cleaners who have not finished their app profile:\n" + incs.map(u => `- ${u.name || u.email}`).join("\n") + "\n\n" : "") + (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (fresh.c ? `${fresh.c} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
   }
 };
