@@ -3,6 +3,7 @@ function ctry(s) { s = String(s || "").toLowerCase().trim(); if (!s) return ""; 
    Bindings: DB (D1), MAIL (send_email, one verified destination = the owner), ASSETS (static site). */
 import { EmailMessage } from "cloudflare:email";
 import { ADMIN_HTML } from "./admin.js";
+import { MATCH_HTML } from "./match.js";
 import { handleApp, syncAll, appAdmin } from "./app.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -24,6 +25,7 @@ function ensure(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS properties(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, name TEXT, address TEXT, city TEXT, country TEXT, ical_url TEXT, checkout_time TEXT DEFAULT '11:00', notes TEXT, last_sync TEXT, sync_note TEXT, created_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, property_id INTEGER, host_id INTEGER, team_id INTEGER, date TEXT, checkout_time TEXT, next_checkin TEXT, status TEXT DEFAULT 'requested', source TEXT DEFAULT 'manual', ical_uid TEXT, notes TEXT, created_at TEXT, updated_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS rl(k TEXT, ts INTEGER)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, data TEXT, created_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_off(user_id INTEGER, date TEXT, PRIMARY KEY(user_id,date))`)
   ]).then(async () => { for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
 }
@@ -104,6 +106,27 @@ export default {
       }
       return json({ ok: true, n: n, role: role });
     }
+    if (p === "/api/join" && req.method === "POST") {
+      let d; try { d = await req.json(); } catch { return json({ error: "bad" }, 400); }
+      if (d.website) return json({ ok: true });
+      if (await limited(env, req, "join", 5, 600e3)) return json({ error: "Too many submissions from this connection. Please try again later." }, 429);
+      const name = clip(d.name, 120), phone = clip(d.phone, 40), email = clip(d.email, 200), area = clip(d.area, 80);
+      if (!name || !phone || !area) return json({ error: "Please give your name, phone and area." }, 400);
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "That email doesn't look right." }, 400);
+      if (!d.consent) return json({ error: "Please tick the box so we can store your details." }, 400);
+      const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], SL = ["morning", "afternoon", "evening"];
+      const av = {}; for (const k of DAYS) { const a = Array.isArray(d.avail && d.avail[k]) ? d.avail[k].filter(s => SL.includes(s)) : []; if (a.length) av[k] = a; }
+      const pick = (v, list) => (list.includes(v) ? v : "");
+      const pr = { name, phone, email, area, country: clip(d.country, 40), langs: clip(d.langs, 120), drives: pick(d.drives, ["yes", "no"]), avail: av, cant: clip(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: clip(d.rate, 80), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: clip(d.expnote, 400) };
+      const dayTxt = Object.keys(av).map(k => k[0].toUpperCase() + k.slice(1) + " " + av[k].map(s => s[0]).join("/").toUpperCase()).join(", ") || "no days given";
+      const syn = [name.split(" ")[0], area, pr.drives === "yes" ? "drives" : pr.drives === "no" ? "no car" : "", dayTxt + " (M/A/E)", pr.extra ? "wants " + pr.extra + " h/wk" : "", pr.load ? "workload: " + pr.load : "", pr.rate ? "rate: " + pr.rate : "", pr.laundry === "yes" ? "does laundry" : "", pr.ins === "yes" ? "insured" : pr.ins === "soon" ? "insurance soon" : "no insurance yet", pr.pid === "yes" ? "ID ready" : "", pr.exp ? "exp " + pr.exp : ""].filter(Boolean).join(" · ");
+      const now = new Date().toISOString();
+      const r = await env.DB.prepare("INSERT INTO contacts(kind,name,email,phone,place,country,details,source,created_at,updated_at) VALUES('cleaner',?,?,?,?,?,?,?,?,?)").bind(name, email, phone, area, pr.country, clip(syn + (pr.cant ? " · can't: " + pr.cant : "") + (pr.expnote ? " · " + pr.expnote : ""), 2000), "join form", now, now).run();
+      const cid = r.meta.last_row_id;
+      await env.DB.prepare("INSERT INTO profiles(contact_id,data,created_at) VALUES(?,?,?)").bind(cid, JSON.stringify(pr), now).run();
+      try { await sendMail(env, env.ADMIN_EMAIL, "New cleaner profile: " + name + " (" + area + ")", syn + "\n\nPhone: " + phone + "\nEmail: " + email + "\n\nMatch view: " + env.SITE_URL + "/admin/match"); } catch (e) { /* saved anyway */ }
+      return json({ ok: true });
+    }
     if (p === "/api/enquiry" && req.method === "POST") {
       let d; try { d = await req.json(); } catch { return json({ error: "bad" }, 400); }
       if (d.website) return json({ ok: true }); // honeypot
@@ -142,11 +165,22 @@ export default {
       const exp = Date.now() + 30 * 864e5;
       return new Response(null, { status: 302, headers: { location: "/admin", "set-cookie": `cc_s=${exp}.${await sign(env, "s" + exp)}; Path=/; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Lax` } });
     }
+    if (p === "/admin/match") return new Response(MATCH_HTML, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
     if (p === "/admin") return new Response(ADMIN_HTML, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
     // everything below needs login
     if (!(await authed(env, req))) return json({ error: "login" }, 401);
     if (p === "/api/admin/logout") return json({ ok: true }, 200, { "set-cookie": "cc_s=; Path=/; Max-Age=0; HttpOnly; Secure" });
+    if (p === "/api/admin/match") {
+      const day = url.searchParams.get("day") || "", slot = url.searchParams.get("slot") || "", area = (url.searchParams.get("area") || "").toLowerCase().trim();
+      const rs = await env.DB.prepare("SELECT p.id,p.contact_id,p.data,p.created_at,c.status FROM profiles p LEFT JOIN contacts c ON c.id=p.contact_id ORDER BY p.id DESC LIMIT 500").all();
+      const out = [];
+      for (const r of rs.results) { let d; try { d = JSON.parse(r.data); } catch { continue; }
+        if (area && !String(d.area || "").toLowerCase().includes(area)) continue;
+        if (day) { const a = (d.avail || {})[day]; if (!a || (slot && !a.includes(slot))) continue; }
+        out.push({ contact_id: r.contact_id, status: r.status, created_at: r.created_at, p: d }); }
+      return json({ rows: out });
+    }
     if (p === "/api/admin/list") {
       const r = await env.DB.prepare("SELECT * FROM contacts ORDER BY id DESC LIMIT 1000").all();
       return json({ rows: r.results, statuses: STATUSES });

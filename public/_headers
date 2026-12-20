@@ -21,3 +21,5 @@
   X-Robots-Tag: noindex, nofollow
 /host-terms*
   X-Robots-Tag: noindex, nofollow
+/join*
+  X-Robots-Tag: noindex, nofollow
