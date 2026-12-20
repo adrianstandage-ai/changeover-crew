@@ -1,0 +1,11 @@
+User-agent: *
+Disallow: /admin
+Disallow: /app
+Disallow: /api/
+Disallow: /pay
+Disallow: /partner
+Disallow: /freddie
+Disallow: /learn
+Disallow: /p/
+Disallow: /host-terms
+Sitemap: https://changeovercrew.co.uk/sitemap.xml

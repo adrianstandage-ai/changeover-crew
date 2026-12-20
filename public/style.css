@@ -15,7 +15,7 @@ h3{font-size:24px}
 .btn.ghost{background:rgba(255,255,255,.14);box-shadow:none;border:1.5px solid rgba(255,255,255,.55);backdrop-filter:blur(6px)}
 .btn.dark{background:var(--ink);box-shadow:none}
 /* nav */
-.nav{position:fixed;inset:34px 0 auto 0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:14px 4vw;transition:background .3s,box-shadow .3s,color .3s;color:#fff}
+.nav{position:fixed;inset:0 0 auto 0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:14px 4vw;transition:background .3s,box-shadow .3s,color .3s;color:#fff}
 .nav.solid{top:0;background:rgba(251,247,240,.94);backdrop-filter:blur(10px);box-shadow:0 1px 0 var(--line);color:var(--ink)}
 .brand{font:600 22px "Fraunces",serif;text-decoration:none;letter-spacing:-.01em}
 .brand i{font-style:normal;color:var(--coral)}

@@ -1,5 +1,8 @@
 /* Italian text for the website. Keys are the exact English strings. Draft: to be checked by a native speaker. */
 window.CC_IT={
+"Founding terms: minimum fee £3 per clean. Our first 10 hosts pay no fee in their first month.": "Condizioni di lancio: costo minimo di 3 £ per pulizia. I nostri primi 10 host non pagano nulla nel primo mese.",
+"Prefer WhatsApp? Message us": "Preferisci WhatsApp? Scrivici",
+"Last updated 20 December 2026.": "Ultimo aggiornamento: 20 dicembre 2026.",
 "Reliable local cleaners": "Addetti alle pulizie locali e affidabili",
 "for your Airbnb or holiday let.": "per il tuo Airbnb o la tua casa vacanza.",
 "We match short-let hosts with local cleaning teams who know guest changeovers. Tell us about your place and we’ll find a fit.": "Mettiamo in contatto gli host di affitti brevi con squadre di pulizia locali che conoscono i cambi ospiti. Parlaci della tua casa e troveremo la soluzione giusta.",

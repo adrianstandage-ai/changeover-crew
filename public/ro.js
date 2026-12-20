@@ -1,5 +1,8 @@
 /* Romanian text for the website. Keys are the exact English strings. Draft: to be checked by a native speaker. */
 window.CC_RO={
+"Founding terms: minimum fee £3 per clean. Our first 10 hosts pay no fee in their first month.": "Termeni de fondator: taxă minimă de 3 £ pe curățenie. Primele noastre 10 gazde nu plătesc nicio taxă în prima lună.",
+"Prefer WhatsApp? Message us": "Preferi WhatsApp? Scrie-ne",
+"Last updated 20 December 2026.": "Ultima actualizare: 20 decembrie 2026.",
 "Launch offer: the first 10 hosts pay no fee in their first month.": "Ofertă de lansare: primele 10 gazde nu plătesc taxa în prima lună.",
 "Reliable local cleaners": "Curățători locali de încredere",
 "for your Airbnb or holiday let.": "pentru Airbnb-ul sau locuința ta de vacanță.",
