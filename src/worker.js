@@ -4,7 +4,7 @@ function ctry(s) { s = String(s || "").toLowerCase().trim(); if (!s) return ""; 
 import { EmailMessage } from "cloudflare:email";
 import { ADMIN_HTML } from "./admin.js";
 import { MATCH_HTML } from "./match.js";
-import { handleApp, syncAll, appAdmin, profileComplete, cleanProfile } from "./app.js";
+import { handleApp, syncAll, appAdmin, profileComplete, cleanProfile, mail } from "./app.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const hex = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, "0")).join(""); };
@@ -124,6 +124,7 @@ export default {
       const r = await env.DB.prepare("INSERT INTO contacts(kind,name,email,phone,place,country,details,source,created_at,updated_at) VALUES('cleaner',?,?,?,?,?,?,?,?,?)").bind(name, email, phone, area, pr.country, clip(syn + (pr.cant ? " · can't: " + pr.cant : "") + (pr.expnote ? " · " + pr.expnote : ""), 2000), "join form", now, now).run();
       const cid = r.meta.last_row_id;
       await env.DB.prepare("INSERT INTO profiles(contact_id,data,created_at) VALUES(?,?,?)").bind(cid, JSON.stringify(pr), now).run();
+      if (email) { try { await mail(env, email, "We have your details, Changeover Crew", `Hi ${name.split(" ")[0]},\n\nThanks for applying to Changeover Crew. We have your details.\n\nAdrian will be in touch by WhatsApp or phone within 48 hours. Next steps: a quick call, two references, and one paid trial clean. We can't promise any amount of work yet, as we're just starting.\n\nIf anything changes, reply to this email.\n\nChangeover Crew\nhello@changeovercrew.co.uk`); } catch (e) { /* the form still worked */ } }
       try { await sendMail(env, env.ADMIN_EMAIL, "New cleaner profile: " + name + " (" + area + ")", syn + "\n\nPhone: " + phone + "\nEmail: " + email + "\n\nMatch view: " + env.SITE_URL + "/admin/match"); } catch (e) { /* saved anyway */ }
       return json({ ok: true });
     }

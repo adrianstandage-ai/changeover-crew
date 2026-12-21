@@ -7,7 +7,7 @@ const LANGS = ["en", "ro", "it"];
 const today = () => new Date().toISOString().slice(0, 10);
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
 
-async function mail(env, to, subject, text) {
+export async function mail(env, to, subject, text) {
   try {
     if (env.RESEND_API_KEY) {
       const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
