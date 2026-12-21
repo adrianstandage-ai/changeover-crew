@@ -181,7 +181,8 @@ export default {
         out.push({ contact_id: r.contact_id, status: r.status, created_at: r.created_at, p: d }); }
       const us = await env.DB.prepare("SELECT u.id,u.name,u.email,u.created_at,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) pd FROM users u WHERE u.role='team' ORDER BY u.id").all();
       const teams = us.results.map(u => { let d = null; try { d = u.pd ? JSON.parse(u.pd) : null; } catch { /* none */ } return { id: u.id, name: u.name || u.email, email: u.email, complete: profileComplete(d), since: String(u.created_at || "").slice(0, 10) }; });
-      return json({ rows: out, teams });
+      const hs = await env.DB.prepare("SELECT u.id,u.name,u.email,u.created_at,(SELECT COUNT(*) FROM properties WHERE user_id=u.id) np,(SELECT MIN(date) FROM jobs WHERE host_id=u.id AND date>=? AND status!='cancelled') nx FROM users u WHERE u.role='host' ORDER BY u.id DESC LIMIT 200").bind(new Date().toISOString().slice(0, 10)).all();
+      return json({ rows: out, teams, hosts: hs.results.map(h => ({ name: h.name || h.email, email: h.email, props: h.np, next: h.nx || "", since: String(h.created_at || "").slice(0, 10) })) });
     }
     if (p === "/api/admin/list") {
       const r = await env.DB.prepare("SELECT * FROM contacts ORDER BY id DESC LIMIT 1000").all();

@@ -1,5 +1,6 @@
 /* Changeover Crew app: hosts + cleaning teams. Properties, jobs, iCal sync, team days off.
    Auth: emailed link per user, cookie cc_u = uid.exp.sig. Emails to non-admin people need RESEND_API_KEY (else only the owner gets email). */
+import { notifyUser, pushRoutes } from "./push.js";
 import { json, hex, sign, same, clip, sendMail, limited } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
@@ -126,6 +127,7 @@ export async function handleApp(env, req, url) {
   if (!u) return json({ error: "login" }, 401);
   const now = new Date().toISOString();
   const body = async () => { try { return await req.json(); } catch { return {}; } };
+  { const pr = await pushRoutes(env, p, req, u, body, json); if (pr) return pr; }
 
   if (p === "/api/app/me") {
     if (u.role === "team") {
@@ -176,6 +178,7 @@ export async function handleApp(env, req, url) {
       if (!j) return json({ error: "not found" }, 404);
       if (d.accept) { const pr = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first(); let pd = null; try { pd = pr ? JSON.parse(pr.data) : null; } catch { /* none */ } if (!profileComplete(pd)) return json({ error: "Please finish your profile first, then you can accept jobs.", code: "profile" }, 400); }
       await env.DB.prepare("UPDATE jobs SET status=?, team_id=CASE WHEN ?='accepted' THEN team_id ELSE NULL END, updated_at=? WHERE id=?").bind(d.accept ? "accepted" : "requested", d.accept ? "accepted" : "x", now, j.id).run();
+      if (d.accept) await notifyUser(env, j.host_id, "Cleaner confirmed", `${j.pname}, ${j.date}`, "cal");
       await notifyAdmin(env, `${u.name || u.email} ${d.accept ? "accepted" : "declined"} a clean`, `${j.pname}, ${j.date}.`);
       return json({ ok: true });
     }
@@ -223,6 +226,7 @@ export async function appAdmin(env, req, url) {
     await env.DB.prepare("UPDATE jobs SET team_id=?, status='offered', updated_at=? WHERE id=?").bind(d.team_id, now, j.id).run();
     const t = await env.DB.prepare("SELECT email,lang FROM users WHERE id=?").bind(d.team_id).first();
     if (t) await mail(env, t.email, t.lang === "ro" ? "Lucrare nouă oferită" : t.lang === "it" ? "Nuova pulizia proposta" : "New clean offered", (t.lang === "ro" ? `Ai o lucrare nouă: ${j.pname}, ${j.date}. Deschide aplicația: ` : t.lang === "it" ? `Hai una nuova pulizia: ${j.pname}, ${j.date}. Apri l'app: ` : `You have a new clean: ${j.pname}, ${j.date}. Open the app: `) + env.SITE_URL + "/app");
+    await notifyUser(env, d.team_id, "New clean offered", `${j.pname}, ${j.date}`, "cal");
     return json({ ok: true, warning: off ? "That team marked this day off." : undefined });
   }
   if (p === "/api/admin/app/sync") { await syncAll(env); return json({ ok: true }); }

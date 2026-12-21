@@ -78,7 +78,7 @@ function greet(){var h=new Date().getHours();return h<12?"Good morning":h<18?"Go
 function homeView(){var P=ME.properties,td=iso(new Date()),J=ME.jobs.filter(function(j){return j.date>=td&&j.status!=="cancelled"}).sort(function(x,y){return x.date<y.date?-1:1}),nx=J[0],
  wait=J.filter(function(j){return j.status==="requested"||j.status==="offered"}).length,conf=J.filter(function(j){return j.status==="accepted"}).length,
  hasIcal=P.some(function(p){return p.ical_url}),done=[true,P.length>0,hasIcal,ME.jobs.length>0],n=done.filter(Boolean).length;
- var o='<div class="hhero"><div class="hg">'+greet()+(firstName()?", "+E(firstName()):"")+'</div>'+(nx?'<div class="hn"><small>Next clean</small><b>'+E(nx.pname)+'</b><span>'+fmt(nx.date)+' · '+when(nx.date)+'</span><span class="pill '+nx.status+'">'+t("s_"+nx.status)+'</span></div>':'<div class="hn"><b>Let’s line up your first clean</b><span>It takes about two minutes.</span></div>')+'</div>';
+ var o=alertsCard()+installHelp()+'<div class="hhero"><div class="hg">'+greet()+(firstName()?", "+E(firstName()):"")+'</div>'+(nx?'<div class="hn"><small>Next clean</small><b>'+E(nx.pname)+'</b><span>'+fmt(nx.date)+' · '+when(nx.date)+'</span><span class="pill '+nx.status+'">'+t("s_"+nx.status)+'</span></div>':'<div class="hn"><b>Let’s line up your first clean</b><span>It takes about two minutes.</span></div>')+'</div>';
  o+='<div class="stats"><div><b>'+J.length+'</b>coming up</div><div><b>'+wait+'</b>finding a team</div><div><b>'+conf+'</b>confirmed</div></div>';
  if(n<4){var first=P[0];o+='<div class="setup"><div class="sh"><b>Get set up</b><span>'+n+' of 4</span></div><div class="bar"><i style="width:'+(n*25)+'%"></i></div><ul>'+
   '<li class="ok"><i>✓</i>Create your account</li>'+
@@ -116,7 +116,7 @@ function saveProfile(){var b={avail:{},country:pf().country||""};["name","phone"
  api("/api/app/team/profile",b).then(function(r){if(r.error){toast(r.error);return}toast(r.complete?t("saved"):"Saved. A few answers are still missing.");view=r.complete?"cal":"profile";load()})}
 function teamView(){var out="";
  if(view==="profile")return profileView();
- if(view==="cal"){out+=(ME.complete?"":'<div class="banner">Finish your profile to start accepting jobs. <button class="b2 c" data-a="gop" style="margin-top:8px">Open my profile</button></div>')+(canInstall()?'<button class="b2 l" data-a="inst" style="margin-bottom:12px">Install this app on your phone</button>':"")+'<div class="h2">'+t("tjobs")+'</div>'+calendar(ME.jobs,ME.off);var list=selDay?ME.jobs.filter(function(j){return j.date===selDay}):ME.jobs.filter(function(j){return j.date>=iso(new Date())});out+=list.length?list.map(function(j){return jobCard(j,true)}).join(""):'<div class="empty"><b>'+t("tnone")+'</b>'+t("tnonep")+'</div>'}
+ if(view==="cal"){out+=alertsCard()+installHelp()+(ME.complete?"":'<div class="banner">Finish your profile to start accepting jobs. <button class="b2 c" data-a="gop" style="margin-top:8px">Open my profile</button></div>')+(canInstall()?'<button class="b2 l" data-a="inst" style="margin-bottom:12px">Install this app on your phone</button>':"")+'<div class="h2">'+t("tjobs")+'</div>'+calendar(ME.jobs,ME.off);var list=selDay?ME.jobs.filter(function(j){return j.date===selDay}):ME.jobs.filter(function(j){return j.date>=iso(new Date())});out+=list.length?list.map(function(j){return jobCard(j,true)}).join(""):'<div class="empty"><b>'+t("tnone")+'</b>'+t("tnonep")+'</div>'}
  if(view==="off"){out+='<div class="h2">'+t("days")+'</div><p class="hint" style="margin-bottom:12px">'+t("offtip")+'</p>'+calendar([],ME.off)}
  return out}
 function tabs(){var h=ME.user.role==="team"?[["cal","📅",t("jobs")],["profile","👤","My profile"],["off","🌴",t("days")]]:[["home","🏠","Home"],["cal","📅",t("cal")],["props","🏡",t("props")],["book","＋",t("book")]];
@@ -133,7 +133,22 @@ function bookForm(){if(!ME.properties.length){view="props";render();toast(t("cho
 var dip=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();dip=e;if(ME)render()});
 function canInstall(){return !!dip&&!window.matchMedia("(display-mode: standalone)").matches}
 function doInstall(){if(dip){dip.prompt();dip=null;render()}}
-if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").then(checkSub).catch(function(){});
+
+/* phone alerts + install help (ported from the Adalina owner app) */
+var pushOK="serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window,subscribed=false,IOS=/iPhone|iPad/i.test(navigator.userAgent),standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+function b64k(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";var r=atob(s),o=new Uint8Array(r.length);for(var i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o}
+function checkSub(){if(!pushOK)return;navigator.serviceWorker.getRegistration("/").then(function(r){return r&&r.pushManager.getSubscription()}).then(function(s){var was=subscribed;subscribed=!!s&&Notification.permission==="granted";if(s&&subscribed)api("/api/app/push/sub",{endpoint:s.endpoint}).catch(function(){});if(was!==subscribed&&ME)render()}).catch(function(){})}
+function alertsCard(){if(subscribed)return"";
+ if(IOS&&!standalone)return'<div class="banner">To get job alerts on iPhone: tap Share, then Add to Home Screen. Open the app from your home screen and turn alerts on there.</div>';
+ if(!pushOK)return"";
+ if(Notification.permission==="denied")return'<div class="banner">Alerts are blocked in your phone settings for this site.</div>';
+ return'<div class="banner">Get a buzz on your phone for new jobs and updates. <button class="b2 c" data-a="alr" style="margin-top:8px">Turn on alerts</button></div>'}
+function installHelp(){if(standalone||canInstall()||localStorage.getItem("cc_ih"))return"";
+ return'<div class="banner">'+(IOS?"Keep this like an app: tap Share, then Add to Home Screen.":"Keep this like an app: tap the ⋮ menu in Chrome, then Install app or Add to Home screen.")+' <button class="b2 l" data-a="ihx" style="margin-top:8px">Got it</button></div>'}
+function turnOnAlerts(){Notification.requestPermission().then(function(p){if(p!=="granted")throw 0;return navigator.serviceWorker.ready})
+ .then(function(reg){return api("/api/app/push/key").then(function(k){return reg.pushManager.getSubscription().then(function(s){return s||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64k(k.key)})})})})
+ .then(function(s){return api("/api/app/push/sub",{endpoint:s.endpoint})}).then(function(){subscribed=true;toast("Alerts are on");render()}).catch(function(){toast("Could not turn alerts on");render()})}
 var inited=false;
 var jumped=false;
 function render(){if(!ME){login();return}
@@ -151,6 +166,8 @@ function render(){if(!ME){login();return}
   if(a==="acc")api("/api/app/team/respond",{id:id,accept:true}).then(function(r){if(r.error){toast(r.error);if(r.code==="profile"){view="profile";render()}return}load()});
   if(a==="gop"){view="profile";render()}
   if(a==="qb")bookForm();
+  if(a==="alr")turnOnAlerts();
+  if(a==="ihx"){localStorage.setItem("cc_ih","1");render()}
   if(a==="inst")doInstall();
   if(a==="dec")api("/api/app/team/respond",{id:id,accept:false}).then(load);
   if(a==="done")api("/api/app/team/done",{id:id}).then(load)}});
