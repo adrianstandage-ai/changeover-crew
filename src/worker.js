@@ -111,8 +111,9 @@ export default {
       if (d.website) return json({ ok: true });
       if (await limited(env, req, "join", 5, 600e3)) return json({ error: "Too many submissions from this connection. Please try again later." }, 429);
       const name = clip(d.name, 120), phone = clip(d.phone, 40), email = clip(d.email, 200), area = clip(d.area, 80);
-      if (!name || !phone || !area) return json({ error: "Please give your name, phone and area." }, 400);
-      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "That email doesn't look right." }, 400);
+      if (!name || !phone || !area) return json({ error: "Please give your name, mobile number and area." }, 400);
+      if (phone.replace(/[^0-9]/g, "").length < 10) return json({ error: "Please give a full mobile number, with at least 10 digits." }, 400);
+      if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Please give a valid email address. We need it for your app login and job alerts." }, 400);
       if (!d.consent) return json({ error: "Please tick the box so we can store your details." }, 400);
       const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], SL = ["morning", "afternoon", "evening"];
       const av = {}; for (const k of DAYS) { const a = Array.isArray(d.avail && d.avail[k]) ? d.avail[k].filter(s => SL.includes(s)) : []; if (a.length) av[k] = a; }
