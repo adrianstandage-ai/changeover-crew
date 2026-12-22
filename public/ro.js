@@ -239,6 +239,7 @@ window.CC_RO={
 "Vetted local teams, so a backup is lined up": "Echipe locale verificate, cu o rezervă pregătită",
 "Cleaners: join free": "Curățători: alătură-te gratuit",
 "Our fee is 10%, shown up front": "Comisionul nostru este 10%, afișat din start",
+"Your local bank of vetted changeover cleaners, for hosts, guest houses and halls. Tell us about your place and we’ll find a fit.": "Banca ta locală de curățători verificați pentru schimburi, pentru gazde, pensiuni și săli. Spune-ne despre locul tău și găsim o potrivire.",
 "We read every enquiry": "Citim fiecare cerere",
 "Cleaning team? Get host enquiries": "Echipă de curățenie? Primește cereri de la gazde",
 "A matching service, not a cleaning company.": "Un serviciu de potrivire, nu o firmă de curățenie.",
