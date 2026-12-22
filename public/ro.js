@@ -236,6 +236,8 @@ window.CC_RO={
 "We introduce you to independent local cleaning teams. We ask for proof of insurance and a reference first.": "Te prezentăm unor echipe independente de curățenie din zona ta. Cerem mai întâi dovada asigurării și o referință.",
 "Clear 10% fee": "Comision clar de 10%",
 "Insurance proof asked for": "Cerem dovada asigurării",
+"Vetted local teams, so a backup is lined up": "Echipe locale verificate, cu o rezervă pregătită",
+"Cleaners: join free": "Curățători: alătură-te gratuit",
 "We read every enquiry": "Citim fiecare cerere",
 "Cleaning team? Get host enquiries": "Echipă de curățenie? Primește cereri de la gazde",
 "A matching service, not a cleaning company.": "Un serviciu de potrivire, nu o firmă de curățenie.",

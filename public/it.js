@@ -183,6 +183,8 @@ window.CC_IT={
 "We introduce you to independent local cleaning teams. We ask for proof of insurance and a reference first.": "Ti presentiamo squadre di pulizia locali indipendenti. Prima chiediamo prova dell'assicurazione e una referenza.",
 "Clear 10% fee": "Costo chiaro del 10%",
 "Insurance proof asked for": "Prova dell'assicurazione richiesta",
+"Vetted local teams, so a backup is lined up": "Squadre locali verificate, con un sostituto pronto",
+"Cleaners: join free": "Pulitori: iscriviti gratis",
 "We read every enquiry": "Leggiamo ogni richiesta",
 "Cleaning team? Get host enquiries": "Squadra di pulizia? Ricevi richieste dagli host",
 "A matching service, not a cleaning company.": "Un servizio di abbinamento, non un'impresa di pulizie.",
