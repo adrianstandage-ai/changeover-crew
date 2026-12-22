@@ -188,8 +188,9 @@ export default {
       return json({ rows: out, teams, hosts: hs.results.map(h => ({ name: h.name || h.email, email: h.email, props: h.np, next: h.nx || "", since: String(h.created_at || "").slice(0, 10) })) });
     }
     if (p === "/api/admin/list") {
-      const r = await env.DB.prepare("SELECT * FROM contacts ORDER BY id DESC LIMIT 1000").all();
-      return json({ rows: r.results, statuses: STATUSES });
+      const r = await env.DB.prepare("SELECT c.*, (SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd FROM contacts c ORDER BY c.id DESC LIMIT 1000").all();
+      const rows = r.results.map(x => { let d = {}; try { d = JSON.parse(x.pd || "{}"); } catch (e) { /* none */ } delete x.pd; x.rate1 = d.rate1 || d.rate || ""; x.rate2 = d.rate2 || ""; x.pd_lau = d.laundry || ""; x.pd_exp = d.exp || ""; return x; });
+      return json({ rows, statuses: STATUSES });
     }
     if (p === "/api/admin/save" && req.method === "POST") {
       const d = await req.json(), now = new Date().toISOString();
