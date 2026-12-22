@@ -238,6 +238,7 @@ window.CC_RO={
 "Insurance proof asked for": "Cerem dovada asigurării",
 "Vetted local teams, so a backup is lined up": "Echipe locale verificate, cu o rezervă pregătită",
 "Cleaners: join free": "Curățători: alătură-te gratuit",
+"Our fee is 10%, shown up front": "Comisionul nostru este 10%, afișat din start",
 "We read every enquiry": "Citim fiecare cerere",
 "Cleaning team? Get host enquiries": "Echipă de curățenie? Primește cereri de la gazde",
 "A matching service, not a cleaning company.": "Un serviciu de potrivire, nu o firmă de curățenie.",
