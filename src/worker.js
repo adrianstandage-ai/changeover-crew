@@ -28,7 +28,7 @@ function ensure(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS rl(k TEXT, ts INTEGER)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, data TEXT, created_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_off(user_id INTEGER, date TEXT, PRIMARY KEY(user_id,date))`)
-  ]).then(async () => { try { await env.DB.prepare("ALTER TABLE profiles ADD COLUMN user_id INTEGER").run(); } catch (e) { /* there */ } for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
+  ]).then(async () => { try { await env.DB.prepare("ALTER TABLE profiles ADD COLUMN user_id INTEGER").run(); } catch (e) { /* there */ } for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
 }
 export async function secret(env) {
   let r = await env.DB.prepare("SELECT v FROM settings WHERE k='secret'").first();
@@ -120,11 +120,11 @@ export default {
       const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], SL = ["morning", "afternoon", "evening"];
       const av = {}; for (const k of DAYS) { const a = Array.isArray(d.avail && d.avail[k]) ? d.avail[k].filter(s => SL.includes(s)) : []; if (a.length) av[k] = a; }
       const pick = (v, list) => (list.includes(v) ? v : "");
-      const pr = { name, phone, email, area, country: clip(d.country, 40), langs: clip(d.langs, 120), drives: pick(d.drives, ["yes", "no"]), avail: av, cant: clip(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: clip(d.rate, 80), sk: (Array.isArray(d.sk) ? d.sk : []).filter(k => SKILLS.includes(k)), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: clip(d.expnote, 400), weekly: pick(d.weekly, ["0", "1-5", "5-10", "10+"]), rate1: clip(d.rate1, 40), rate2: clip(d.rate2, 40), r1n: clip(d.r1n, 80), r1p: clip(d.r1p, 40), r2n: clip(d.r2n, 80), r2p: clip(d.r2p, 40), refby: refby };
+      const pr = { name, phone, email, area, country: clip(d.country, 40), langs: clip(d.langs, 120), drives: pick(d.drives, ["yes", "no"]), avail: av, cant: clip(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: clip(d.rate, 80), kit: pick(d.kit, ["yes", "no"]), sk: (Array.isArray(d.sk) ? d.sk : []).filter(k => SKILLS.includes(k)), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: clip(d.expnote, 400), weekly: pick(d.weekly, ["0", "1-5", "5-10", "10+"]), rate1: clip(d.rate1, 40), rate2: clip(d.rate2, 40), r1n: clip(d.r1n, 80), r1p: clip(d.r1p, 40), r2n: clip(d.r2n, 80), r2p: clip(d.r2p, 40), refby: refby };
       const dayTxt = Object.keys(av).map(k => k[0].toUpperCase() + k.slice(1) + " " + av[k].map(s => s[0]).join("/").toUpperCase()).join(", ") || "no days given";
-      const syn = [name.split(" ")[0], area, pr.drives === "yes" ? "drives" : pr.drives === "no" ? "no car" : "", dayTxt + " (M/A/E)", pr.extra ? "wants " + pr.extra + " h/wk" : "", pr.load ? "workload: " + pr.load : "", pr.weekly ? "changeovers/wk " + pr.weekly : "", pr.rate1 || pr.rate2 ? "1 bed " + (pr.rate1 || "?") + " / 2 bed " + (pr.rate2 || "?") : (pr.rate ? "rate: " + pr.rate : ""), (pr.r1n && pr.r1p ? 1 : 0) + (pr.r2n && pr.r2p ? 1 : 0) + " refs", pr.laundry === "yes" ? "does laundry" : "", pr.sk && pr.sk.length ? pr.sk.length + "/11 Airbnb skills" : "", refby ? "referred by " + refby : "", pr.ins === "yes" ? "says insured" : pr.ins === "soon" ? "insurance soon" : "no insurance yet", pr.pid === "yes" ? "ID ready" : "", pr.exp ? "exp " + pr.exp : ""].filter(Boolean).join(" · ");
+      const syn = [name.split(" ")[0], area, pr.drives === "yes" ? "drives" : pr.drives === "no" ? "no car" : "", dayTxt + " (M/A/E)", pr.extra ? "wants " + pr.extra + " h/wk" : "", pr.load ? "workload: " + pr.load : "", pr.weekly ? "changeovers/wk " + pr.weekly : "", pr.rate1 || pr.rate2 ? "1 bed " + (pr.rate1 || "?") + " / 2 bed " + (pr.rate2 || "?") : (pr.rate ? "rate: " + pr.rate : ""), (pr.r1n && pr.r1p ? 1 : 0) + (pr.r2n && pr.r2p ? 1 : 0) + " refs", pr.laundry === "yes" ? "does laundry" : "", pr.kit === "yes" ? "own kit" : pr.kit === "no" ? "no kit" : "", pr.sk && pr.sk.length ? pr.sk.length + "/11 Airbnb skills" : "", refby ? "referred by " + refby : "", pr.ins === "yes" ? "says insured" : pr.ins === "soon" ? "insurance soon" : "no insurance yet", pr.pid === "yes" ? "ID ready" : "", pr.exp ? "exp " + pr.exp : ""].filter(Boolean).join(" · ");
       const now = new Date().toISOString();
-      const r = await env.DB.prepare("INSERT INTO contacts(kind,name,email,phone,place,country,details,source,created_at,updated_at) VALUES('cleaner',?,?,?,?,?,?,?,?,?)").bind(name, email, phone, area, pr.country, clip(syn + (pr.cant ? " · can't: " + pr.cant : "") + (pr.expnote ? " · " + pr.expnote : ""), 2000), "join form", now, now).run();
+      const r = await env.DB.prepare("INSERT INTO contacts(kind,name,email,phone,place,country,details,source,created_at,updated_at,kit) VALUES('cleaner',?,?,?,?,?,?,?,?,?,?)").bind(name, email, phone, area, pr.country, clip(syn + (pr.cant ? " · can't: " + pr.cant : "") + (pr.expnote ? " · " + pr.expnote : ""), 2000), "join form", now, now, pr.kit).run();
       const cid = r.meta.last_row_id;
       await env.DB.prepare("INSERT INTO profiles(contact_id,data,created_at) VALUES(?,?,?)").bind(cid, JSON.stringify(pr), now).run();
       if (email) { try { await mail(env, email, "We have your details, Changeover Crew", `Hi ${name.split(" ")[0]},\n\nThanks for applying to Changeover Crew. We have your details.\n\nAdrian will be in touch by WhatsApp or phone within 48 hours. Next steps: a quick call, two references, and one paid trial clean. We can't promise any amount of work yet, as we're just starting.\n\nIf anything changes, reply to this email.\n\nChangeover Crew\nhello@changeovercrew.co.uk`); } catch (e) { /* the form still worked */ } }
@@ -140,8 +140,8 @@ export default {
       if (!c.name || (!c.email && !c.phone)) return json({ error: "Please give a name and an email or phone." }, 400);
       if (c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) return json({ error: "That email doesn't look right." }, 400);
       const now = new Date().toISOString();
-      const r = await env.DB.prepare("INSERT INTO contacts(kind,name,business,email,phone,place,country,details,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
-        .bind(kind, c.name, c.business, c.email, c.phone, c.place, c.country, c.details, c.source, now, now).run();
+      const r = await env.DB.prepare("INSERT INTO contacts(kind,name,business,email,phone,place,country,details,source,created_at,updated_at,kit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(kind, c.name, c.business, c.email, c.phone, c.place, c.country, c.details, c.source, now, now, ["host", "cleaner", "unsure"].includes(d.kit) ? d.kit : "").run();
       try {
         await sendMail(env, env.ADMIN_EMAIL, `New ${kind} enquiry: ${c.name}${c.place ? " (" + c.place + ")" : ""}`,
           `New ${kind} enquiry #${r.meta.last_row_id}\n\nName: ${c.name}\nBusiness: ${c.business}\nEmail: ${c.email}\nPhone: ${c.phone}\nWhere: ${c.place} ${c.country}\nHow they found us: ${c.source}\n\n${c.details}\n\nOpen the list: ${env.SITE_URL}/admin`);
@@ -191,7 +191,7 @@ export default {
     }
     if (p === "/api/admin/list") {
       const r = await env.DB.prepare("SELECT c.*, (SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd FROM contacts c ORDER BY c.id DESC LIMIT 1000").all();
-      const rows = r.results.map(x => { let d = {}; try { d = JSON.parse(x.pd || "{}"); } catch (e) { /* none */ } delete x.pd; x.rate1 = d.rate1 || d.rate || ""; x.rate2 = d.rate2 || ""; x.pd_lau = d.laundry || ""; x.pd_exp = d.exp || ""; x.pd_sk = Array.isArray(d.sk) ? d.sk : null; return x; });
+      const rows = r.results.map(x => { let d = {}; try { d = JSON.parse(x.pd || "{}"); } catch (e) { /* none */ } delete x.pd; x.rate1 = d.rate1 || d.rate || ""; x.rate2 = d.rate2 || ""; x.pd_lau = d.laundry || ""; x.pd_exp = d.exp || ""; x.pd_kit = d.kit || ""; x.pd_sk = Array.isArray(d.sk) ? d.sk : null; return x; });
       return json({ rows, statuses: STATUSES });
     }
     if (p === "/api/admin/save" && req.method === "POST") {
@@ -206,6 +206,7 @@ export default {
           .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, f.currency, f.job_value, f.fee_due, f.fee_paid, now, now).run();
         d.id = (await env.DB.prepare("SELECT last_insert_rowid() i").first()).i;
       }
+      if (d.id && d.kit !== undefined) await env.DB.prepare("UPDATE contacts SET kit=? WHERE id=?").bind(["host", "cleaner", "unsure", "yes", "no"].includes(d.kit) ? d.kit : "", d.id).run();
       if (d.id && d.pub !== undefined) {
         const ck = v => (["requested", "verified"].includes(v) ? v : "");
         const ph = clip(d.photo, 300); const okPh = /^(https:\/\/|img\/)/.test(ph) ? ph : "";
