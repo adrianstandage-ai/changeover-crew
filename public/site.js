@@ -30,6 +30,7 @@ document.querySelectorAll('form[data-kind]').forEach(function(f){f.addEventListe
 var btn=f.querySelector('button[type=submit]'),d={},k=f.dataset.kind;new FormData(f).forEach(function(v,key){d[key]=v});
 var map={Name:'name',Business:'business',Email:'email',Phone:'phone',Where:'place',Areas:'place',Contact:'email',Details:'details',Country:'country',Experience:'details','Found us':'source',Insurance:'insurance',website:'website'};
 var o={kind:k};Object.keys(d).forEach(function(x){var m=map[x]||x;o[m]=o[m]?o[m]+' | '+d[x]:d[x]});
+if(k==='host'){o.details='Cleaning for: '+(d.Needs||'')+'. How often: '+(d.Often||'')+'. Starts: '+(d.Starts||'-')+'. Target price per clean: '+(d.Budget||'-')+'. '+(d.Details||'');delete o.Needs;delete o.Often;delete o.Starts;delete o.Budget}
 if(k==='cleaner'){o.details='Insurance: '+(d.Insurance||'')+'. Read what hosts expect: '+(d.Read?'yes':'no')+'. '+(d.Experience||'');delete o.Read;o.phone=/@/.test(d.Contact||'')?'':d.Contact;o.email=/@/.test(d.Contact||'')?d.Contact:''}
 var old=btn.textContent;btn.disabled=true;btn.textContent=T('Sending...');
 fetch('/api/enquiry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)}).then(function(r){return r.json()}).then(function(r){
