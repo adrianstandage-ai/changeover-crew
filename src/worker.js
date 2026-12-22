@@ -4,6 +4,7 @@ function ctry(s) { s = String(s || "").toLowerCase().trim(); if (!s) return ""; 
 import { EmailMessage } from "cloudflare:email";
 import { ADMIN_HTML } from "./admin.js";
 import { MATCH_HTML } from "./match.js";
+import { CREW_HTML } from "./crew.js";
 import { handleApp, syncAll, appAdmin, profileComplete, cleanProfile, mail, SKILLS } from "./app.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -169,6 +170,7 @@ export default {
       return new Response(null, { status: 302, headers: { location: "/admin", "set-cookie": `cc_s=${exp}.${await sign(env, "s" + exp)}; Path=/; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Lax` } });
     }
     if (p === "/admin/match") return new Response(MATCH_HTML, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+    if (p === "/admin/crew") return new Response(CREW_HTML, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
     if (p === "/admin") return new Response(ADMIN_HTML, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
     // everything below needs login

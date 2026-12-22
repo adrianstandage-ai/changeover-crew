@@ -114,12 +114,27 @@ function profileView(){var p=pf(),av=p.avail||{},D=[["mon","Mon"],["tue","Tue"],
 function saveProfile(){var b={avail:{},country:pf().country||""};["name","phone","area","langs","drives","cant","extra","load","rate","laundry","ins","pid","exp","expnote"].forEach(function(k){b[k]=document.getElementById("q_"+k).value});
  document.querySelectorAll(".ag input:checked").forEach(function(c){(b.avail[c.dataset.d]=b.avail[c.dataset.d]||[]).push(c.dataset.s)});
  api("/api/app/team/profile",b).then(function(r){if(r.error){toast(r.error);return}toast(r.complete?t("saved"):"Saved. A few answers are still missing.");view=r.complete?"cal":"profile";load()})}
+function money(n){return"£"+(Math.round((n||0)*100)/100).toLocaleString("en-GB",{minimumFractionDigits:0,maximumFractionDigits:2})}
+function teamHome(){var c=ME.crew||{notices:[],earn:{}},e=c.earn||{},td=iso(new Date()),J=ME.jobs.filter(function(j){return j.date>=td&&(j.status==="accepted"||j.status==="offered")}).sort(function(a,b){return a.date<b.date?-1:1}),nx=J[0],fn=firstName(),o="";
+ o+=alertsCard()+installHelp()+(canInstall()?'<button class="b2 l" data-a="inst" style="margin-bottom:12px">Install this app on your phone</button>':"");
+ o+='<div class="h2">'+greet()+(fn?", "+E(fn):"")+' 👋</div><p class="hint" style="margin:-6px 0 14px">You are part of the Changeover Crew. Thanks for being here.</p>';
+ if(!ME.complete)o+='<div class="banner">Finish your profile to start accepting jobs. <button class="b2 c" data-a="gop" style="margin-top:8px">Open my profile</button></div>';
+ var off=J.filter(function(j){return j.status==="offered"}).length;
+ if(off)o+='<div class="banner"><b>'+off+' new clean'+(off>1?"s":"")+' offered to you.</b> <button class="b2 c" data-a="gojobs" style="margin-top:8px">Have a look</button></div>';
+ o+='<div class="stats"><div><b>'+(e.done||0)+'</b>cleans done</div><div><b>'+J.length+'</b>coming up</div><div><b>'+money(e.month)+'</b>this month</div></div>';
+ o+=nx?'<div class="job"><div class="t"><span>Next: '+E(nx.pname)+'</span><span class="pill '+nx.status+'">'+t("s_"+nx.status)+'</span></div><small>'+fmt(nx.date)+" · "+E(nx.checkout_time||"")+" · "+when(nx.date)+'</small></div>':'<div class="empty"><b>Nothing booked yet</b>When we have a clean for you it shows here, and your phone buzzes.</div>';
+ if(e.total>0)o+='<small class="hint" style="display:block;margin-top:8px">All time so far: '+money(e.total)+' across '+(e.done||0)+' cleans.</small>';
+ var N=c.notices;if(N.length){o+='<div class="h2" style="margin-top:22px">Crew board</div>'+N.map(function(n){var th=n.kind==="thanks",cv=n.kind==="cover";return'<div class="job" style="'+(th?"background:#fff4e6;border-color:#f2c9a0":"")+'"><div class="t"><span>'+(th?"💛 ":cv?"📅 ":"📌 ")+E(n.title)+'</span></div>'+(n.body?'<small style="white-space:pre-wrap">'+E(n.body)+'</small>':"")+(cv?'<div class="row2"><button class="b2 '+(n.mine===1?"c":"l")+'" data-a="nyes" data-id="'+n.id+'">'+(n.mine===1?"✓ I\'m free":"I\'m free")+'</button><button class="b2 '+(n.mine===0?"c":"l")+'" data-a="nno" data-id="'+n.id+'">'+(n.mine===0?"✓ Not free":"Not free")+'</button></div>':"")+'</div>'}).join("")}
+ o+='<div class="row2" style="margin-top:20px"><button class="b2" data-a="msg">💬 Message Adrian</button></div>';
+ return o}
+function msgForm(){sheet('<div class="h2">Message Adrian</div><p class="hint">Question, idea, problem, or just hello. Adrian reads every one.</p><div class="f"><textarea id="mb" rows="5"></textarea></div><div class="row2"><button class="b2 c" id="ms">Send</button><button class="b2 l" id="mc">Close</button></div>',function(){document.getElementById("mc").onclick=closeSheet;document.getElementById("ms").onclick=function(){var v=document.getElementById("mb").value;if(!v.trim())return;api("/api/app/team/msg",{body:v}).then(function(){closeSheet();toast("Sent. Adrian will get back to you.")})}})}
 function teamView(){var out="";
+ if(view==="home")return teamHome();
  if(view==="profile")return profileView();
  if(view==="cal"){out+=alertsCard()+installHelp()+(ME.complete?"":'<div class="banner">Finish your profile to start accepting jobs. <button class="b2 c" data-a="gop" style="margin-top:8px">Open my profile</button></div>')+(canInstall()?'<button class="b2 l" data-a="inst" style="margin-bottom:12px">Install this app on your phone</button>':"")+'<div class="h2">'+t("tjobs")+'</div>'+calendar(ME.jobs,ME.off);var list=selDay?ME.jobs.filter(function(j){return j.date===selDay}):ME.jobs.filter(function(j){return j.date>=iso(new Date())});out+=list.length?list.map(function(j){return jobCard(j,true)}).join(""):'<div class="empty"><b>'+t("tnone")+'</b>'+t("tnonep")+'</div>'}
  if(view==="off"){out+='<div class="h2">'+t("days")+'</div><p class="hint" style="margin-bottom:12px">'+t("offtip")+'</p>'+calendar([],ME.off)}
  return out}
-function tabs(){var h=ME.user.role==="team"?[["cal","📅",t("jobs")],["profile","👤","My profile"],["off","🌴",t("days")]]:[["home","🏠","Home"],["cal","📅",t("cal")],["props","🏡",t("props")],["book","＋",t("book")]];
+function tabs(){var h=ME.user.role==="team"?[["home","🏠","Home"],["cal","📅",t("jobs")],["profile","👤","My profile"],["off","🌴",t("days")]]:[["home","🏠","Home"],["cal","📅",t("cal")],["props","🏡",t("props")],["book","＋",t("book")]];
  return '<div class="tabs-b">'+h.map(function(x){return'<button data-v="'+x[0]+'" class="'+(view===x[0]?"on":"")+'"><b>'+x[1]+'</b>'+x[2]+'</button>'}).join("")+'</div>'}
 function propForm(p){p=p||{};function F(k,l,ty,h){return'<div class="f"><label>'+l+'</label><input id="p_'+k+'" type="'+(ty||"text")+'" value="'+E(p[k]||(k==="checkout_time"?"11:00":""))+'">'+(h?'<div class="hint">'+h+'</div>':'')+'</div>'}
  sheet('<div class="h2">'+(p.id?t("edit"):t("addprop"))+'</div>'+F("name",t("pname"))+F("address",t("addr"))+'<div class="two">'+F("city",t("city"))+F("country",t("country"))+'</div>'+F("ical_url",t("ical"),"url",t("icalh"))+F("checkout_time",t("cotime"),"time")+'<div class="f"><label>'+t("notes")+'</label><textarea id="p_notes" rows="3">'+E(p.notes)+'</textarea></div><div class="row2"><button class="b2 c" id="ps">'+t("save")+'</button><button class="b2 l" id="pc">'+t("close")+'</button>'+(p.id?'<button class="b2 l" id="pd" style="color:#c0392b">'+t("del")+'</button>':'')+'</div>',function(){
@@ -152,7 +167,7 @@ function turnOnAlerts(){Notification.requestPermission().then(function(p){if(p!=
 var inited=false;
 var jumped=false;
 function render(){if(!ME){login();return}
- if(!inited){inited=true;if(ME.user.role!=="team")view="home"}
+ if(!inited){inited=true;view="home"}
  if(!jumped&&ME.jobs&&ME.jobs.length){jumped=true;var nx=ME.jobs.filter(function(x){return x.date>=iso(new Date())})[0];if(nx){var dd=new Date(nx.date+'T12:00:00');month=new Date(dd.getFullYear(),dd.getMonth(),1)}}
  R.innerHTML=top()+'<div class="a-wrap">'+(ME.user.role==="team"?teamView():hostView())+'</div>'+tabs();bindTop();
  document.querySelectorAll(".tabs-b button").forEach(function(b){b.onclick=function(){var v=b.dataset.v;if(v==="book"){bookForm();return}view=v;selDay=null;render()}});
@@ -165,6 +180,9 @@ function render(){if(!ME){login();return}
   if(a==="cx")api("/api/app/job/cancel",{id:id}).then(load);
   if(a==="acc")api("/api/app/team/respond",{id:id,accept:true}).then(function(r){if(r.error){toast(r.error);if(r.code==="profile"){view="profile";render()}return}load()});
   if(a==="gop"){view="profile";render()}
+  if(a==="gojobs"){view="cal";render()}
+  if(a==="msg")msgForm();
+  if(a==="nyes"||a==="nno")api("/api/app/team/notice-reply",{id:id,yes:a==="nyes"}).then(function(){toast("Thanks, noted");load()});
   if(a==="qb")bookForm();
   if(a==="alr")turnOnAlerts();
   if(a==="ihx"){localStorage.setItem("cc_ih","1");render()}
