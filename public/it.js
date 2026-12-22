@@ -185,6 +185,7 @@ window.CC_IT={
 "Insurance proof asked for": "Prova dell'assicurazione richiesta",
 "Vetted local teams, so a backup is lined up": "Squadre locali verificate, con un sostituto pronto",
 "Cleaners: join free": "Pulitori: iscriviti gratis",
+"Our fee is 10%, shown up front": "La nostra commissione è il 10%, indicata subito",
 "We read every enquiry": "Leggiamo ogni richiesta",
 "Cleaning team? Get host enquiries": "Squadra di pulizia? Ricevi richieste dagli host",
 "A matching service, not a cleaning company.": "Un servizio di abbinamento, non un'impresa di pulizie.",
