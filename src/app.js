@@ -1,6 +1,7 @@
 /* Changeover Crew app: hosts + cleaning teams. Properties, jobs, iCal sync, team days off.
    Auth: emailed link per user, cookie cc_u = uid.exp.sig. Emails to non-admin people need RESEND_API_KEY (else only the owner gets email). */
 import { notifyUser, pushRoutes } from "./push.js";
+import { crewMe, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
 import { json, hex, sign, same, clip, sendMail, limited } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
@@ -137,7 +138,7 @@ export async function handleApp(env, req, url) {
       const pr = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first();
       let pd = null; try { pd = pr ? JSON.parse(pr.data) : null; } catch { /* none */ }
       const jr = jobs.results.map(j => (j.status === "accepted" || j.status === "done") ? j : { ...j, address: "", pnotes: "" });
-      return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pd, complete: profileComplete(pd) });
+      return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pd, complete: profileComplete(pd), crew: await crewMe(env, u.id) });
     }
     const props = await env.DB.prepare("SELECT * FROM properties WHERE user_id=? ORDER BY id").bind(u.id).all();
     const jobs = await env.DB.prepare("SELECT j.*, p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND j.date>=? ORDER BY j.date").bind(u.id, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)).all();
@@ -193,6 +194,8 @@ export async function handleApp(env, req, url) {
       if (profileComplete(pr)) await notifyAdmin(env, `${pr.name} finished their profile`, `${pr.area}. Match view: ${env.SITE_URL}/admin/match`);
       return json({ ok: true, complete: profileComplete(pr) });
     }
+    if (p === "/api/app/team/notice-reply") { await crewReply(env, u.id, await body()); await notifyAdmin(env, `${u.name || u.email} replied to a notice`, "See Crew home: " + env.SITE_URL + "/admin/crew"); return json({ ok: true }); }
+    if (p === "/api/app/team/msg") { const d = await body(); const ok = await crewMsg(env, u.id, d.body); if (ok) await notifyAdmin(env, `Message from ${u.name || u.email}`, clip(d.body, 1500) + "\n\n" + env.SITE_URL + "/admin/crew"); return json({ ok }); }
     if (p === "/api/app/team/done") { const d = await body(); await env.DB.prepare("UPDATE jobs SET status='done', updated_at=? WHERE id=? AND team_id=? AND status='accepted'").bind(now, d.id, u.id).run(); return json({ ok: true }); }
     if (p === "/api/app/team/off") { const d = await body(); if (!isDate(d.date)) return json({ error: "date" }, 400);
       if (d.on) await env.DB.prepare("INSERT OR IGNORE INTO team_off(user_id,date) VALUES(?,?)").bind(u.id, d.date).run(); else await env.DB.prepare("DELETE FROM team_off WHERE user_id=? AND date=?").bind(u.id, d.date).run(); return json({ ok: true }); }
@@ -230,6 +233,9 @@ export async function appAdmin(env, req, url) {
     await notifyUser(env, d.team_id, "New clean offered", `${j.pname}, ${j.date}`, "cal");
     return json({ ok: true, warning: off ? "That team marked this day off." : undefined });
   }
+  if (p === "/api/admin/app/crew") return json(await crewAdminData(env));
+  if (p === "/api/admin/app/notice") { const ok = await crewPost(env, await body()); return ok ? json({ ok: true }) : json({ error: "Headline needed" }, 400); }
+  if (p === "/api/admin/app/price") return json({ ok: await crewPrice(env, await body()) });
   if (p === "/api/admin/app/sync") { await syncAll(env); return json({ ok: true }); }
   return null;
 }
