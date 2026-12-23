@@ -25,9 +25,11 @@ export function cleanProfile(d) {
   const c = (s, n) => String(s == null ? "" : s).trim().slice(0, n), pick = (v, l) => (l.includes(v) ? v : "");
   const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], SL = ["morning", "afternoon", "evening"], av = {};
   for (const k of DAYS) { const x = Array.isArray(d.avail && d.avail[k]) ? d.avail[k].filter(s => SL.includes(s)) : []; if (x.length) av[k] = x; }
-  return { name: c(d.name, 120), phone: c(d.phone, 40), email: c(d.email, 200), area: c(d.area, 80), country: c(d.country, 40), langs: c(d.langs, 120), drives: pick(d.drives, ["yes", "no"]), avail: av, cant: c(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: c(d.rate, 80), kit: pick(d.kit, ["yes", "no"]), dbs: pick(d.dbs, ["yes", "no", "applying"]), dbsdate: c(d.dbsdate, 10), sk: (Array.isArray(d.sk) ? d.sk : []).filter(k => SKILLS.includes(k)), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: c(d.expnote, 400) };
+  return { name: c(d.name, 120), phone: c(d.phone, 40), email: c(d.email, 200), area: c(d.area, 80), country: c(d.country, 40), langs: c(d.langs, 120), drives: pick(d.drives, ["yes", "no"]), avail: av, cant: c(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: c(d.rate, 80), kit: pick(d.kit, ["yes", "no"]), dbs: pick(d.dbs, ["yes", "no", "applying"]), dbsdate: c(d.dbsdate, 10), sk: (Array.isArray(d.sk) ? d.sk : []).filter(k => SKILLS.includes(k)), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: c(d.expnote, 400), weekly: pick(d.weekly, ["0", "1-5", "5-10", "10+"]), rate1: c(d.rate1, 40), rate2: c(d.rate2, 40), r1n: c(d.r1n, 80), r1p: c(d.r1p, 40), r2n: c(d.r2n, 80), r2p: c(d.r2p, 40) };
 }
-export function profileComplete(d) { return !!(d && d.name && d.phone && d.area && d.avail && Object.keys(d.avail).length && d.extra && d.load && d.rate && d.ins && d.drives); }
+/* Only overwrite answers that were actually sent, so saving one screen never wipes the rest. */
+function mergeProfile(old, d) { const n = cleanProfile(d), out = { ...(old || {}) }; for (const k in n) if (k in d || !(k in out)) out[k] = n[k]; return out; }
+export function profileComplete(d) { return !!(d && d.name && d.phone && d.area && d.avail && Object.keys(d.avail).length && d.extra && d.load && (d.rate || d.rate1 || d.rate2) && d.ins && d.drives); }
 const notifyAdmin = (env, s, t) => mail(env, env.ADMIN_EMAIL, s, t + `\n\n${env.SITE_URL}/admin`);
 
 async function user(env, req) {
@@ -185,9 +187,11 @@ export async function handleApp(env, req, url) {
       return json({ ok: true });
     }
     if (p === "/api/app/team/profile") {
-      const d = await body(); const pr = cleanProfile(d);
+      const d = await body();
+      const ex = await env.DB.prepare("SELECT id,data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first();
+      let old = null; try { old = ex ? JSON.parse(ex.data) : null; } catch { /* none */ }
+      const pr = mergeProfile(old, d);
       if (!pr.name || !pr.phone || !pr.area) return json({ error: "Please give your name, phone and area." }, 400);
-      const ex = await env.DB.prepare("SELECT id FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first();
       if (ex) await env.DB.prepare("UPDATE profiles SET data=? WHERE id=?").bind(JSON.stringify(pr), ex.id).run();
       else await env.DB.prepare("INSERT INTO profiles(user_id,data,created_at) VALUES(?,?,?)").bind(u.id, JSON.stringify(pr), now).run();
       if (!u.name) await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(pr.name, u.id).run();
