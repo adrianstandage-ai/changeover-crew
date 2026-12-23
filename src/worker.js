@@ -38,6 +38,7 @@ export async function sign(env, msg) {
   return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)))].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 export const same = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
+const skillSig = async (env, id) => (await sign(env, "sk" + id)).slice(0, 24);
 async function authed(env, req) {
   const m = /(?:^|; )cc_s=([^;]+)/.exec(req.headers.get("cookie") || "");
   if (!m) return false;
@@ -149,6 +150,22 @@ export default {
       return json({ ok: true });
     }
 
+    // a cleaner ticks their own skills, from a signed link that only opens their record
+    if (p === "/api/skills" && (req.method === "GET" || req.method === "POST")) {
+      if (await limited(env, req, "skills", 40, 600e3)) return json({ error: "Too many tries. Please wait a few minutes." }, 429);
+      const [id, sig] = (url.searchParams.get("c") || "").split("-");
+      const bad = () => json({ error: "Please ask Adrian for a new one." }, 400);
+      if (!/^\d+$/.test(id) || !same(sig || "", await skillSig(env, id))) return bad();
+      const r = await env.DB.prepare("SELECT p.id,p.data,c.name FROM contacts c JOIN profiles p ON p.contact_id=c.id WHERE c.id=? AND c.kind='cleaner' ORDER BY p.id DESC LIMIT 1").bind(Number(id)).first();
+      if (!r) return bad();
+      let d; try { d = JSON.parse(r.data); } catch { return bad(); }
+      if (req.method === "GET") return json({ ok: true, first: String(r.name || "").trim().split(/\s+/)[0], sk: Array.isArray(d.sk) ? d.sk : [] });
+      let b; try { b = await req.json(); } catch { return json({ error: "That didn't save. Please try again." }, 400); }
+      const sk = SKILLS.filter(k => Array.isArray(b.sk) && b.sk.includes(k));
+      await env.DB.prepare("UPDATE profiles SET data=json_set(data,'$.sk',json(?)) WHERE id=?").bind(JSON.stringify(sk), r.id).run();
+      return json({ ok: true });
+    }
+
     // admin login by emailed link
     if (p === "/api/admin/login" && req.method === "POST") {
       if (await limited(env, req, "alogin", 5, 600e3)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
@@ -191,6 +208,7 @@ export default {
     if (p === "/api/admin/list") {
       const r = await env.DB.prepare("SELECT c.*, (SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd FROM contacts c ORDER BY c.id DESC LIMIT 1000").all();
       const rows = r.results.map(x => { let d = {}; try { d = JSON.parse(x.pd || "{}"); } catch (e) { /* none */ } delete x.pd; x.pf = d; x.rate1 = d.rate1 || d.rate || ""; x.rate2 = d.rate2 || ""; x.pd_lau = d.laundry || ""; x.pd_exp = d.exp || ""; x.pd_kit = d.kit || ""; x.pd_dbs = d.dbs || ""; x.pd_dbsdate = d.dbsdate || ""; x.pd_sk = Array.isArray(d.sk) ? d.sk : null; return x; });
+      for (const x of rows) if (x.kind === "cleaner" && x.pf.name) x.skl = `${env.SITE_URL}/skills?c=${x.id}-${await skillSig(env, x.id)}`;
       return json({ rows, statuses: STATUSES, ver: version(env) });
     }
     if (p === "/api/admin/save" && req.method === "POST") {

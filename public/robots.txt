@@ -1,6 +1,7 @@
 User-agent: *
 Disallow: /admin
 Disallow: /join
+Disallow: /skills
 Disallow: /app
 Disallow: /api/
 Disallow: /pay

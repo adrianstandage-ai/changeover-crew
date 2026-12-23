@@ -23,3 +23,5 @@
   X-Robots-Tag: noindex, nofollow
 /join*
   X-Robots-Tag: noindex, nofollow
+/skills*
+  X-Robots-Tag: noindex, nofollow
