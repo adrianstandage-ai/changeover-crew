@@ -5,6 +5,7 @@
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/admin", "/admin/*", "/app/*"] },
   "d1_databases": [{ "binding": "DB" }],
   "send_email": [{ "name": "MAIL" }],
+  "version_metadata": { "binding": "VER" },
   "triggers": { "crons": ["0 8 * * *", "*/30 * * * *"] },
   "vars": { "FEE_PCT": "10", "SITE_NAME": "Changeover Crew", "FROM_EMAIL": "hello@changeovercrew.co.uk", "ADMIN_EMAIL": "adrianstandage@gmail.com", "SITE_URL": "https://changeovercrew.co.uk" }
 }

@@ -2,9 +2,7 @@ function ctry(s) { s = String(s || "").toLowerCase().trim(); if (!s) return ""; 
 /* Changeover Crew: enquiry form + small CRM (D1) + passwordless admin login (magic link by email).
    Bindings: DB (D1), MAIL (send_email, one verified destination = the owner), ASSETS (static site). */
 import { EmailMessage } from "cloudflare:email";
-import { ADMIN_HTML } from "./admin.js";
-import { MATCH_HTML } from "./match.js";
-import { CREW_HTML } from "./crew.js";
+import { adminHtml } from "./admin.js";
 import { handleApp, syncAll, appAdmin, profileComplete, cleanProfile, mail, SKILLS } from "./app.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -60,6 +58,8 @@ export async function limited(env, req, key, max, windowMs) {
   await env.DB.prepare("INSERT INTO rl(k,ts) VALUES(?,?)").bind(k, now).run();
   return false;
 }
+// Changes with every deploy. The admin page reloads itself when it sees a new one.
+const version = env => (env.VER && env.VER.id) || "dev";
 export const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
 
@@ -169,9 +169,7 @@ export default {
       const exp = Date.now() + 30 * 864e5;
       return new Response(null, { status: 302, headers: { location: "/admin", "set-cookie": `cc_s=${exp}.${await sign(env, "s" + exp)}; Path=/; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Lax` } });
     }
-    if (p === "/admin/match") return new Response(MATCH_HTML, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
-    if (p === "/admin/crew") return new Response(CREW_HTML, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
-    if (p === "/admin") return new Response(ADMIN_HTML, { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+    if (p === "/admin" || p === "/admin/match" || p === "/admin/crew") return new Response(adminHtml(version(env)), { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
     // everything below needs login
     if (!(await authed(env, req))) return json({ error: "login" }, 401);
@@ -183,7 +181,8 @@ export default {
       for (const r of rs.results) { let d; try { d = JSON.parse(r.data); } catch { continue; }
         if (area && !String(d.area || "").toLowerCase().includes(area)) continue;
         if (day) { const a = (d.avail || {})[day]; if (!a || (slot && !a.includes(slot))) continue; }
-        out.push({ contact_id: r.contact_id, status: r.status, created_at: r.created_at, p: d }); }
+        if (r.contact_id && !r.status) continue; // the contact was deleted
+        out.push({ contact_id: r.contact_id, user_id: r.user_id, status: r.status, created_at: r.created_at, p: d }); }
       const us = await env.DB.prepare("SELECT u.id,u.name,u.email,u.created_at,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) pd FROM users u WHERE u.role='team' ORDER BY u.id").all();
       const teams = us.results.map(u => { let d = null; try { d = u.pd ? JSON.parse(u.pd) : null; } catch { /* none */ } return { id: u.id, name: u.name || u.email, email: u.email, complete: profileComplete(d), since: String(u.created_at || "").slice(0, 10) }; });
       const hs = await env.DB.prepare("SELECT u.id,u.name,u.email,u.created_at,(SELECT COUNT(*) FROM properties WHERE user_id=u.id) np,(SELECT MIN(date) FROM jobs WHERE host_id=u.id AND date>=? AND status!='cancelled') nx FROM users u WHERE u.role='host' ORDER BY u.id DESC LIMIT 200").bind(new Date().toISOString().slice(0, 10)).all();
@@ -191,8 +190,8 @@ export default {
     }
     if (p === "/api/admin/list") {
       const r = await env.DB.prepare("SELECT c.*, (SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd FROM contacts c ORDER BY c.id DESC LIMIT 1000").all();
-      const rows = r.results.map(x => { let d = {}; try { d = JSON.parse(x.pd || "{}"); } catch (e) { /* none */ } delete x.pd; x.rate1 = d.rate1 || d.rate || ""; x.rate2 = d.rate2 || ""; x.pd_lau = d.laundry || ""; x.pd_exp = d.exp || ""; x.pd_kit = d.kit || ""; x.pd_dbs = d.dbs || ""; x.pd_dbsdate = d.dbsdate || ""; x.pd_sk = Array.isArray(d.sk) ? d.sk : null; return x; });
-      return json({ rows, statuses: STATUSES });
+      const rows = r.results.map(x => { let d = {}; try { d = JSON.parse(x.pd || "{}"); } catch (e) { /* none */ } delete x.pd; x.pf = d; x.rate1 = d.rate1 || d.rate || ""; x.rate2 = d.rate2 || ""; x.pd_lau = d.laundry || ""; x.pd_exp = d.exp || ""; x.pd_kit = d.kit || ""; x.pd_dbs = d.dbs || ""; x.pd_dbsdate = d.dbsdate || ""; x.pd_sk = Array.isArray(d.sk) ? d.sk : null; return x; });
+      return json({ rows, statuses: STATUSES, ver: version(env) });
     }
     if (p === "/api/admin/save" && req.method === "POST") {
       const d = await req.json(), now = new Date().toISOString();
@@ -215,7 +214,7 @@ export default {
       }
       return json({ ok: true });
     }
-    if (p === "/api/admin/delete" && req.method === "POST") { const d = await req.json(); await env.DB.prepare("DELETE FROM contacts WHERE id=?").bind(d.id).run(); return json({ ok: true }); }
+    if (p === "/api/admin/delete" && req.method === "POST") { const d = await req.json(); await env.DB.batch([env.DB.prepare("DELETE FROM contacts WHERE id=?").bind(d.id), env.DB.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(d.id)]); return json({ ok: true }); }
     if (p === "/api/admin/ledger") { await ledgerInit(env); const r = await env.DB.prepare("SELECT * FROM ledger ORDER BY date DESC, id DESC LIMIT 500").all(); return json({ rows: r.results, statuses: LEDGER_STATUSES }); }
     if (p === "/api/admin/ledger/save" && req.method === "POST") {
       await ledgerInit(env); const d = await req.json(), st = LEDGER_STATUSES.includes(d.status) ? d.status : "Doing", now = new Date().toISOString();
