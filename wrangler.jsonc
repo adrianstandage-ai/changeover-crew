@@ -7,5 +7,11 @@
   "send_email": [{ "name": "MAIL" }],
   "version_metadata": { "binding": "VER" },
   "triggers": { "crons": ["0 8 * * *", "*/30 * * * *"] },
+  // Test copies that Cloudflare builds for pull requests. No database and no email on purpose,
+  // so a test copy can never read or change real people's details, or send them anything.
+  "previews": {
+    "vars": { "FEE_PCT": "10", "SITE_NAME": "Changeover Crew (test copy)" },
+    "version_metadata": { "binding": "VER" }
+  },
   "vars": { "FEE_PCT": "10", "SITE_NAME": "Changeover Crew", "FROM_EMAIL": "hello@changeovercrew.co.uk", "ADMIN_EMAIL": "adrianstandage@gmail.com", "SITE_URL": "https://changeovercrew.co.uk" }
 }
