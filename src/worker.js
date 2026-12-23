@@ -26,7 +26,7 @@ function ensure(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS rl(k TEXT, ts INTEGER)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, data TEXT, created_at TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_off(user_id INTEGER, date TEXT, PRIMARY KEY(user_id,date))`)
-  ]).then(async () => { try { await env.DB.prepare("ALTER TABLE profiles ADD COLUMN user_id INTEGER").run(); } catch (e) { /* there */ } for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
+  ]).then(async () => { try { await env.DB.prepare("ALTER TABLE profiles ADD COLUMN user_id INTEGER").run(); } catch (e) { /* there */ } for (const c of ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT"]) { try { await env.DB.prepare("ALTER TABLE contacts ADD COLUMN " + c).run(); } catch (e) { /* already there */ } } }));
 }
 export async function secret(env) {
   let r = await env.DB.prepare("SELECT v FROM settings WHERE k='secret'").first();
@@ -224,6 +224,7 @@ export default {
         d.id = (await env.DB.prepare("SELECT last_insert_rowid() i").first()).i;
       }
       if (d.id && d.kit !== undefined) await env.DB.prepare("UPDATE contacts SET kit=? WHERE id=?").bind(["host", "cleaner", "unsure", "yes", "no"].includes(d.kit) ? d.kit : "", d.id).run();
+      if (d.id && d.hourly !== undefined) await env.DB.prepare("UPDATE contacts SET hourly=? WHERE id=?").bind(/^\d{1,3}(\.\d{1,2})?$/.test(d.hourly) ? d.hourly : "", d.id).run();
       if (d.id && d.pub !== undefined) {
         const ck = v => (["requested", "verified"].includes(v) ? v : "");
         const ph = clip(d.photo, 300); const okPh = /^(https:\/\/|img\/)/.test(ph) ? ph : "";
