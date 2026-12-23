@@ -99,7 +99,7 @@ function fld(id,l,v,ty,x,tip){return'<div class="q"><label class="l" for="'+id+'
 
 /* ---------- hosts ---------- */
 var PIMG=["living","bedroom","kitchen","sofa","view","bed2","kitchen2"];
-function hostHome(){var P=ME.properties,td=iso(new Date()),J=ME.jobs.filter(function(j){return j.date>=td&&j.status!=="cancelled"}).sort(function(x,y){return x.date<y.date?-1:1}),nx=J[0],
+function hostHome(){var P=ME.properties,td=iso(new Date()),J=ME.jobs.filter(function(j){return j.date>=td&&j.status!=="cancelled"&&j.status!=="done"}).sort(function(x,y){return x.date<y.date?-1:1}),nx=J[0],
  wait=J.filter(function(j){return j.status==="requested"||j.status==="offered"}).length,conf=J.filter(function(j){return j.status==="accepted"}).length,
  done=[true,P.length>0,P.some(function(p){return p.ical_url}),ME.jobs.length>0],n=done.filter(Boolean).length,o="";
  o+=nx?hostJob(nx,false,"Next clean"):'<div class="cd"><h3>Let’s line up your first clean</h3><p class="m" style="margin-top:6px">It takes about two minutes.</p></div>';

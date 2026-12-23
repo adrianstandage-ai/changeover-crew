@@ -12,7 +12,7 @@
 .q input:not([type=radio]):not([type=checkbox]):focus,.q textarea:focus,.q select:focus{outline:0;border-color:var(--coral);box-shadow:0 0 0 4px rgba(242,102,63,.16)}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}.duo>*{min-width:0}
 /* money box */
-.mny{position:relative;display:block}.mny.gb:before{content:"£";position:absolute;left:18px;top:50%;transform:translateY(-50%);font:600 24px Fraunces,serif;color:var(--coral2);z-index:1}
+.mny{position:relative;display:block}.mny.gb:before{content:"£";position:absolute;left:18px;top:50%;transform:translateY(-50%);font:700 24px Bricolage Grotesque,system-ui,sans-serif;color:var(--coral2);z-index:1}
 .q .mny.gb input:not([type=radio]):not([type=checkbox]){padding-left:42px;font-weight:700;font-size:22px}
 /* chips */
 .chs{display:flex;flex-wrap:wrap;gap:10px}
