@@ -45,7 +45,7 @@ function payload(){
   return{kind:'host',website:val('website'),name:val('Name'),place:val('Where'),country:val('Country'),email:val('Email'),phone:val('Phone'),source:val('Found us'),kit:k,
    details:'Cleaning for: '+val('Needs')+'. How often: '+val('Often')+'. Starts: '+(val('Starts')||'-')+'. Target price per clean: '+(val('Budget')||'-')+'. '+[br,val('Details')].filter(Boolean).join(' ')+' Kit: '+(k==='host'?'host supplies':k==='cleaner'?'cleaner brings':'not sure')+'.'}}
  var o={avail:{},sk:[]};['website','name','phone','email','area','country','langs','drives','cant','extra','load','rate','laundry','kit','dbs','ins','pid','exp','expnote','weekly','r1n','r1p','r2n','r2p'].forEach(function(k){o[k]=val(k)});
- o.rate1=money(val('rate1'));o.rate2=money(val('rate2'));o.dbsdate=o.dbs==='yes'?val('dbsdate'):'';o.consent=f.elements.consent.checked;
+ o.rate1=money(val('rate1'));o.rate2=money(val('rate2'));o.hourly=money(val('hourly'));o.dbsdate=o.dbs==='yes'?val('dbsdate'):'';o.consent=f.elements.consent.checked;
  f.querySelectorAll('.ag input:checked').forEach(function(c){(o.avail[c.dataset.d]=o.avail[c.dataset.d]||[]).push(c.dataset.s)});
  f.querySelectorAll('input[data-k]:checked').forEach(function(c){o.sk.push(c.dataset.k)});return o}
 function finish(){sent=true;try{sessionStorage.removeItem(KEY)}catch(x){}
