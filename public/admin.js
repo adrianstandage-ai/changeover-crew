@@ -78,9 +78,9 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
 
 /* ---------- messages ---------- */
 function hello(x){var f=first(x.name);if(x.kind==="host")return"Hi "+f+", it's Adrian from Changeover Crew. Thanks for telling us about your place"+(x.place?" in "+x.place:"")+". When is a good time for a quick chat?";if(x.status==="new"&&asks(x).length)return askText(x);return x.status==="new"?"Hi "+f+", it's Adrian from Changeover Crew. Thanks for joining us. When is a good time for a quick call?":"Hi "+f+", it's Adrian from Changeover Crew. "}
-/* The rate Adrian typed in, or one they wrote on the join form, like "£15 an hour", "£24ph" or "18h". */
-function hourly(x){var c=x.c&&x.c.hourly;if(c)return"£"+c;var n=[];[x.p.rate,x.p.rate1,x.p.rate2].forEach(function(r){String(r||"").replace(/(\d+(?:\.\d+)?)\s*(?:p\/?h|\/\s*h(?:r|our)?|h(?:r|our)?|(?:an|per) hour)\b/gi,function(m,v){n.push(Number(v))})});
- if(!n.length)return"";var lo=Math.min.apply(null,n),hi=Math.max.apply(null,n);return"£"+lo+(hi>lo?" to £"+hi:"")}
+/* The rate Adrian typed in, then the hourly box on the join form, then one they wrote in another box, like "£15 an hour", "£24ph" or "18h". */
+function hourly(x){var c=x.c&&x.c.hourly;if(c)return"£"+c;var n=(String(x.p.hourly||"").match(/\d+(?:\.\d+)?/g)||[]).map(Number);if(!n.length)[x.p.rate,x.p.rate1,x.p.rate2].forEach(function(r){String(r||"").replace(/(\d+(?:\.\d+)?)\s*(?:p\/?h|\/\s*h(?:r|our)?|h(?:r|our)?|(?:an|per) hour)\b/gi,function(m,v){n.push(Number(v))})});
+ if(!n.length)return"";var lo=Math.min.apply(null,n),hi=Math.max.apply(null,n);var m=function(v){return"£"+(v%1?v.toFixed(2):v)};return m(lo)+(hi>lo?" to "+m(hi):"")}
 function beds(p){return p.rate1||p.rate2?price(p):""}
 function hrBox(x,id){var h=hourly(x),v=x.c&&x.c.hourly||(/^£[\d.]+$/.test(h)?h.slice(1):"");return'<div class="pin"><label class="vh" for="'+id+'">Hourly rate for '+E(x.name)+'</label><input id="'+id+'" inputmode="decimal" value="'+E(v)+'"></div><button class="sq" data-a="hr" data-k="'+x.key+'" data-i="'+id+'" aria-label="Save hourly rate">'+I("check")+'</button>'}
 /* One message with everything still to ask. The holiday questions drop out by themselves after 4 January. */
