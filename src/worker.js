@@ -66,6 +66,34 @@ const version = env => (env.VER && env.VER.id) || "dev";
 export const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
 
+/* ---------- saving a person ---------- */
+/* Other screens and the back office write to the same people, so an edit only touches the fields that were changed,
+   and only if each still holds what the screen was showing (`was`). Otherwise nothing is saved and the screen is told. */
+const cut = n => v => clip(v, n), amount = v => Number(v) || 0, pick = (l, other) => v => (l.includes(v) ? v : other), check = pick(["requested", "verified"], "");
+const PERSON = {
+  kind: pick(KINDS, "host"), status: pick(STATUSES, "new"), name: cut(120), business: cut(160), email: cut(200), phone: cut(60), place: cut(160), country: cut(80),
+  details: cut(2000), source: cut(80), matched_with: cut(200), notes: cut(4000), follow_up: cut(10), currency: v => clip(v, 3).toUpperCase(),
+  job_value: amount, fee_due: amount, fee_paid: amount, kit: pick(["host", "cleaner", "unsure", "yes", "no"], ""), hourly: v => (/^\d{1,3}(\.\d{1,2})?$/.test(v) ? String(v) : ""),
+  pub: v => (v ? 1 : 0), pub_area: cut(80), pub_exp: cut(400), photo: v => (/^(https:\/\/|img\/)/.test(clip(v, 300)) ? clip(v, 300) : ""), chk_id: check, chk_ins: check, chk_ref: check
+};
+const blank = k => (["job_value", "fee_due", "fee_paid", "pub"].includes(k) ? 0 : "");
+async function savePerson(env, d) {
+  const now = new Date().toISOString(), was = d.was || {}, keys = Object.keys(PERSON).filter(k => !d.id || d[k] !== undefined), v = keys.map(k => PERSON[k](d[k]));
+  const row = id => env.DB.prepare(`SELECT id,${Object.keys(PERSON)},updated_at FROM contacts WHERE id=?`).bind(id).first();
+  let id = Number(d.id) || 0;
+  if (d.id) {
+    if (!keys.length) return json({ error: "Nothing to save" }, 400);
+    const seen = keys.filter(k => was[k] !== undefined), old = k => (blank(k) === 0 ? amount(was[k]) : String(was[k] ?? ""));
+    const same = seen.map(k => ` AND COALESCE(${k},${blank(k) === 0 ? 0 : "''"}) IN (?,?)`).join(""); // already the new value is fine too: a save sent twice
+    const r = await env.DB.prepare(`UPDATE contacts SET ${keys.map(k => k + "=?")},updated_at=? WHERE id=?${same}`).bind(...v, now, id, ...seen.flatMap(k => [old(k), PERSON[k](d[k])])).run();
+    if (!r.meta.changes) {
+      const c = await row(id); if (!c) return json({ error: "gone" }, 404);
+      return json({ error: "changed", fields: seen.filter(k => ![old(k), PERSON[k](d[k])].includes(c[k] ?? blank(k))), row: c }, 409);
+    }
+  } else id = (await env.DB.prepare(`INSERT INTO contacts(${keys},created_at,updated_at) VALUES(${keys.map(() => "?")},?,?)`).bind(...v, now, now).run()).meta.last_row_id;
+  if (d.job_value !== undefined || d.fee_due !== undefined) await env.DB.prepare("UPDATE contacts SET fee_due=ROUND(job_value*?)/100 WHERE id=? AND COALESCE(fee_due,0)=0 AND job_value>0").bind(Number(env.FEE_PCT || 10), id).run();
+  return json({ ok: true, row: await row(id) });
+}
 const LEDGER_STATUSES = ["Doing", "Waiting on Ade", "Parked (cost)", "Parked (later)", "Done", "Said no"];
 /* A first name we can safely put in an email: letters only, so nobody can use a form to send a link in our name. */
 const firstName = n => (String(n).trim().split(/\s+/)[0].match(/^[\p{L}'’-]{1,30}$/u) || ["there"])[0];
@@ -246,28 +274,7 @@ async function route(req, env, url, p) {
       for (const x of rows) if (x.kind === "cleaner" && x.pf.name) x.skl = `${env.SITE_URL}/skills?c=${x.id}-${await skillSig(env, x.id)}`;
       return json({ rows, statuses: STATUSES, ver: version(env) });
     }
-    if (p === "/api/admin/save" && req.method === "POST") {
-      const d = await req.json(), now = new Date().toISOString();
-      const f = { kind: KINDS.includes(d.kind) ? d.kind : "host", status: STATUSES.includes(d.status) ? d.status : "new", name: clip(d.name, 120), business: clip(d.business, 160), email: clip(d.email, 200), phone: clip(d.phone, 60), place: clip(d.place, 160), country: clip(d.country, 80), details: clip(d.details, 2000), source: clip(d.source, 80), currency: clip(d.currency, 3).toUpperCase(), job_value: Number(d.job_value) || 0, fee_due: Number(d.fee_due) || 0, fee_paid: Number(d.fee_paid) || 0, matched_with: clip(d.matched_with, 200), notes: clip(d.notes, 4000), follow_up: clip(d.follow_up, 10) };
-      if (!f.fee_due && f.job_value > 0) f.fee_due = Math.round(f.job_value * Number(env.FEE_PCT || 10)) / 100;
-      if (d.id) {
-        await env.DB.prepare("UPDATE contacts SET kind=?,status=?,name=?,business=?,email=?,phone=?,place=?,country=?,details=?,source=?,matched_with=?,notes=?,follow_up=?,currency=?,job_value=?,fee_due=?,fee_paid=?,updated_at=? WHERE id=?")
-          .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, f.currency, f.job_value, f.fee_due, f.fee_paid, now, d.id).run();
-      } else {
-        const ins = await env.DB.prepare("INSERT INTO contacts(kind,status,name,business,email,phone,place,country,details,source,matched_with,notes,follow_up,currency,job_value,fee_due,fee_paid,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-          .bind(f.kind, f.status, f.name, f.business, f.email, f.phone, f.place, f.country, f.details, f.source, f.matched_with, f.notes, f.follow_up, f.currency, f.job_value, f.fee_due, f.fee_paid, now, now).run();
-        d.id = ins.meta.last_row_id;
-      }
-      if (d.id && d.kit !== undefined) await env.DB.prepare("UPDATE contacts SET kit=? WHERE id=?").bind(["host", "cleaner", "unsure", "yes", "no"].includes(d.kit) ? d.kit : "", d.id).run();
-      if (d.id && d.hourly !== undefined) await env.DB.prepare("UPDATE contacts SET hourly=? WHERE id=?").bind(/^\d{1,3}(\.\d{1,2})?$/.test(d.hourly) ? d.hourly : "", d.id).run();
-      if (d.id && d.pub !== undefined) {
-        const ck = v => (["requested", "verified"].includes(v) ? v : "");
-        const ph = clip(d.photo, 300); const okPh = /^(https:\/\/|img\/)/.test(ph) ? ph : "";
-        await env.DB.prepare("UPDATE contacts SET pub=?,pub_area=?,pub_exp=?,photo=?,chk_id=?,chk_ins=?,chk_ref=? WHERE id=?")
-          .bind(d.pub ? 1 : 0, clip(d.pub_area, 80), clip(d.pub_exp, 400), okPh, ck(d.chk_id), ck(d.chk_ins), ck(d.chk_ref), d.id).run();
-      }
-      return json({ ok: true });
-    }
+    if (p === "/api/admin/save" && req.method === "POST") return savePerson(env, await req.json());
     if (p === "/api/admin/delete") { await erasePerson(env, Number((await req.json()).id) || 0); return json({ ok: true }); }
     if (p === "/api/admin/ledger") { const r = await env.DB.prepare("SELECT * FROM ledger ORDER BY date DESC, id DESC LIMIT 500").all(); return json({ rows: r.results, statuses: LEDGER_STATUSES }); }
     if (p === "/api/admin/ledger/save" && req.method === "POST") {
