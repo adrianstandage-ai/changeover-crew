@@ -29,3 +29,7 @@ To put a nightly file back:
 Bindings (wrangler.jsonc): DB (D1, auto-created on first deploy), BACKUPS (private R2 bucket, auto-created the same way), MAIL (send_email, destination = owner, must be verified in Email Routing), ASSETS.
 No secrets needed: the session secret is generated and kept in D1.
 Draft: pages say "DRAFT preview" banner and noindex. Remove both (public/*.html demo div + robots meta, x-robots) at launch.
+
+## Emails to cleaners and hosts
+Cloudflare's free plan only delivers to Ade's verified address. Login links for anyone else need the Worker secret `RESEND_API_KEY`
+(Resend free plan, key with sending access for changeovercrew.co.uk). Never put the key in this repo. Failed sends show in the Worker logs as "Email not sent".
