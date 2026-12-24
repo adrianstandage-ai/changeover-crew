@@ -10,7 +10,7 @@ var D={en:{
  cancel:"Cancel this clean",accept:"Accept",decline:"Decline",done:"Mark as done",sameday:"Same-day guests arriving",nextin:"Next guests",
  tjobs:"Your cleans",tnone:"Nothing offered yet",tnonep:"When we offer you a clean it appears here.",offtip:"Tap days you cannot work. We won't offer you jobs on those days.",
  booked:"Sent. We'll find a team and confirm.",saved:"Saved",err:"Something went wrong. Please try again.",name:"Your name",welcome:"Welcome! What should we call you?",
- today:"Today",free:"Our fee is 10% on top of the team's price, invoiced after each clean, due on receipt."},
+ today:"Today",free:"Our fee is 10% on top of the cleaner's price, rounded up to the next pound, minimum £3. You pay it when you book, and the cleaner directly on the day."},
 ro:{
  appname:"Changeover Crew",hi:"Autentificare",loginp:"Scrie adresa ta de email. Îți trimitem un link. Apasă-l ca să intri. Fără parolă.",email:"Email",send:"Trimite-mi linkul",sent:"Verifică inboxul. Apasă linkul ca să intri.",sentno:"Ți-am salvat emailul, dar emailul cu link nu a putut fi trimis încă. Scrie-ne la hello@changeovercrew.co.uk.",codel:"Sau scrie codul de 6 cifre din email",codeb:"Intră",
  cal:"Calendar",props:"Proprietăți",book:"Cere o curățenie",jobs:"Lucrări",days:"Zile libere",out:"Ieșire",
@@ -22,7 +22,7 @@ ro:{
  cancel:"Anulează această curățenie",accept:"Accept",decline:"Refuz",done:"Marchează ca făcut",sameday:"Sosesc oaspeți în aceeași zi",nextin:"Următorii oaspeți",
  tjobs:"Curățeniile tale",tnone:"Nimic oferit încă",tnonep:"Când îți oferim o curățenie, apare aici.",offtip:"Apasă zilele în care nu poți lucra. Nu îți vom oferi lucrări în acele zile.",
  booked:"Trimis. Găsim o echipă și confirmăm.",saved:"Salvat",err:"Ceva nu a mers. Te rugăm să încerci din nou.",name:"Numele tău",welcome:"Bun venit",
- today:"Azi",free:"Comisionul nostru este 10% peste prețul echipei, facturat după fiecare curățenie, de plătit la primire."},
+ today:"Azi",free:"Comisionul nostru este 10% peste prețul echipei, rotunjit în sus la următoarea liră, minimum 3 £. Îl plătești când rezervi, iar echipa o plătești direct, în ziua curățeniei."},
 it:{
  appname:"Changeover Crew",hi:"Accedi",loginp:"Scrivi la tua email. Ti mandiamo un link. Toccalo per entrare. Nessuna password.",email:"Email",send:"Mandami il link",sent:"Controlla la posta. Tocca il link per accedere.",sentno:"Abbiamo salvato la tua email, ma l'email con il link non è ancora partita. Scrivi a hello@changeovercrew.co.uk.",codel:"Oppure scrivi il codice di 6 cifre ricevuto per email",codeb:"Entra",
  cal:"Calendario",props:"Proprietà",book:"Prenota una pulizia",jobs:"Lavori",days:"Giorni liberi",out:"Esci",
@@ -34,7 +34,7 @@ it:{
  cancel:"Annulla questa pulizia",accept:"Accetta",decline:"Rifiuta",done:"Segna come fatto",sameday:"Arrivano ospiti lo stesso giorno",nextin:"Prossimi ospiti",
  tjobs:"Le tue pulizie",tnone:"Ancora nulla di proposto",tnonep:"Quando ti proponiamo una pulizia, appare qui.",offtip:"Tocca i giorni in cui non puoi lavorare. Non ti proporremo lavori in quei giorni.",
  booked:"Inviato. Troviamo una squadra e confermiamo.",saved:"Salvato",err:"Qualcosa è andato storto. Riprova.",name:"Il tuo nome",welcome:"Benvenuto",
- today:"Oggi",free:"Il nostro costo è il 10% in più sul prezzo della squadra, fatturato dopo ogni pulizia, da pagare alla ricezione."}};
+ today:"Oggi",free:"Il nostro costo è il 10% in più sul prezzo della squadra, arrotondato alla sterlina successiva, minimo 3 £. Lo paghi quando prenoti, e paghi la squadra direttamente il giorno stesso."}};
 var L="en";
 function t(k){return (D[L]&&D[L][k])||D.en[k]||k}
 function E(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
