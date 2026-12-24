@@ -33,3 +33,5 @@ Draft: pages say "DRAFT preview" banner and noindex. Remove both (public/*.html 
 ## Emails to cleaners and hosts
 Cloudflare's free plan only delivers to Ade's verified address. Login links for anyone else need the Worker secret `RESEND_API_KEY`
 (Resend free plan, key with sending access for changeovercrew.co.uk). Never put the key in this repo. Failed sends show in the Worker logs as "Email not sent".
+- Finding things: the search button in the admin looks through people, places and every clean (`src/find.js`). `public/find.js` holds the word matching, shared with the host and cleaner app. The two must read a search the same way; `test/find.test.mjs` checks it.
+- Money history: the `money` table fills itself through database triggers whenever `contacts.fee_due` or `fee_paid` changes, from here or the back office. Never write to it by hand. Opening totals were added once, dated when the person was last saved.
