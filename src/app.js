@@ -12,15 +12,19 @@ const clock = s => (/^([01]\d|2[0-3]):[0-5]\d$/.test(s || "") ? s : "");
 const num = v => (Number.isSafeInteger(Number(v)) && typeof v !== "object" ? Number(v) : 0);
 const HOUR = 3600e3, MAX_PROPS = 50;
 
+/* Sends one email and says whether it was accepted.
+   Ade's own emails always go through Cloudflare (free, his address is verified there), so his alerts and logins never depend on Resend.
+   Everyone else needs the RESEND_API_KEY secret. Without it Cloudflare is tried, which only reaches other people on Workers Paid. */
 export async function mail(env, to, subject, text) {
+  const viaResend = env.RESEND_API_KEY && String(to).toLowerCase() !== String(env.ADMIN_EMAIL).toLowerCase();
   try {
-    if (env.RESEND_API_KEY) {
-      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
-        body: JSON.stringify({ from: `${env.SITE_NAME} <${env.FROM_EMAIL}>`, to: [to], subject, text }) });
-      return r.ok;
-    }
-    await sendMail(env, to, subject, text); return true; // Cloudflare Email Sending: any recipient works on Workers Paid; on Free only verified addresses (Ade)
-  } catch (e) { /* ignore */ }
+    if (!viaResend) { await sendMail(env, to, subject, text); return true; }
+    const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ from: `${env.SITE_NAME} <${env.FROM_EMAIL}>`, to: [to], subject, text }) });
+    if (r.ok) return true;
+    const why = await r.json().catch(() => ({}));
+    console.error("Email not sent by Resend:", r.status, why.name || ""); // no addresses in the logs
+  } catch (e) { console.error("Email not sent:", (e && (e.code || e.name)) || "unknown"); }
   return false;
 }
 
