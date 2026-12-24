@@ -69,16 +69,16 @@
     var full = W - P * 2, cut = d.fee ? Math.round(full * d.fee / d.total) : 0;
     c.save(); box(c, P, y, full, 34, 17); c.clip(); c.fillStyle = INK; c.fillRect(P, y, full - cut - (cut ? 6 : 0), 34); if (cut) { c.fillStyle = CORAL; c.fillRect(W - P - cut, y, cut, 34); } c.restore();
     y += 98; type(c, 58, 800, HEAD, -1); say(c, short(d.price), P, y, INK); say(c, d.free ? "No fee" : short(d.fee), W - P, y, RUST, "right");
-    type(c, 38, 400, BODY); say(c, "straight to your cleaner", P, y + 52, SOFT); say(c, d.free ? "launch offer, first month" : d.min ? "our fee, £3 minimum" : "our fee, 10% rounded up", W - P, y + 52, SOFT, "right");
+    type(c, 38, 400, BODY); say(c, "to your cleaner, paid direct", P, y + 52, SOFT); say(c, d.free ? "launch offer, first month" : d.min ? "to us when you book, £3 min" : "to us, when you book", W - P, y + 52, SOFT, "right");
 
     y = facts(c, y + 112, P, full, [["For", d.to], ["Where", d.where], ["When", d.day], ["Quoted on", d.date]]) + 64;
 
     /* What happens after a yes. */
     var top = y; c.fillStyle = INK; c.fillRect(0, top, W, 1200); y += 104;
     type(c, 68, 800, HEAD, -2); say(c, "Happy with that?", P, y, "#fff"); y += 92;
-    [["Reply yes", "You agree our short host terms and we introduce your cleaner."],
-     ["They see the place", "A visit or a quick video, then they confirm the price."],
-     ["Clean done", d.free ? "You pay the cleaner directly. Nothing to pay us in your first month." : "You pay the cleaner directly. We invoice our fee after, due on receipt."]].forEach(function (s, i) {
+    [["Reply yes", d.free ? "You agree our short host terms. Nothing to pay us in your first month." : "You agree our short host terms and pay our " + short(d.fee) + ". That confirms your booking."],
+     ["Meet your cleaner", "They see the place, in person or on a quick video, and confirm the price."],
+     ["Clean done", "You pay the cleaner directly on the day." + (d.free ? "" : " If it doesn't happen, we refund our fee.")]].forEach(function (s, i) {
       if (i < 2) { c.fillStyle = "rgba(255,255,255,.22)"; c.fillRect(P + 34, y + 45, 3, 165); }
       c.fillStyle = CORAL; c.beginPath(); c.arc(P + 35, y + 10, 35, 0, 7); c.fill();
       type(c, 40, 800, HEAD); say(c, String(i + 1), P + 35, y + 24, INK, "center");
@@ -91,7 +91,7 @@
   }
 
   function invoice(c, d, img) {
-    var M = 44, X = M + 60, w = W - M * 2, iw = w - 120, b = d.bank || {}, stub = 1420, foot = b.addr ? 146 : 100, end = stub + 630 + foot;
+    var M = 44, X = M + 60, w = W - M * 2, iw = w - 120, b = d.bank || {}, stub = 1450, foot = b.addr ? 146 : 100, end = stub + 630 + foot;
     c.fillStyle = SAND; c.fillRect(0, 0, W, end + M);
     c.save(); c.shadowColor = "rgba(16,40,42,.28)"; c.shadowBlur = 60; c.shadowOffsetY = 22; c.fillStyle = PAPER; box(c, M, M, w, end - M, 44); c.fill(); c.restore();
     c.save(); box(c, M, M, w, end - M, 44); c.clip();
@@ -100,10 +100,10 @@
     type(c, 94, 800, HEAD, -3); say(c, "Invoice", X, 392, "#fff"); type(c, 48, 700, HEAD); say(c, d.ref, W - X, 390, "#fff", "right");
 
     var y = 672; type(c, 200, 800, HEAD, -5); say(c, money(d.fee), X - 8, y, INK);
-    type(c, 46, 700, BODY); say(c, "Due on receipt", X, y + 76, RUST);
+    type(c, 46, 700, BODY); say(c, "Due now, to confirm your booking", X, y + 76, RUST);
     y = facts(c, y + 122, X, iw, [["Billed to", d.to], ["Clean at", d.property], ["Clean on", d.day], ["Invoice date", d.date]]) + 66;
     type(c, 37, 400, BODY);
-    para(c, "Our matching fee: " + (d.min ? "the £3 minimum" : "10%, rounded up to the next £1") + ", on the " + money(d.price) + " you paid your cleaner directly.", X, y, iw, 48, SOFT);
+    para(c, "This is our fee only. You pay your cleaner " + money(d.price) + " separately, on the day. If the clean doesn't happen, we refund this fee or move it to your next clean, whichever you prefer.", X, y, iw, 48, SOFT);
 
     /* The tear-off: everything needed to pay. */
     c.fillStyle = INK; c.fillRect(M, stub, w, end - stub);
