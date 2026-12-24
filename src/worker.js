@@ -133,7 +133,7 @@ export default {
   }
 };
 
-const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/crew"];
+const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew"];
 async function route(req, env, url, p) {
     await ensure(env);
     if (req.method !== "GET" && req.method !== "HEAD") {

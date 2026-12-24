@@ -1,5 +1,6 @@
 /* Changeover Crew app: hosts + cleaning teams. Properties, jobs, iCal sync, team days off.
    Auth: emailed link per user, cookie cc_u = uid.exp.sig. Emails to non-admin people need RESEND_API_KEY (else only the owner gets email). */
+import { findCleans } from "./find.js";
 import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
 import { crewMe, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
 import { canWork, NEED } from "./rtw.js";
@@ -195,6 +196,16 @@ export async function erasePerson(env, id) {
   await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
 }
 
+/* What a host owes us and what they've paid, for the signed-in host only. */
+async function feesOf(env, email) {
+  const mine = "SELECT id FROM contacts WHERE kind='host' AND lower(trim(email))=? AND COALESCE(currency,'') IN ('','GBP')";
+  const [a, b] = await env.DB.batch([
+    env.DB.prepare(`SELECT ROUND(SUM(MAX(COALESCE(fee_due,0)-COALESCE(fee_paid,0),0)),2) owed FROM contacts WHERE id IN (${mine})`).bind(email),
+    env.DB.prepare(`SELECT kind,amount,at FROM money WHERE contact_id IN (${mine}) ORDER BY at DESC,id DESC LIMIT 60`).bind(email)
+  ]);
+  return { owed: a.results[0].owed || 0, log: b.results };
+}
+
 /* ---------- public app API ---------- */
 export async function handleApp(env, req, url) {
   const p = url.pathname;
@@ -245,7 +256,7 @@ export async function handleApp(env, req, url) {
 
   if (p === "/api/app/me") {
     if (u.role === "team") {
-      const jobs = await env.DB.prepare("SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,p.name pname,p.address,p.city,p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND j.status!='cancelled' ORDER BY j.date").bind(u.id, ahead(-14)).all();
+      const jobs = await env.DB.prepare("SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,p.name pname,p.address,p.city,p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND j.status!='cancelled' ORDER BY j.date").bind(u.id, ahead(-400)).all();
       const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, ahead(-1)).all();
       let pr = await profileOf(env, u.id);
       if (!pr.id) { await linkProfile(env, u.id, u.email); pr = await profileOf(env, u.id); }
@@ -254,8 +265,8 @@ export async function handleApp(env, req, url) {
       return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id) });
     }
     const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
-    const jobs = await env.DB.prepare("SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date").bind(u.id, ahead(-14)).all();
-    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results });
+    const jobs = await env.DB.prepare("SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date").bind(u.id, ahead(-400)).all();
+    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results, fees: await feesOf(env, u.email) });
   }
   if (p === "/api/app/lang") { const d = await body(); if (LANGS.includes(d.lang)) await env.DB.prepare("UPDATE users SET lang=? WHERE id=?").bind(d.lang, u.id).run(); return json({ ok: true }); }
   if (p === "/api/app/logout") return json({ ok: true }, 200, { "set-cookie": "cc_u=; Path=/; Max-Age=0; HttpOnly; Secure" });
@@ -364,11 +375,16 @@ export async function appAdmin(env, req, url) {
   if (!p.startsWith("/api/admin/app")) return null;
   const body = async () => { try { return await req.json(); } catch { return {}; } };
   if (p === "/api/admin/app") {
-    const users = await env.DB.prepare("SELECT id,email,role,name,lang FROM users WHERE off=0 ORDER BY id").all();
-    const jobs = await env.DB.prepare("SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? ORDER BY j.date LIMIT 2000").bind(ahead(-14)).all();
-    const off = await env.DB.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()).all();
-    return json({ users: users.results, jobs: jobs.results, off: off.results });
+    const D = env.DB, [users, jobs, off, props, money] = await D.batch([
+      D.prepare("SELECT id,email,role,name,lang FROM users WHERE off=0 ORDER BY id"),
+      D.prepare("SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? ORDER BY j.date LIMIT 2000").bind(ahead(-60)),
+      D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
+      D.prepare("SELECT id,user_id,name,address,city,country,checkout_time,notes,last_sync,sync_note,CASE WHEN COALESCE(ical_url,'')='' THEN 0 ELSE 1 END cal FROM properties WHERE gone=0 ORDER BY name LIMIT 2000"),
+      D.prepare("SELECT contact_id,kind,amount,at FROM money ORDER BY at DESC,id DESC LIMIT 1000")
+    ]);
+    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results });
   }
+  if (p === "/api/admin/app/cleans") return findCleans(env, url);
   if (p === "/api/admin/app/user") {
     const d = await body(); const email = clip(d.email, 200).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Valid email needed" }, 400);
