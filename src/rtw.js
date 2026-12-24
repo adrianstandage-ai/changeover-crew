@@ -5,7 +5,7 @@
    Only those facts are stored here. Never add share codes or passport copies: the proof is kept outside the app. */
 import { json } from "./worker.js";
 
-export const HOW = ["share", "passport", "company"];
+export const HOW = ["share", "passport", "papers", "company"];
 export const NEED = "Check their right to work first.";
 export const plusDays = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 export const covers = (c, date) => !!(c && c.rtw === "yes" && c.rtw_date && c.rtw_how && (!c.rtw_until || c.rtw_until >= date));
