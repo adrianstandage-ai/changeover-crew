@@ -73,7 +73,7 @@ function empty(ic,b,p,x){return'<div class="cd empty"><div class="ic">'+I(ic)+'<
 function rowHtml(ic,cls,b,s,btn){return'<div class="rw"><div class="ic '+cls+'">'+I(ic)+'</div><div><b>'+b+'</b><span>'+s+'</span></div>'+(btn||"")+'</div>'}
 function jobTop(j,k){return'<div class="nxh">'+dbadge(j.date)+'<div>'+(k?'<div class="k">'+k+'</div>':"")+'<h3>'+E(j.pname)+'</h3><div class="m">'+fmt(j.date)+(when(j.date)?", "+when(j.date):"")+'</div></div></div>'}
 function sameDay(j){return j.next_checkin==="same day"?'<span class="pill sd">'+t("sameday")+'</span>':""}
-function hostJob(j,ex,k){var open=!ex&&j.date>=iso(new Date())&&j.status!=="done"&&j.status!=="cancelled";return'<div class="cd'+(ex?" ex":"")+'">'+(ex?'<div class="exl">Example, not a real booking</div>':"")+jobTop(j,k)+'<div class="pls">'+pill(j.status)+sameDay(j)+'</div>'+(j.checkout_time?'<div class="ln">'+I("clock")+'<span>Guests out by '+E(j.checkout_time)+'</span></div>':"")+steps(j.status)+(open?'<button class="b2 x" data-a="cx" data-id="'+j.id+'">'+t("cancel")+'</button>':"")+'</div>'}
+function hostJob(j,ex,k){var open=!ex&&j.date>=iso(new Date())&&j.status!=="done"&&j.status!=="cancelled";return'<div class="cd'+(ex?" ex":"")+'">'+(ex?'<div class="exl">Example, not a real booking</div>':"")+jobTop(j,k)+'<div class="pls">'+pill(j.status)+sameDay(j)+'</div>'+(j.checkout_time?'<div class="ln">'+I("clock")+'<span>Guests out by '+E(j.checkout_time)+'</span></div>':"")+steps(j.status)+(!ex&&!open&&j.status!=="cancelled"?'<button class="b2 c w" style="margin-top:18px" data-a="again" data-id="'+j.id+'">'+I("calendar-plus")+'Book the same again</button>':"")+(open?'<button class="b2 x" data-a="cx" data-id="'+j.id+'">'+t("cancel")+'</button>':"")+'</div>'}
 function teamJob(j,k){var place=[j.address,j.city].filter(Boolean).join(", "),notes=[j.pnotes,String(j.notes||"").replace("[gone] ","")].filter(Boolean).join("\n");
  return'<div class="cd">'+jobTop(j,k)+'<div class="pls">'+(j.status==="offered"?'<span class="pill offered">Waiting for your answer</span>':pill(j.status))+sameDay(j)+'</div>'+
  (j.checkout_time?'<div class="ln">'+I("clock")+'<span>Guests out by '+E(j.checkout_time)+(j.next_checkin&&j.next_checkin!=="same day"?". "+t("nextin")+" "+fmt(j.next_checkin):"")+'</span></div>':"")+
@@ -117,11 +117,12 @@ addEventListener("popstate",hideSheet);
 function fld(id,l,v,ty,x,tip){return'<div class="q"><label class="l" for="'+id+'">'+l+'</label>'+(tip?'<p class="tip">'+tip+'</p>':"")+'<input id="'+id+'" type="'+(ty||"text")+'" value="'+E(v||"")+'" '+(x||"")+'></div>'}
 
 /* ---------- hosts ---------- */
+function lastDone(){var td=iso(new Date());return ME.jobs.filter(function(j){return j.date<=td&&j.status==="done"&&ME.properties.some(function(p){return p.id===j.property_id})}).pop()}
 var PIMG=["living","bedroom","kitchen","sofa","view","bed2","kitchen2"];
 function hostHome(){var P=ME.properties,td=iso(new Date()),J=ME.jobs.filter(function(j){return j.date>=td&&j.status!=="cancelled"&&j.status!=="done"}).sort(function(x,y){return x.date<y.date?-1:1}),nx=J[0],
  wait=J.filter(function(j){return j.status==="requested"||j.status==="offered"}).length,conf=J.filter(function(j){return j.status==="accepted"}).length,
  done=[true,P.length>0,P.some(function(p){return p.ical_url}),ME.jobs.length>0],n=done.filter(Boolean).length,o="";
- o+=nx?hostJob(nx,false,"Next clean"):'<div class="cd"><h3>Let’s line up your first clean</h3><p class="m" style="margin-top:6px">It takes about two minutes.</p></div>';
+ o+=nx?hostJob(nx,false,"Next clean"):lastDone()?hostJob(lastDone(),false,"Last clean"):'<div class="cd"><h3>Let’s line up your first clean</h3><p class="m" style="margin-top:6px">It takes about two minutes.</p></div>';
  if(J.length)o+='<div class="stats"><div><b>'+J.length+'</b>coming up</div><div><b>'+wait+'</b>finding a team</div><div><b>'+conf+'</b>confirmed</div></div>';
  if(n<4){var F=function(i,h){return'<li class="'+(done[i]?"ok":done[i-1]?"nx":"")+'"><i>'+(done[i]?I("check"):i+1)+'</i><div>'+h+'</div></li>'};
   o+='<div class="cd setup"><div class="sh"><h3>Get set up</h3><span>'+n+' of 4</span></div><div class="bar"><i style="width:'+n*25+'%"></i></div><ul>'+F(0,"Create your account")+
@@ -131,7 +132,7 @@ function hostHome(){var P=ME.properties,td=iso(new Date()),J=ME.jobs.filter(func
  if(ME.fees&&ME.fees.owed>0)o+='<button class="rw" data-a="acct"><div class="ic am">'+I("banknote")+'</div><div><b>'+money(ME.fees.owed)+' to pay us</b><span>Tap to see your fees</span></div>'+I("chevron-right")+'</button>';
  o+=nudges();
  if(J.length>1)o+='<div class="h2">Coming up</div>'+J.slice(1,4).map(function(j){return hostJob(j)}).join("")+(J.length>4?'<button class="b2 l w" data-a="all">See all '+J.length+'</button>':"");
- if(!J.length){var ex=new Date();ex.setDate(ex.getDate()+3);o+='<div class="h2">What you will see</div>'+hostJob({date:iso(ex),pname:"Seaview Flat",status:"accepted",checkout_time:"11:00"},true)}
+ if(!J.length&&!lastDone()){var ex=new Date();ex.setDate(ex.getDate()+3);o+='<div class="h2">What you will see</div>'+hostJob({date:iso(ex),pname:"Seaview Flat",status:"accepted",checkout_time:"11:00"},true)}
  return headHome()+wrap(o)}
 function hostView(){
  if(view==="home")return hostHome();
@@ -145,10 +146,19 @@ function propForm(p){p=p||{};function F(k,l,ty,x,tip){return fld("p_"+k,l,p[k]||
  sheet('<h2>'+(p.id?t("edit"):t("addprop"))+'</h2><p class="m"></p>'+F("name",t("pname"),"text",'placeholder="e.g. Seaview Flat"')+F("address",t("addr"),"text",'autocomplete="street-address"')+'<div class="duo">'+F("city",t("city"))+F("country",t("country"))+'</div>'+F("ical_url",t("ical"),"url",'placeholder="https://" inputmode="url"',t("icalh"))+F("checkout_time",t("cotime"),"time")+'<div class="q"><label class="l" for="p_notes">'+t("notes")+'</label><textarea id="p_notes" rows="3">'+E(p.notes)+'</textarea></div><button class="b2 c w" id="ps">'+t("save")+'</button>'+(p.id?'<button class="b2 x" id="pd">'+I("trash-2")+t("del")+'</button>':""),function(){
   $("ps").onclick=function(){var b={id:p.id};["name","address","city","country","ical_url","checkout_time","notes"].forEach(function(k){b[k]=$("p_"+k).value});$("ps").disabled=true;api("/api/app/property",b).then(function(r){if(r.error){$("ps").disabled=false;toast(r.error);return}closeSheet();toast(t("saved"));load()}).catch(function(){$("ps").disabled=false;oops()})};
   var pd=$("pd");if(pd)pd.onclick=function(){if(confirm(t("delq")))api("/api/app/property/delete",{id:p.id}).then(function(){closeSheet();load()}).catch(oops)}})}
-function bookForm(){if(!ME.properties.length){go("props");toast("Add a property first");return}var td=iso(new Date());
- sheet('<h2>'+t("book")+'</h2><p class="m">Pick the place and the day. We find the team.</p><fieldset class="q"><legend>Which place?</legend><div class="chs col">'+ME.properties.map(function(p,i){return'<label class="ch"><input type="radio" name="b_p" value="'+p.id+'"'+(i?"":" checked")+'><span>'+E(p.name)+'</span></label>'}).join("")+'</div></fieldset><div class="duo">'+fld("b_d",t("date"),selDay&&selDay>=td?selDay:td,"date",'min="'+td+'"')+fld("b_t","Checkout time","11:00","time")+'</div><div class="q"><label class="l" for="b_n">'+t("notes")+'</label><textarea id="b_n" rows="3"></textarea></div><button class="b2 c w" id="bs">'+t("book")+'</button><p class="tip" style="margin:16px 0 0;font-size:16px;color:var(--soft)">'+t("free")+'</p>',function(){
-  var P=function(){return ME.properties.filter(function(p){return String(p.id)===document.querySelector("[name=b_p]:checked").value})[0]},st=function(){$("b_t").value=P().checkout_time||"11:00"};st();document.querySelectorAll("[name=b_p]").forEach(function(r){r.onchange=st});
-  $("bs").onclick=function(){$("bs").disabled=true;api("/api/app/job",{property_id:P().id,date:$("b_d").value,checkout_time:$("b_t").value,notes:$("b_n").value}).then(function(r){if(r.error){$("bs").disabled=false;toast(r.error);return}closeSheet();toast(t("booked"));view="cal";selDay=null;load()}).catch(function(){$("bs").disabled=false;oops()})}})}
+/* Book a clean, or the same one again: "from" is an earlier clean to copy. */
+function bookForm(from){if(!ME.properties.length){go("props");toast("Add a property first");return}var td=iso(new Date()),dt=selDay&&selDay>=td?selDay:td,ev=0,n=4,old=from?String(from.notes||"").replace("[gone] ","").replace(/^Same cleaner as .*\n?/m,""):"";
+ if(from){var nx=D8(from.date);while(iso(nx)<=td)nx.setDate(nx.getDate()+7);dt=iso(nx)}
+ var rad=function(k,l,on){return l.map(function(x){return'<label class="ch"><input type="radio" name="'+k+'" value="'+x[0]+'"'+(x[0]===on?" checked":"")+'><span>'+E(x[1])+'</span></label>'}).join("")},pid=from?from.property_id:ME.properties[0].id;
+ sheet('<h2>'+(from?"Book the same again":t("book"))+'</h2><p class="m">'+(from?"We've copied that clean. Change anything you like.":"Pick the place and the day. We find the team.")+'</p><fieldset class="q"><legend>Which place?</legend><div class="chs col">'+rad("b_p",(from?ME.properties.filter(function(p){return p.id===pid}):ME.properties).map(function(p){return[p.id,p.name]}),pid)+'</div></fieldset><div class="duo">'+fld("b_d",t("date"),dt,"date",'min="'+td+'"')+fld("b_t","Checkout time",from&&from.checkout_time||"11:00","time")+'</div>'
+ +'<fieldset class="q"><legend>How often?</legend><div class="chs">'+rad("b_e",[[0,"Just once"],[7,"Every week"],[14,"Every 2 weeks"]],0)+'</div></fieldset><fieldset class="q" id="b_nq" hidden><legend>How many cleans?</legend><div class="chs">'+rad("b_n2",[[4,"4"],[8,"8"],[12,"12"]],4)+'</div><p class="tip" id="b_l" style="margin:14px 0 0" aria-live="polite"></p></fieldset>'
+ +(from&&from.status==="done"?'<label class="sm1"><input type="checkbox" id="b_s" checked><span>Ask for the same cleaner</span></label>':"")
+ +'<div class="q"><label class="l" for="b_n">'+t("notes")+'</label><textarea id="b_n" rows="3">'+E(old)+'</textarea></div><button class="b2 c w" id="bs">'+t("book")+'</button><p class="tip" style="margin:16px 0 0;font-size:16px;color:var(--soft)">'+t("free")+'</p>',function(){
+  var P=function(){return ME.properties.filter(function(p){return String(p.id)===document.querySelector("[name=b_p]:checked").value})[0]},st=function(){$("b_t").value=P().checkout_time||"11:00"};if(!from)st();document.querySelectorAll("[name=b_p]").forEach(function(r){r.onchange=st});
+  var days=function(){var v=$("b_d").value,l=[],i,d;if(!v)return l;for(i=0;i<(ev?n:1);i++){d=D8(v);d.setDate(d.getDate()+i*ev);l.push(iso(d))}return l};
+  var draw=function(){var l=days(),sh=function(s){return D8(s).toLocaleDateString(LOC(),{day:"numeric",month:"short"})};$("b_nq").hidden=!ev;$("b_l").textContent=l.length?D8(l[0]).toLocaleDateString(LOC(),{weekday:"long"})+"s: "+l.map(sh).join(", "):"";$("bs").textContent=ev?"Book "+n+" cleans":t("book")};
+  $("b_d").onchange=draw;[["b_e",function(v){ev=v}],["b_n2",function(v){n=v}]].forEach(function(x){document.querySelectorAll("[name="+x[0]+"]").forEach(function(r){r.onchange=function(){x[1](Number(r.value));draw()}})});
+  $("bs").onclick=function(){var l=days();if(!l.length){toast("Pick a date first");return}$("bs").disabled=true;api("/api/app/job",{property_id:P().id,dates:l,checkout_time:$("b_t").value,notes:$("b_n").value,again:from?from.id:0,same:!!($("b_s")&&$("b_s").checked)}).then(function(r){if(r.error){$("bs").disabled=false;toast(r.error);return}closeSheet();var k=r.booked.length;toast(l.length>1?k+" clean"+(k>1?"s":"")+" sent. We'll find a team."+(r.taken.length?" "+r.taken.map(fmt).join(", ")+" already had one.":""):t("booked"));view="cal";LV="month";selDay=null;load()}).catch(function(){$("bs").disabled=false;oops()})}})}
 
 /* ---------- cleaners ---------- */
 function teamHome(){var c=ME.crew||{notices:[],earn:{}},e=c.earn||{},td=iso(new Date()),J=ME.jobs.filter(function(j){return j.date>=td&&(j.status==="accepted"||j.status==="offered")}).sort(function(a,b){return a.date<b.date?-1:1}),
@@ -234,6 +244,7 @@ function bindActs(root){root.querySelectorAll("[data-a]").forEach(function(b){b.
   if(a==="lt"){LT=b.dataset.v;drawList()}
   if(a==="lp"){LP=id;render()}
   if(a==="jo")openJob(id);
+  if(a==="again")bookForm(ME.jobs.filter(function(j){return j.id===id})[0]);
   if(a==="all")toList({});
   if(a==="pcl")toList({p:id,t:ME.jobs.some(function(j){return j.property_id===id&&j.date>=iso(new Date())})?"next":"past"});
   if(a==="earn")toList({t:"past"});

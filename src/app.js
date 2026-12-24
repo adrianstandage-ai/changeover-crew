@@ -195,6 +195,14 @@ export async function erasePerson(env, id) {
   await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
 }
 
+/* Every clean a host asks for is made here: once, or on up to 12 days at a time. One row per day, always "requested".
+   A day that already has a clean at that place is left alone. Gives back the days that were booked. */
+async function bookCleans(env, u, prop, dates, d, now) {
+  const time = clock(clip(d.checkout_time, 5)) || prop.checkout_time || "11:00", notes = clip(d.notes, 1000);
+  const r = await env.DB.batch(dates.map(day => env.DB.prepare("INSERT INTO jobs(property_id,host_id,date,checkout_time,status,source,notes,created_at,updated_at) SELECT ?,?,?,?,'requested','manual',?,?,? WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE property_id=? AND date=? AND status IN ('requested','offered','accepted'))").bind(prop.id, u.id, day, time, notes, now, now, prop.id, day)));
+  return dates.filter((_, i) => r[i].meta.changes);
+}
+
 /* What a host owes us and what they've paid, for the signed-in host only. */
 async function feesOf(env, email) {
   const mine = "SELECT id FROM contacts WHERE kind='host' AND lower(trim(email))=? AND COALESCE(currency,'') IN ('','GBP')";
@@ -305,14 +313,17 @@ export async function handleApp(env, req, url) {
       await syncProperty(env, prop); return json({ ok: true });
     }
     if (p === "/api/app/job") {
-      const d = await body(), prop = await mine(d.property_id);
-      if (!prop || !isDate(d.date)) return json({ error: "Choose a property and a date." }, 400);
-      if (d.date < ahead(-1) || d.date > ahead(730)) return json({ error: "Please choose a day from today onwards." }, 400);
+      const d = await body(), prop = await mine(d.property_id), dates = [...new Set(Array.isArray(d.dates) ? d.dates.slice(0, 13) : [d.date])].sort();
+      if (!prop || !dates.length || !dates.every(isDate)) return json({ error: "Choose a property and a date." }, 400);
+      if (dates.length > 12) return json({ error: "You can book up to 12 cleans at a time." }, 400);
+      if (dates[0] < ahead(-1) || dates.at(-1) > ahead(730)) return json({ error: "Please choose a day from today onwards." }, 400);
       if (await over(env, "job:" + u.id, 40, HOUR)) return json({ error: "That's a lot of bookings at once. Please message us and we'll add them for you." }, 429);
-      const r = await env.DB.prepare("INSERT INTO jobs(property_id,host_id,date,checkout_time,status,source,notes,created_at,updated_at) SELECT ?,?,?,?,'requested','manual',?,?,? WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE property_id=? AND date=? AND status IN ('requested','offered','accepted'))").bind(prop.id, u.id, d.date, clock(clip(d.checkout_time, 5)) || prop.checkout_time || "11:00", clip(d.notes, 1000), now, now, prop.id, d.date).run();
-      if (!r.meta.changes) return json({ error: "There is already a clean booked there that day." }, 400);
-      await notifyAdmin(env, `New clean requested: ${prop.name}, ${d.date}`, `${who} asked for a clean at ${prop.name} (${prop.city || ""}) on ${d.date}.`);
-      return json({ ok: true });
+      const last = d.again ? await env.DB.prepare("SELECT j.date,t.name FROM jobs j LEFT JOIN users t ON t.id=j.team_id WHERE j.id=? AND j.host_id=?").bind(num(d.again), u.id).first() : null;
+      if (last && last.name && d.same) d.notes = [`Same cleaner as ${new Date(last.date).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}, please.`, clip(d.notes, 900)].filter(Boolean).join("\n");
+      const got = await bookCleans(env, u, prop, dates, d, now), n = got.length;
+      if (!n) return json({ error: dates.length > 1 ? "There is already a clean booked there on all of those days." : "There is already a clean booked there that day." }, 400);
+      await notifyAdmin(env, n > 1 ? `${n} cleans requested: ${prop.name}, from ${got[0]}` : `New clean requested: ${prop.name}, ${got[0]}`, `${who} asked for ${n > 1 ? n + " cleans" : "a clean"} at ${prop.name} (${prop.city || ""}) on ${got.join(", ")}.${last && last.name && d.same ? ` They'd like ${last.name} again.` : ""}`);
+      return json({ ok: true, booked: got, taken: dates.filter(x => !got.includes(x)) });
     }
     if (p === "/api/app/job/cancel") {
       const j = await env.DB.prepare("UPDATE jobs SET status='cancelled', updated_at=? WHERE id=? AND host_id=? AND status IN ('requested','offered','accepted') RETURNING id,team_id,date,property_id").bind(now, num((await body()).id), u.id).first();
