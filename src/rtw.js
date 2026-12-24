@@ -1,0 +1,49 @@
+/* Right to work: the law since 1 October 2026 for matching services, self-employed cleaners included.
+   No cleaner is offered a clean, confirms one or shows on the public Teams page until their check is filled in,
+   and any permission end date must cover the day of the clean. Kept on contacts:
+   rtw ("yes"), rtw_date, rtw_how, rtw_until (blank = no end date), rtw_by.
+   Only those facts are stored here. Never add share codes or passport copies: the proof is kept outside the app. */
+import { json } from "./worker.js";
+
+export const HOW = ["share", "passport", "company"];
+export const NEED = "Check their right to work first.";
+export const plusDays = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+export const covers = (c, date) => !!(c && c.rtw === "yes" && c.rtw_date && c.rtw_how && (!c.rtw_until || c.rtw_until >= date));
+const tail = p => { const d = String(p || "").replace(/\D/g, ""); return d.length > 9 ? d.slice(-10) : ""; };
+/* The same person can be a contact and an app login. They are matched by email, or by the phone on their app profile, as the admin does. */
+const mine = (list, u) => { const t = tail(u.phone); return list.filter(c => (c.email && c.email === u.email) || (t && tail(c.phone) === t)); };
+const CHECKED = "SELECT lower(trim(email)) email,phone,rtw,rtw_date,rtw_how,rtw_until FROM contacts WHERE kind='cleaner' AND rtw='yes'";
+const PHONE = "(SELECT json_extract(data,'$.phone') FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) phone";
+
+export async function canWork(env, uid, date) {
+  const [u, c] = await env.DB.batch([env.DB.prepare(`SELECT lower(u.email) email,${PHONE} FROM users u WHERE u.id=?`).bind(uid), env.DB.prepare(CHECKED)]);
+  return !!u.results[0] && mine(c.results, u.results[0]).some(x => covers(x, date));
+}
+
+/* Lines for the morning email: booked cleans that nobody checked, and permissions that end within 30 days. Nothing is cancelled. */
+export async function rtwNotes(env, today) {
+  const [jobs, c, ends] = await env.DB.batch([
+    env.DB.prepare(`SELECT j.date,p.name pname,lower(u.email) email,COALESCE(u.name,u.email) who,${PHONE} FROM jobs j JOIN users u ON u.id=j.team_id JOIN properties p ON p.id=j.property_id WHERE j.date>=? AND j.status IN ('offered','accepted') ORDER BY j.date`).bind(today),
+    env.DB.prepare(CHECKED),
+    env.DB.prepare("SELECT name,rtw_until FROM contacts WHERE kind='cleaner' AND rtw='yes' AND rtw_until!='' AND rtw_until<=? AND status!='lost' ORDER BY rtw_until").bind(plusDays(30))
+  ]);
+  return jobs.results.filter(j => !mine(c.results, j).some(x => covers(x, j.date))).map(j => `- ${j.who}: booked at ${j.pname} on ${j.date}, right to work not checked for that day`)
+    .concat(ends.results.map(x => `- ${x.name}: permission to work ${x.rtw_until < today ? "ended" : "ends"} ${x.rtw_until}, check it again`));
+}
+
+/* Saved on its own, never half filled in. */
+export async function saveCheck(env, d) {
+  const id = Number(d.id) || 0, day = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : ""), now = new Date().toISOString();
+  let v = ["", "", "", "", ""];
+  if (!d.clear) {
+    const date = day(d.date), until = day(d.until), by = String(d.by || "").trim().slice(0, 80);
+    if (!HOW.includes(d.how)) return json({ error: "Pick how you checked." }, 400);
+    if (!date || date > plusDays(1)) return json({ error: "Add the day you checked. It can't be in the future." }, 400);
+    if (d.until && (!until || until < date)) return json({ error: "The end date is before the day you checked." }, 400);
+    if (!by) return json({ error: "Add who checked it." }, 400);
+    if (d.seen !== true) return json({ error: "Tick the box to say it's really them and you've kept a copy." }, 400);
+    v = ["yes", date, d.how, until, by];
+  }
+  const r = await env.DB.prepare("UPDATE contacts SET rtw=?,rtw_date=?,rtw_how=?,rtw_until=?,rtw_by=?,updated_at=? WHERE id=? AND kind='cleaner' RETURNING *").bind(...v, now, id).first();
+  return r ? json({ ok: true, row: r }) : json({ error: "This person has been deleted." }, 404);
+}

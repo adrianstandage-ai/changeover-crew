@@ -5,6 +5,7 @@ import { EmailMessage } from "cloudflare:email";
 import { adminHtml } from "./admin.js";
 import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
+import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
 import { handleApp, syncAll, appAdmin, profileComplete, erasePerson, mail, SKILLS } from "./app.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -125,9 +126,10 @@ export default {
     const fresh = await env.DB.prepare("SELECT COUNT(*) c FROM contacts WHERE status='new'").first();
     const inc = await env.DB.prepare("SELECT u.name,u.email,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) pd FROM users u WHERE u.role='team' AND u.off=0 AND u.created_at<?").bind(new Date(Date.now() - 864e5).toISOString()).all();
     const incs = inc.results.filter(u => { let d = null; try { d = u.pd ? JSON.parse(u.pd) : null; } catch { /* none */ } return !profileComplete(d); });
-    if (!n.length && !fresh.c && !incs.length && saved) return;
+    const rtw = await rtwNotes(env, today);
+    if (!n.length && !fresh.c && !incs.length && !rtw.length && saved) return;
     await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${n.length} to follow up, ${fresh.c} new${incs.length ? ", " + incs.length + " profiles unfinished" : ""}`,
-      (saved ? "" : "Today's backup did NOT save. Please tell Claude.\n\n") + (incs.length ? "Cleaners who have not finished their app profile:\n" + incs.map(u => `- ${u.name || u.email}`).join("\n") + "\n\n" : "") + (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (fresh.c ? `${fresh.c} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
+      (saved ? "" : "Today's backup did NOT save. Please tell Claude.\n\n") + (rtw.length ? "Right to work, please check:\n" + rtw.join("\n") + "\n\n" : "") + (incs.length ? "Cleaners who have not finished their app profile:\n" + incs.map(u => `- ${u.name || u.email}`).join("\n") + "\n\n" : "") + (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (fresh.c ? `${fresh.c} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
   }
 };
 
@@ -148,7 +150,7 @@ async function route(req, env, url, p) {
     // public enquiry (host or cleaning team)
     if (p === "/api/teams" && req.method === "GET") {
       if (await limited(env, req, "teams", 60, 600e3)) return json({ error: "Too many requests." }, 429);
-      const r = await env.DB.prepare("SELECT id,name,pub_area,pub_exp,photo,chk_id,chk_ins,chk_ref FROM contacts WHERE kind='cleaner' AND status='won' AND pub=1 ORDER BY id LIMIT 60").all();
+      const r = await env.DB.prepare("SELECT id,name,pub_area,pub_exp,photo,chk_id,chk_ins,chk_ref FROM contacts WHERE kind='cleaner' AND status='won' AND pub=1 AND rtw='yes' AND (rtw_until='' OR rtw_until>=?) ORDER BY id LIMIT 60").bind(plusDays(0)).all();
       return json({ ok: true, teams: r.results.map(t => ({ id: t.id, first: String(t.name || "").trim().split(/\s+/)[0], area: t.pub_area || "", exp: t.pub_exp || "", photo: t.photo || "", id_chk: t.chk_id || "", ins: t.chk_ins || "", ref: t.chk_ref || "" })) });
     }
     if (p === "/api/coverage" && req.method === "GET") {
@@ -274,6 +276,7 @@ async function route(req, env, url, p) {
       for (const x of rows) if (x.kind === "cleaner" && x.pf.name) x.skl = `${env.SITE_URL}/skills?c=${x.id}-${await skillSig(env, x.id)}`;
       return json({ rows, statuses: STATUSES, ver: version(env) });
     }
+    if (p === "/api/admin/rtw" && req.method === "POST") return saveCheck(env, await req.json());
     if (p === "/api/admin/save" && req.method === "POST") return savePerson(env, await req.json());
     if (p === "/api/admin/delete") { await erasePerson(env, Number((await req.json()).id) || 0); return json({ ok: true }); }
     if (p === "/api/admin/ledger") { const r = await env.DB.prepare("SELECT * FROM ledger ORDER BY date DESC, id DESC LIMIT 500").all(); return json({ rows: r.results, statuses: LEDGER_STATUSES }); }
