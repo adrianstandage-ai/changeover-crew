@@ -1,6 +1,6 @@
 (function(){
 var D={en:{
- appname:"Changeover Crew",hi:"Sign in",loginp:"Type your email. We send you a link. Tap it to get in. No password.",email:"Email",send:"Send me the link",sent:"Check your inbox. Tap the link to sign in.",sentno:"We saved your email, but the link email could not be sent yet. Please contact hello@changeovercrew.co.uk.",
+ appname:"Changeover Crew",hi:"Sign in",loginp:"Type your email. We send you a link. Tap it to get in. No password.",email:"Email",send:"Send me the link",sent:"Check your inbox. Tap the link to sign in.",sentno:"We saved your email, but the link email could not be sent yet. Please contact hello@changeovercrew.co.uk.",codel:"Or type the 6-digit code from the email",codeb:"Sign in",
  cal:"Calendar",props:"Properties",book:"Book a clean",jobs:"Jobs",days:"Days off",out:"Log out",
  nojobs:"No cleans yet",nojobsp:"Add a property and paste its Airbnb calendar link. Every checkout becomes a clean automatically.",
  noprops:"No properties yet",nopropsp:"Add your first place. It takes a minute.",addprop:"Add a property",edit:"Edit",
@@ -12,7 +12,7 @@ var D={en:{
  booked:"Sent. We'll find a team and confirm.",saved:"Saved",err:"Something went wrong. Please try again.",name:"Your name",welcome:"Welcome! What should we call you?",
  today:"Today",free:"Our fee is 10% on top of the team's price, invoiced monthly."},
 ro:{
- appname:"Changeover Crew",hi:"Autentificare",loginp:"Scrie adresa ta de email. Îți trimitem un link. Apasă-l ca să intri. Fără parolă.",email:"Email",send:"Trimite-mi linkul",sent:"Verifică inboxul. Apasă linkul ca să intri.",sentno:"Ți-am salvat emailul, dar emailul cu link nu a putut fi trimis încă. Scrie-ne la hello@changeovercrew.co.uk.",
+ appname:"Changeover Crew",hi:"Autentificare",loginp:"Scrie adresa ta de email. Îți trimitem un link. Apasă-l ca să intri. Fără parolă.",email:"Email",send:"Trimite-mi linkul",sent:"Verifică inboxul. Apasă linkul ca să intri.",sentno:"Ți-am salvat emailul, dar emailul cu link nu a putut fi trimis încă. Scrie-ne la hello@changeovercrew.co.uk.",codel:"Sau scrie codul de 6 cifre din email",codeb:"Intră",
  cal:"Calendar",props:"Proprietăți",book:"Cere o curățenie",jobs:"Lucrări",days:"Zile libere",out:"Ieșire",
  nojobs:"Încă nu sunt curățenii",nojobsp:"Adaugă o proprietate și lipește linkul calendarului Airbnb. Fiecare check-out devine automat o curățenie.",
  noprops:"Încă nu ai proprietăți",nopropsp:"Adaugă primul loc. Durează un minut.",addprop:"Adaugă o proprietate",edit:"Editează",
@@ -24,7 +24,7 @@ ro:{
  booked:"Trimis. Găsim o echipă și confirmăm.",saved:"Salvat",err:"Ceva nu a mers. Te rugăm să încerci din nou.",name:"Numele tău",welcome:"Bun venit",
  today:"Azi",free:"Comisionul nostru este 10% peste prețul echipei, facturat lunar."},
 it:{
- appname:"Changeover Crew",hi:"Accedi",loginp:"Scrivi la tua email. Ti mandiamo un link. Toccalo per entrare. Nessuna password.",email:"Email",send:"Mandami il link",sent:"Controlla la posta. Tocca il link per accedere.",sentno:"Abbiamo salvato la tua email, ma l'email con il link non è ancora partita. Scrivi a hello@changeovercrew.co.uk.",
+ appname:"Changeover Crew",hi:"Accedi",loginp:"Scrivi la tua email. Ti mandiamo un link. Toccalo per entrare. Nessuna password.",email:"Email",send:"Mandami il link",sent:"Controlla la posta. Tocca il link per accedere.",sentno:"Abbiamo salvato la tua email, ma l'email con il link non è ancora partita. Scrivi a hello@changeovercrew.co.uk.",codel:"Oppure scrivi il codice di 6 cifre ricevuto per email",codeb:"Entra",
  cal:"Calendario",props:"Proprietà",book:"Prenota una pulizia",jobs:"Lavori",days:"Giorni liberi",out:"Esci",
  nojobs:"Ancora nessuna pulizia",nojobsp:"Aggiungi una proprietà e incolla il link del calendario Airbnb. Ogni check-out diventa automaticamente una pulizia.",
  noprops:"Ancora nessuna proprietà",nopropsp:"Aggiungi la tua prima casa. Ci vuole un minuto.",addprop:"Aggiungi una proprietà",edit:"Modifica",
@@ -47,8 +47,10 @@ function toast(m){document.querySelectorAll(".toast").forEach(function(x){x.remo
 function oops(){toast(t("err"))}
 
 /* ---------- sign in ---------- */
-function login(){shown="";R.innerHTML='<div class="login"><div class="ph"></div><div class="tx"><div class="brand">Changeover<i>.</i>Crew</div><div><h1>Welcome</h1><ul class="lb"><li>'+I("calendar-check")+'Every checkout becomes a clean, automatically</li><li>'+I("users-round")+'Pick the date. We line up a team</li></ul></div></div><div class="cd1"><div><p class="m">'+t("loginp")+'</p><form id="lf" novalidate style="display:block"><div class="q" style="margin-bottom:14px"><label class="l" for="em">'+t("email")+'</label><input id="em" type="email" autocomplete="email" inputmode="email"></div><button class="b2 c w" id="sb" type="submit" style="min-height:62px;font-size:20px">'+t("send")+I("arrow-right")+'</button></form><p id="lm" role="status"></p></div></div></div>';
- $("lf").onsubmit=function(e){e.preventDefault();var m=$("lm"),b=$("sb");m.textContent="";b.disabled=true;api("/api/app/login",{email:$("em").value,lang:L}).then(function(r){b.disabled=false;m.style.color=r.error?"#b3321b":"#14683f";m.textContent=r.error||(r.sent?t("sent"):t("sentno"));if(r.link)m.innerHTML+='<br><a href="'+E(r.link)+'">dev link</a>'}).catch(function(){b.disabled=false;m.style.color="#b3321b";m.textContent=t("err")})}}
+function login(){shown="";R.innerHTML='<div class="login"><div class="ph"></div><div class="tx"><div class="brand">Changeover<i>.</i>Crew</div><div><h1>Welcome</h1><ul class="lb"><li>'+I("calendar-check")+'Every checkout becomes a clean, automatically</li><li>'+I("users-round")+'Pick the date. We line up a team</li></ul></div></div><div class="cd1"><div><p class="m">'+t("loginp")+'</p><form id="lf" novalidate style="display:block"><div class="q" style="margin-bottom:14px"><label class="l" for="em">'+t("email")+'</label><input id="em" type="email" autocomplete="email" inputmode="email"></div><button class="b2 c w" id="sb" type="submit" style="min-height:62px;font-size:20px">'+t("send")+I("arrow-right")+'</button></form><p id="lm" role="status"></p><form id="cf" novalidate hidden><div class="q" style="margin:18px 0 14px"><label class="l" for="cd">'+t("codel")+'</label><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div><button class="b2 l w" id="cb" type="submit" style="min-height:56px">'+t("codeb")+'</button></form></div></div></div>';
+ $("lf").onsubmit=function(e){e.preventDefault();var m=$("lm"),b=$("sb");m.textContent="";b.disabled=true;api("/api/app/login",{email:$("em").value,lang:L}).then(function(r){b.disabled=false;m.style.color=r.error?"#b3321b":"#14683f";m.textContent=r.error||(r.sent?t("sent"):t("sentno"));if(r.sent)$("cf").hidden=false;if(r.link)m.innerHTML+='<br><a href="'+E(r.link)+'">dev link</a>'}).catch(function(){b.disabled=false;m.style.color="#b3321b";m.textContent=t("err")})};
+ /* The code signs in this app itself. On an iPhone the emailed link opens Safari, not the app on the home screen. */
+ $("cf").onsubmit=function(e){e.preventDefault();var m=$("lm"),b=$("cb"),bad=function(x){b.disabled=false;m.style.color="#b3321b";m.textContent=x};b.disabled=true;api("/api/app/code",{email:$("em").value,code:$("cd").value}).then(function(r){if(r.error){bad(r.error);return}return load()}).catch(function(){bad(t("err"))})}}
 function load(){return api("/api/app/me").then(function(r){ME=r;render()}).catch(function(x){if(ME&&x.message!=="login"){oops();return}ME=null;login()})}
 
 /* ---------- dates ---------- */
@@ -76,7 +78,7 @@ function teamJob(j,k){var place=[j.address,j.city].filter(Boolean).join(", "),no
  return'<div class="cd">'+jobTop(j,k)+'<div class="pls">'+(j.status==="offered"?'<span class="pill offered">Waiting for your answer</span>':pill(j.status))+sameDay(j)+'</div>'+
  (j.checkout_time?'<div class="ln">'+I("clock")+'<span>Guests out by '+E(j.checkout_time)+(j.next_checkin&&j.next_checkin!=="same day"?". "+t("nextin")+" "+fmt(j.next_checkin):"")+'</span></div>':"")+
  (place?'<div class="ln">'+I("map-pin")+'<span>'+E(place)+'</span></div>':"")+
- (!j.address&&j.status==="offered"?'<div class="ln">'+I("lock")+'<span>Full address shown once you accept.</span></div>':"")+
+ (!j.address&&j.status==="offered"?'<div class="ln">'+I("lock")+'<span>Address and notes show once you accept.</span></div>':"")+
  (notes?'<div class="nt">'+E(notes)+'</div>':"")+
  (j.status==="offered"?'<div class="row2"><button class="b2 c" data-a="acc" data-id="'+j.id+'">'+I("check")+t("accept")+'</button><button class="b2 l" data-a="dec" data-id="'+j.id+'">'+t("decline")+'</button></div>':"")+
  (j.status!=="offered"?'<div class="row2">'+(j.address?'<a class="b2 l" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(place)+'">'+I("map-pin")+'Open in Maps</a>':"")+(j.status==="accepted"&&j.date<=iso(new Date())?'<button class="b2 g" data-a="done" data-id="'+j.id+'">'+I("check")+t("done")+'</button>':"")+'</div>':"")+'</div>'}
@@ -140,7 +142,7 @@ function teamHome(){var c=ME.crew||{notices:[],earn:{}},e=c.earn||{},td=iso(new 
  o+='<button class="rw" data-a="msg" style="margin-top:22px"><div class="ic gn">'+I("message-circle")+'</div><div><b>Message Adrian</b><span>Question, idea or problem</span></div>'+I("chevron-right")+'</button>';
  return headHome(true)+wrap(o)}
 function profileNudge(){return'<button class="rw" data-a="gop"><div class="ic am">'+I("user-round")+'</div><div><b>Finish your profile</b><span>You need it before you can accept jobs.</span></div>'+I("chevron-right")+'</button>'}
-function msgForm(){sheet('<h2>Message Adrian</h2><p class="m">Question, idea, problem, or just hello. Adrian reads every one.</p><div class="q"><label class="vh" for="mb">Your message</label><textarea id="mb" rows="5"></textarea></div><button class="b2 c w" id="ms">Send'+I("send")+'</button>',function(){$("ms").onclick=function(){var v=$("mb").value;if(!v.trim())return;$("ms").disabled=true;api("/api/app/team/msg",{body:v}).then(function(){closeSheet();toast("Sent. Adrian will get back to you.")}).catch(function(){$("ms").disabled=false;oops()})}})}
+function msgForm(){sheet('<h2>Message Adrian</h2><p class="m">Question, idea, problem, or just hello. Adrian reads every one.</p><div class="q"><label class="vh" for="mb">Your message</label><textarea id="mb" rows="5"></textarea></div><button class="b2 c w" id="ms">Send'+I("send")+'</button>',function(){$("ms").onclick=function(){var v=$("mb").value;if(!v.trim())return;$("ms").disabled=true;api("/api/app/team/msg",{body:v}).then(function(r){if(r.error){$("ms").disabled=false;toast(r.error);return}closeSheet();toast("Sent. Adrian will get back to you.")}).catch(function(){$("ms").disabled=false;oops()})}})}
 function teamView(){
  if(view==="home")return teamHome();
  if(view==="profile")return profileView();
@@ -205,15 +207,15 @@ function turnOnAlerts(){Notification.requestPermission().then(function(p){if(p!=
 /* ---------- draw + actions ---------- */
 function wrap(h){return'<main class="a-wrap'+(shown===view?"":" in")+'">'+h+'</main>'}
 var jumped=false;
-function bindActs(root){root.querySelectorAll("[data-a]").forEach(function(b){b.onclick=function(){var id=Number(b.dataset.id),a=b.dataset.a,busy=function(p){b.disabled=true;return p.catch(function(){b.disabled=false;oops()})};
+function bindActs(root){root.querySelectorAll("[data-a]").forEach(function(b){b.onclick=function(){var id=Number(b.dataset.id),a=b.dataset.a,told=function(r){if(r&&r.error)toast(r.error);return load()},busy=function(p){b.disabled=true;return p.catch(function(){b.disabled=false;oops()})};
   if(a==="acct")account();
   if(a==="np")propForm();
   if(a==="ep")propForm(ME.properties.filter(function(p){return p.id===id})[0]);
-  if(a==="sy")busy(api("/api/app/property/sync",{id:id}).then(function(){toast("Calendar checked");return load()}));
-  if(a==="cx"&&confirm(t("cancel")+"?"))busy(api("/api/app/job/cancel",{id:id}).then(load));
-  if(a==="acc")busy(api("/api/app/team/respond",{id:id,accept:true}).then(function(r){if(r.error){toast(r.error);b.disabled=false;if(r.code==="profile")go("profile");return}toast("It’s yours. Address is now showing.");return load()}));
-  if(a==="dec")busy(api("/api/app/team/respond",{id:id,accept:false}).then(load));
-  if(a==="done")busy(api("/api/app/team/done",{id:id}).then(function(){toast("Lovely. Marked as done.");return load()}));
+  if(a==="sy")busy(api("/api/app/property/sync",{id:id}).then(function(r){if(!r.error)toast("Calendar checked");return told(r)}));
+  if(a==="cx"&&confirm(t("cancel")+"?"))busy(api("/api/app/job/cancel",{id:id}).then(told));
+  if(a==="acc")busy(api("/api/app/team/respond",{id:id,accept:true}).then(function(r){if(r.error){toast(r.error);b.disabled=false;if(r.code==="profile")go("profile");else load();return}toast("It’s yours. Address is now showing.");return load()}));
+  if(a==="dec")busy(api("/api/app/team/respond",{id:id,accept:false}).then(told));
+  if(a==="done")busy(api("/api/app/team/done",{id:id}).then(function(r){if(!r.error)toast("Lovely. Marked as done.");return told(r)}));
   if(a==="gop")go("profile");
   if(a==="gojobs"){go("cal");var f=document.querySelector('[data-a=acc]');if(f)f.closest(".cd").scrollIntoView({block:"center",behavior:"smooth"})}
   if(a==="msg")msgForm();
