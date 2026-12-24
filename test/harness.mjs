@@ -65,6 +65,8 @@ export async function pair(S) {
   await S.req("/api/admin/app/user", { cookie: admin, body: { email: "clean@example.test", role: "team", name: "Test Cleaner" } });
   const team = await S.signin("clean@example.test");
   await S.req("/api/app/team/profile", { cookie: team, body: PROFILE });
+  const cid = (await S.req("/api/admin/save", { cookie: admin, body: { kind: "cleaner", status: "won", name: "Test Cleaner", email: "Clean@example.test" } })).j.row.id;
+  await S.req("/api/admin/rtw", { cookie: admin, body: { id: cid, how: "passport", date: day(0), by: "Tester", seen: true } });
   const prop = (await S.req("/api/app/property", { cookie: host, body: { name: "Seaview", address: "1 Secret Street", city: "Hook", notes: "Door code 4321" } })).j.id;
-  return { admin, host, team, prop, tid: S.one("SELECT id FROM users WHERE email='clean@example.test'").id };
+  return { admin, host, team, prop, cid, tid: S.one("SELECT id FROM users WHERE email='clean@example.test'").id };
 }

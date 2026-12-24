@@ -45,7 +45,7 @@ test("logging out of the admin ends that login everywhere", async () => {
 });
 test("every admin address needs the admin login", async () => {
   const S = await app(), p = await pair(S);
-  for (const u of ["list", "match", "save", "delete", "ledger", "ledger/save", "ledger/delete", "app", "app/user", "app/assign", "app/crew", "app/notice", "app/price", "app/sync", "app/remove"]) for (const cookie of [undefined, p.host, p.team]) for (const body of [undefined, {}])
+  for (const u of ["list", "match", "save", "rtw", "delete", "ledger", "ledger/save", "ledger/delete", "app", "app/user", "app/assign", "app/crew", "app/notice", "app/price", "app/sync", "app/remove"]) for (const cookie of [undefined, p.host, p.team]) for (const body of [undefined, {}])
     assert.equal((await S.req("/api/admin/" + u, { cookie, body })).status, 401, u);
 });
 test("removing someone's app access works at once and frees their cleans", async () => {
@@ -120,6 +120,8 @@ test("deleting a property keeps finished cleans and tells the booked cleaner", a
 test("moving a clean to another cleaner tells the first one", async () => {
   const S = await app(), p = await pair(S), { id } = await book(S, p); await offer(S, p, id); await respond(S, p, id);
   await S.req("/api/admin/app/user", { cookie: p.admin, body: { email: "c2@example.test", role: "team", name: "Two" } });
+  const c2 = (await S.req("/api/admin/save", { cookie: p.admin, body: { kind: "cleaner", name: "Two", email: "c2@example.test" } })).j.row.id;
+  await S.req("/api/admin/rtw", { cookie: p.admin, body: { id: c2, how: "passport", date: day(0), by: "T", seen: true } });
   const n = S.mails.length; await offer(S, p, id, S.one("SELECT id FROM users WHERE email='c2@example.test'").id);
   assert.deepEqual(S.mails.slice(n).map(m => m.to).sort(), ["c2@example.test", "clean@example.test"]);
   await offer(S, p, id, S.one("SELECT id FROM users WHERE email='host@example.test'").id); assert.notEqual(S.one("SELECT team_id t FROM jobs WHERE id=?", id).t, 1, "a host can't be given a clean");
@@ -198,4 +200,35 @@ test("two cleaners' answers and forty bookings at once all land", async () => {
   assert.ok(rs.every(r => r.j.ok)); assert.equal(S.all("SELECT 1 FROM jobs").length, 25);
   const id = S.one("SELECT MIN(id) i FROM jobs").i; await offer(S, p, id); const both = await Promise.all([respond(S, p, id, true), S.req("/api/app/job/cancel", { cookie: p.host, body: { id } })]);
   assert.equal(status(S, id), "cancelled", JSON.stringify(both.map(b => b.j)));
+});
+
+/* ---------- right to work ---------- */
+const clear = (S, p) => S.req("/api/admin/rtw", { cookie: p.admin, body: { id: p.cid, clear: true } });
+test("no clean can be offered until the right to work check is filled in", async () => {
+  const S = await app(), p = await pair(S); await clear(S, p); const { id } = await book(S, p);
+  const r = await offer(S, p, id); assert.equal(r.status, 400); assert.equal(r.j.code, "rtw"); assert.equal(status(S, id), "requested");
+  const half = await S.req("/api/admin/rtw", { cookie: p.admin, body: { id: p.cid, how: "share", date: day(0), by: "T" } }); assert.equal(half.status, 400, "the box must be ticked");
+  await S.req("/api/admin/rtw", { cookie: p.admin, body: { id: p.cid, how: "share", date: day(0), by: "T", seen: true } });
+  assert.equal((await offer(S, p, id)).j.ok, true); assert.equal(status(S, id), "offered");
+});
+test("permission must cover the day of the clean", async () => {
+  const S = await app(), p = await pair(S), a = (await book(S, p, 3)).id, b = (await book(S, p, 9)).id;
+  await S.req("/api/admin/rtw", { cookie: p.admin, body: { id: p.cid, how: "share", date: day(0), until: day(5), by: "T", seen: true } });
+  assert.equal((await offer(S, p, a)).j.ok, true); assert.equal((await offer(S, p, b)).j.code, "rtw");
+});
+test("an old offer can't be accepted without the check, but nothing is cancelled and Adrian is told", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p); await offer(S, p, id); await clear(S, p);
+  assert.equal((await respond(S, p, id)).j.code, "rtw"); assert.equal(status(S, id), "offered"); assert.match(S.mails.at(-1).subject, /right to work/);
+  await S.cron("0 8 * * *"); assert.match(S.mails.at(-1).body, /right to work not checked/);
+  assert.equal((await respond(S, p, id, false)).j.ok, true, "they can still say no");
+});
+test("a booked clean stays booked when a check runs out, and the morning email says so", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p); await offer(S, p, id); await respond(S, p, id);
+  await S.req("/api/admin/rtw", { cookie: p.admin, body: { id: p.cid, how: "share", date: day(0), until: day(1), by: "T", seen: true } });
+  await S.cron("0 8 * * *"); assert.equal(status(S, id), "accepted"); assert.match(S.mails.at(-1).body, /permission to work ends/); assert.match(S.mails.at(-1).body, /booked at Seaview/);
+});
+test("the Teams page only shows checked cleaners, and never the check itself", async () => {
+  const S = await app(), p = await pair(S); await S.req("/api/admin/save", { cookie: p.admin, body: { id: p.cid, pub: 1, was: { pub: 0 } } });
+  const on = await S.req("/api/teams"); assert.equal(on.j.teams.length, 1); assert.ok(!/rtw/.test(on.text));
+  await clear(S, p); assert.equal((await S.req("/api/teams")).j.teams.length, 0);
 });

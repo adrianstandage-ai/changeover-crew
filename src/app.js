@@ -3,6 +3,7 @@
 import { findCleans } from "./find.js";
 import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
 import { crewMe, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
+import { canWork, NEED } from "./rtw.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, EXPIRED } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
@@ -327,6 +328,11 @@ export async function handleApp(env, req, url) {
     if (p === "/api/app/team/respond") {
       const d = await body();
       if (d.accept && !profileComplete((await profileOf(env, u.id)).d)) return json({ error: "Please finish your profile first, then you can accept jobs.", code: "profile" }, 400);
+      const on = d.accept && await env.DB.prepare("SELECT date FROM jobs WHERE id=? AND team_id=? AND status='offered'").bind(num(d.id), u.id).first("date");
+      if (on && !(await canWork(env, u.id, on))) {
+        if (!(await over(env, "rtw-" + u.id, 1, 3600e3))) await notifyAdmin(env, `${who} wants a clean, right to work check needed`, `${who} tried to accept a clean on ${on}. Check their right to work, then they can accept it. The offer is still open.`);
+        return json({ error: { ro: "Avem nevoie de o verificare rapidă a dreptului de muncă înainte. Adrian te va contacta. Oferta rămâne deschisă.", it: "Prima dobbiamo fare un breve controllo del diritto al lavoro. Adrian ti contatterà. L'offerta resta aperta." }[u.lang] || "We need to do a quick right to work check with you first. Adrian will be in touch. The offer stays open.", code: "rtw" }, 400);
+      }
       // Only a clean that is still on offer to this cleaner can change, even if the host cancels at the same moment.
       const j = await env.DB.prepare(`UPDATE jobs SET status=?, ${d.accept ? "" : "team_id=NULL, "}updated_at=? WHERE id=? AND team_id=? AND status='offered' RETURNING host_id,date,property_id`).bind(d.accept ? "accepted" : "requested", now, num(d.id), u.id).first();
       if (!j) return json({ error: "That clean is no longer on offer.", code: "stale" }, 400);
@@ -395,6 +401,7 @@ export async function appAdmin(env, req, url) {
     const to = num(d.team_id), t = to ? await env.DB.prepare("SELECT id FROM users WHERE id=? AND role='team' AND off=0").bind(to).first() : null;
     if (to && !t) return json({ error: "That cleaner isn't on the app." }, 400);
     if (to && to === j.team_id && j.status !== "requested") return json({ ok: true });
+    if (to && !(await canWork(env, to, j.date))) return json({ error: NEED, code: "rtw" }, 400);
     const done = await env.DB.prepare("UPDATE jobs SET team_id=?, status=?, updated_at=? WHERE id=? AND status IN ('requested','offered','accepted')").bind(to || null, to ? "offered" : "requested", now, j.id).run();
     if (!done.meta.changes) return json({ error: "That clean is finished or cancelled." }, 400);
     const news = []; if (j.team_id && j.team_id !== to) news.push({ team_id: j.team_id, kind: "off", pname: j.pname, date: j.date });
