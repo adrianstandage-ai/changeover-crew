@@ -12,11 +12,11 @@ h3{font-size:24px}
 .eyebrow{font:700 13px/1 "Figtree",sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--coral2)}
 .btn{display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 28px;border-radius:999px;background:var(--coral);color:#fff;font-weight:700;font-size:18px;text-decoration:none;border:0;cursor:pointer;box-shadow:0 10px 28px rgba(242,102,63,.35);transition:transform .2s,background .2s}
 .btn:hover{transform:translateY(-2px);background:var(--coral2)}
-.btn.ghost{background:rgba(255,255,255,.14);box-shadow:none;border:1.5px solid rgba(255,255,255,.55);backdrop-filter:blur(6px)}
+.btn.ghost{background:rgba(255,255,255,.14);box-shadow:none;border:1.5px solid rgba(255,255,255,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .btn.dark{background:var(--ink);box-shadow:none}
 /* nav */
 .nav{position:fixed;inset:0 0 auto 0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:14px 4vw;transition:background .3s,box-shadow .3s,color .3s;color:#fff}
-.nav.solid{top:0;background:rgba(251,247,240,.94);backdrop-filter:blur(10px);box-shadow:0 1px 0 var(--line);color:var(--ink)}
+.nav.solid{top:0;background:rgba(251,247,240,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 1px 0 var(--line);color:var(--ink)}
 .brand{font:700 22px "Bricolage Grotesque",system-ui,sans-serif;text-decoration:none;letter-spacing:-.01em}
 .brand i{font-style:normal;color:var(--coral)}
 .nav nav{display:flex;gap:6px;align-items:center}
@@ -34,7 +34,7 @@ h3{font-size:24px}
 .hero p.lead{font-size:clamp(19px,3.4vw,24px);max-width:640px;margin:20px 0 30px;color:rgba(255,255,255,.92)}
 .hero .row{display:flex;flex-wrap:wrap;gap:14px}
 .chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:34px}
-.chips span{font-size:15px;font-weight:600;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);backdrop-filter:blur(6px)}
+.chips span{font-size:15px;font-weight:600;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 /* sections */
 section{padding:96px 0}
 .tight{padding:64px 0}
@@ -92,7 +92,7 @@ footer{background:var(--ink);color:rgba(255,255,255,.78);padding:60px 0 110px;fo
 footer a{color:#fff}
 footer .cols{display:grid;gap:30px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .sticky{position:fixed;left:12px;right:12px;bottom:12px;z-index:60;display:none;transform:translateY(140%);transition:transform .35s}.sticky.show{transform:none}
-.sticky .btn{width:100%;justify-content:center}
+.sticky .btn,form .btn[type=submit],.covc>.btn{width:100%;justify-content:center}
 @media(max-width:700px){.sticky{display:block}}
 .rv{opacity:0;transform:translateY(34px);transition:opacity .9s ease,transform .9s ease}
 .rv.in{opacity:1;transform:none}
@@ -104,14 +104,15 @@ footer .cols{display:grid;gap:30px;grid-template-columns:repeat(auto-fit,minmax(
 .burger{width:52px;height:52px;border-radius:50%;border:1.5px solid currentColor;background:transparent;color:inherit;cursor:pointer;display:grid;place-content:center;gap:5px;margin-left:8px}
 .burger i{display:block;width:22px;height:2px;background:currentColor;border-radius:2px;transition:.3s}
 .nav.solid .burger{border-color:var(--line)}
-.menu{position:fixed;inset:0;z-index:100;background:var(--ink);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:0 8vw;visibility:hidden;opacity:0;transition:opacity .35s,visibility .35s}
+.menu{position:fixed;inset:0;z-index:100;background:var(--ink);color:#fff;display:flex;flex-direction:column;padding:24px 8vw;overflow-y:auto;visibility:hidden;opacity:0;transition:opacity .35s,visibility .35s}
 .menu.open{visibility:visible;opacity:1}
-.menu:before{content:"";position:absolute;inset:0;background:url(img/hero.webp) center/cover;opacity:.12}
+.menu:before{content:"";position:fixed;inset:0;background:url(img/hero.webp) center/cover;opacity:.12}
 .menu a{position:relative;font:700 clamp(34px,8vw,64px)/1.15 "Bricolage Grotesque",system-ui,sans-serif;text-decoration:none;padding:6px 0;transform:translateY(24px);opacity:0;transition:transform .5s,opacity .5s,color .2s}
 .menu a:hover{color:var(--coral)}
 .menu.open a{transform:none;opacity:1}
 .menu.open a:nth-of-type(2){transition-delay:.05s}.menu.open a:nth-of-type(3){transition-delay:.1s}.menu.open a:nth-of-type(4){transition-delay:.15s}.menu.open a:nth-of-type(5){transition-delay:.2s}.menu.open a:nth-of-type(6){transition-delay:.25s}
-.menu .x{position:absolute;top:44px;right:4vw;z-index:2;width:52px;height:52px;border-radius:50%;border:1.5px solid rgba(255,255,255,.5);background:none;color:#fff;font-size:26px;cursor:pointer}
+.menu>a:first-of-type{margin-top:auto}.menu>:last-child{margin-bottom:auto}
+.menu .x{position:fixed;top:44px;right:4vw;z-index:2;width:52px;height:52px;border-radius:50%;border:1.5px solid rgba(255,255,255,.5);background:none;color:#fff;font-size:26px;cursor:pointer}
 .menu small{position:relative;margin-top:34px;color:rgba(255,255,255,.65);font-size:16px}
 .line{overflow:hidden;display:block}
 .line span{display:inline-block;transform:translateY(110%);animation:up .9s cubic-bezier(.2,.7,.2,1) forwards}
@@ -138,7 +139,7 @@ footer .cols{display:grid;gap:30px;grid-template-columns:repeat(auto-fit,minmax(
 .timeline h3{margin-bottom:6px}
 .nav nav a.cta{white-space:nowrap;padding:0 20px;min-height:48px;display:inline-flex;align-items:center}
 @media(max-width:520px){.nav nav a.cta{display:none}.brand{font-size:21px}}
-.hero.one{height:100svh;min-height:0;align-items:center}
+.hero.one{padding:0;align-items:center}
 .hero.one .in{padding:120px 0 24px;width:min(1120px,92vw)}
 .hero.one h1{font-size:clamp(36px,9.5vw,78px)}
 .hero.one .lead{margin:16px 0 22px;max-width:560px;font-size:clamp(17px,4.4vw,22px)}
@@ -146,13 +147,13 @@ footer .cols{display:grid;gap:30px;grid-template-columns:repeat(auto-fit,minmax(
 .ticks li:before{content:"✓";color:var(--coral);margin-right:8px;font-weight:700}
 .fine{margin-top:14px;font-size:13px;opacity:.75}
 .fine a{color:#fff}
-body:has(.hero.one){overflow:hidden;height:100svh}
 body:has(.hero.one) .sticky{display:none}
-@media(max-height:620px){.hero.one .in{padding-top:96px}.ticks{display:none}}
+@media(max-height:720px){.hero.one .in{padding:70px 0 12px}}
+@media(max-height:620px){.hero.one .in{padding-top:80px}.ticks{display:none}}
 .ltog{background:transparent;border:1.5px solid currentColor;color:inherit;border-radius:30px;padding:0 14px;height:44px;font:700 14px Figtree,sans-serif;cursor:pointer;margin-right:4px}
 .fine a{text-decoration:underline}
 
-.covbtn{background:none;border:0;color:inherit;font:700 inherit/1 Figtree,sans-serif;text-decoration:underline;cursor:pointer;padding:6px 0;opacity:1}
+.covbtn{background:none;border:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:6px 0;opacity:1}
 .covm{position:fixed;inset:0;background:rgba(16,40,42,.6);z-index:200;display:flex;align-items:flex-end;justify-content:center}
 .covc{background:#fff;color:#10282A;width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:26px 22px 30px;position:relative;display:grid;gap:14px}
 .covc h2{font:700 26px Bricolage Grotesque,system-ui,sans-serif;margin:0 40px 0 0}.covc label{display:grid;gap:6px;font-weight:600;font-size:15px}
