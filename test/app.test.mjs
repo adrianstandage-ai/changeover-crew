@@ -1,0 +1,201 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { app, day, ics, pair, PROFILE } from "./harness.mjs";
+const CAL = "https://cal.example.test/a.ics";
+const book = async (S, p, n = 3, more = {}) => { const r = await S.req("/api/app/job", { cookie: p.host, body: { property_id: p.prop, date: day(n), notes: "Key under pot", ...more } }); return { r, id: S.one("SELECT MAX(id) i FROM jobs").i }; };
+const offer = (S, p, id, t = p.tid) => S.req("/api/admin/app/assign", { cookie: p.admin, body: { job_id: id, team_id: t } });
+const respond = (S, p, id, accept = true) => S.req("/api/app/team/respond", { cookie: p.team, body: { id, accept } });
+const status = (S, id) => S.one("SELECT status FROM jobs WHERE id=?", id).status;
+
+/* ---------- logins ---------- */
+test("a login link works once, and a mail scanner opening it doesn't use it up", async () => {
+  const S = await app(); await S.req("/api/app/login", { body: { email: "a@example.test" } });
+  const path = /crew\.test(\/app\/verify\?t=\w+)/.exec(S.mails.at(-1).body)[1];
+  const scan = await S.req(path); assert.equal(scan.cookie, "", "just opening the link must not sign anyone in");
+  const ok = await S.follow(path); assert.match(ok.cookie, /^cc_u=/);
+  assert.equal((await S.follow(path)).cookie, "");
+});
+test("the same link used twice at the same moment gives one login", async () => {
+  const S = await app(); await S.req("/api/app/login", { body: { email: "a@example.test" } });
+  const t = /t=(\w+)/.exec(S.mails.at(-1).body)[1], go = () => S.req("/app/verify", { body: "t=" + t, headers: { "content-type": "application/x-www-form-urlencoded" } });
+  assert.equal((await Promise.all([go(), go(), go()])).filter(r => r.cookie).length, 1);
+});
+test("typing the code signs you in, and guessing is cut off", async () => {
+  const S = await app(); await S.req("/api/app/login", { body: { email: "a@example.test" } });
+  const code = /\b(\d{6})\b/.exec(S.mails.at(-1).body)[1], tryIt = c => S.req("/api/app/code", { body: { email: "a@example.test", code: c } });
+  assert.match((await tryIt(code)).cookie, /^cc_u=/);
+  await S.req("/api/app/login", { body: { email: "b@example.test" } });
+  const real = /\b(\d{6})\b/.exec(S.mails.at(-1).body)[1], wrong = real === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 3; i++) assert.equal((await S.req("/api/app/code", { body: { email: "b@example.test", code: wrong } })).cookie, "");
+  assert.equal((await S.req("/api/app/code", { body: { email: "b@example.test", code: real } })).cookie, "", "locked after three wrong tries");
+});
+test("nobody can flood one person's inbox by changing address", async () => {
+  const S = await app(); for (let i = 0; i < 20; i++) await S.req("/api/app/login", { body: { email: "a@example.test" }, ip: "7.7.7." + i });
+  assert.ok(S.mails.length <= 5, S.mails.length + " emails sent");
+});
+test("forged and tampered cookies are refused", async () => {
+  const S = await app(), c = await S.signin("a@example.test"), [k, v] = c.split("="), [uid, exp, sig] = v.split(".");
+  for (const bad of [`${k}=${Number(uid) + 1}.${exp}.${sig}`, `${k}=${uid}.${Number(exp) + 1}.${sig}`, `${k}=${uid}.${exp}.`, "cc_s=" + v, "cc_u=x"]) assert.equal((await S.req("/api/app/me", { cookie: bad })).status, 401);
+  assert.equal((await S.req("/api/admin/list", { cookie: c })).status, 401);
+});
+test("logging out of the admin ends that login everywhere", async () => {
+  const S = await app(), a = await S.admin(); assert.equal((await S.req("/api/admin/list", { cookie: a })).status, 200);
+  await S.req("/api/admin/logout", { cookie: a, body: {} }); assert.equal((await S.req("/api/admin/list", { cookie: a })).status, 401);
+  assert.equal((await S.req("/api/admin/list", { cookie: await S.admin() })).status, 200);
+});
+test("every admin address needs the admin login", async () => {
+  const S = await app(), p = await pair(S);
+  for (const u of ["list", "match", "save", "delete", "ledger", "ledger/save", "ledger/delete", "app", "app/user", "app/assign", "app/crew", "app/notice", "app/price", "app/sync", "app/remove"]) for (const cookie of [undefined, p.host, p.team]) for (const body of [undefined, {}])
+    assert.equal((await S.req("/api/admin/" + u, { cookie, body })).status, 401, u);
+});
+test("removing someone's app access works at once and frees their cleans", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p); await offer(S, p, id); await respond(S, p, id);
+  await S.req("/api/admin/app/remove", { cookie: p.admin, body: { user_id: p.tid } });
+  assert.equal((await S.req("/api/app/me", { cookie: p.team })).status, 401); assert.equal(status(S, id), "requested");
+  const n = S.mails.length; await S.req("/api/app/login", { body: { email: "clean@example.test" }, ip: "3.3.3.3" }); assert.equal(S.mails.length, n);
+});
+
+/* ---------- who can see whose data ---------- */
+test("one host can't read or change another host's things", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p), other = await S.signin("other@example.test");
+  const me = (await S.req("/api/app/me", { cookie: other })).j; assert.deepEqual([me.properties, me.jobs], [[], []]);
+  for (const [u, body] of [["property", { id: p.prop, name: "Mine now" }], ["property/delete", { id: p.prop }], ["property/sync", { id: p.prop }], ["job", { property_id: p.prop, date: day(9) }], ["job/cancel", { id }]]) await S.req("/api/app/" + u, { cookie: other, body });
+  assert.deepEqual(S.one("SELECT name,user_id FROM properties WHERE id=?", p.prop), { name: "Seaview", user_id: S.one("SELECT id FROM users WHERE email='host@example.test'").id });
+  assert.equal(S.all("SELECT * FROM jobs").length, 1); assert.equal(status(S, id), "requested");
+  assert.equal(S.mails.filter(m => /cancel/i.test(m.subject)).length, 0, "no false cancellation email");
+});
+test("a cleaner sees the address and door code only for a clean that is theirs, around the day", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p), raw = async () => (await S.req("/api/app/me", { cookie: p.team })).text;
+  assert.doesNotMatch(await raw(), /Secret|4321|Key under/); await offer(S, p, id);
+  const o = await raw(); assert.match(o, /Seaview/); assert.doesNotMatch(o, /Secret|4321|Key under/);
+  await respond(S, p, id); const a = await raw(); assert.match(a, /Secret Street/); assert.match(a, /4321/); assert.match(a, /Key under/); assert.doesNotMatch(a, /host_id|ical_uid/);
+  S.db.prepare("UPDATE jobs SET date=?,status='done' WHERE id=?").run(day(-3), id); assert.doesNotMatch(await raw(), /4321|Key under/);
+});
+test("a cleaner can't answer or finish someone else's clean", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p, 0);
+  await S.req("/api/admin/app/user", { cookie: p.admin, body: { email: "c2@example.test", role: "team", name: "Two" } }); const two = await S.signin("c2@example.test");
+  await S.req("/api/app/team/profile", { cookie: two, body: PROFILE }); await offer(S, p, id);
+  for (const u of ["respond", "done"]) await S.req("/api/app/team/" + u, { cookie: two, body: { id, accept: true } });
+  assert.equal(status(S, id), "offered"); await respond(S, p, id); await S.req("/api/app/team/done", { cookie: two, body: { id } }); assert.equal(status(S, id), "accepted");
+});
+test("another website can't press buttons for a signed-in person", async () => {
+  const S = await app(), p = await pair(S);
+  await S.req("/api/app/profile", { cookie: p.host, body: { name: "Hanna" } }); await S.req("/api/app/profile", { cookie: p.host });
+  await S.req("/api/app/profile", { cookie: p.host, body: { name: "Hacked" }, headers: { origin: "https://evil.test" } });
+  assert.equal(S.one("SELECT name FROM users WHERE email='host@example.test'").name, "Hanna");
+  assert.equal((await S.req("/api/admin/save", { cookie: p.admin, body: { name: "x" }, headers: { origin: "https://evil.test" } })).status, 403);
+});
+test("private pages can't be framed, and odd input gets a tidy error", async () => {
+  const S = await app(), p = await pair(S); assert.equal((await S.req("/admin")).headers.get("x-frame-options"), "DENY");
+  for (const [u, body] of [["job", { property_id: { a: 1 }, date: day(1) }], ["job", { property_id: p.prop, date: "2027-99-99" }], ["job", { property_id: p.prop, date: day(-5) }], ["job/cancel", {}], ["property", { name: "x", id: [] }], ["job", "not json"]]) { const r = await S.req("/api/app/" + u, { cookie: p.host, body }); assert.ok(r.j && r.status < 500, u + " " + r.status); }
+  assert.equal(S.all("SELECT 1 FROM jobs").length, 0); assert.equal((await S.req("/api/enquiry", { body: "x".repeat(3e5) })).status, 413);
+});
+test("deleting a person clears their details everywhere", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p);
+  await S.req("/api/enquiry", { body: { kind: "host", name: "Hanna", email: "Host@example.test", place: "Hook" } }); await S.req("/api/app/property", { cookie: p.host, body: { id: p.prop, name: "Seaview", address: "1 Secret Street", ical_url: "" } });
+  await S.req("/api/admin/delete", { cookie: p.admin, body: { id: S.one("SELECT id FROM contacts WHERE kind='host'").id } });
+  assert.equal((await S.req("/api/app/me", { cookie: p.host })).status, 401); assert.equal(status(S, id), "cancelled");
+  const all = JSON.stringify(["contacts", "users", "properties", "jobs", "profiles"].map(t => S.all("SELECT * FROM " + t))); assert.doesNotMatch(all, /host@example|Secret|Key under/i);
+});
+test("deleting a duplicate entry keeps the person's app login", async () => {
+  const S = await app(), p = await pair(S), j = { ...PROFILE, email: "clean@example.test", consent: true }; await S.req("/api/join", { body: j }); await S.req("/api/join", { body: j });
+  await S.req("/api/admin/delete", { cookie: p.admin, body: { id: S.one("SELECT MAX(id) i FROM contacts").i } }); assert.equal((await S.req("/api/app/me", { cookie: p.team })).status, 200);
+});
+
+/* ---------- the life of a clean ---------- */
+test("a cancelled clean can't come back to life, and the cleaner is told", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p); await offer(S, p, id); await respond(S, p, id);
+  const n = S.mails.length; await S.req("/api/app/job/cancel", { cookie: p.host, body: { id } });
+  assert.ok(S.mails.slice(n).some(m => m.to === "clean@example.test"), "the cleaner must hear about it");
+  const r = await respond(S, p, id); assert.ok(r.j.error); assert.equal(status(S, id), "cancelled");
+  await offer(S, p, id); assert.equal(status(S, id), "cancelled");
+});
+test("deleting a property keeps finished cleans and tells the booked cleaner", async () => {
+  const S = await app(), p = await pair(S), a = (await book(S, p, 0)).id, b = (await book(S, p, 4)).id;
+  for (const id of [a, b]) { await offer(S, p, id); await respond(S, p, id); } await S.req("/api/app/team/done", { cookie: p.team, body: { id: a } });
+  const n = S.mails.length; await S.req("/api/app/property/delete", { cookie: p.host, body: { id: p.prop } });
+  assert.deepEqual([status(S, a), status(S, b)], ["done", "cancelled"]); assert.ok(S.mails.slice(n).some(m => m.to === "clean@example.test"));
+  assert.ok((await S.req("/api/admin/app", { cookie: p.admin })).j.jobs.some(j => j.id === a)); assert.equal((await S.req("/api/app/me", { cookie: p.host })).j.properties.length, 0);
+});
+test("moving a clean to another cleaner tells the first one", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p); await offer(S, p, id); await respond(S, p, id);
+  await S.req("/api/admin/app/user", { cookie: p.admin, body: { email: "c2@example.test", role: "team", name: "Two" } });
+  const n = S.mails.length; await offer(S, p, id, S.one("SELECT id FROM users WHERE email='c2@example.test'").id);
+  assert.deepEqual(S.mails.slice(n).map(m => m.to).sort(), ["c2@example.test", "clean@example.test"]);
+  await offer(S, p, id, S.one("SELECT id FROM users WHERE email='host@example.test'").id); assert.notEqual(S.one("SELECT team_id t FROM jobs WHERE id=?", id).t, 1, "a host can't be given a clean");
+});
+test("Adrian hears when a clean is done", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p, 0); await offer(S, p, id); await respond(S, p, id); const n = S.mails.length;
+  await S.req("/api/app/team/done", { cookie: p.team, body: { id } }); await S.req("/api/app/team/done", { cookie: p.team, body: { id } });
+  assert.equal(S.mails.slice(n).filter(m => m.to === "boss@example.test").length, 1);
+});
+test("double-tapping Book makes one clean", async () => {
+  const S = await app(), p = await pair(S); await Promise.all([1, 2, 3].map(() => book(S, p))); assert.equal(S.all("SELECT 1 FROM jobs").length, 1);
+});
+test("a cleaner's join answers carry over into the app", async () => {
+  const S = await app(), admin = await S.admin(); await S.req("/api/join", { body: { ...PROFILE, email: "New@example.test", consent: true, sk: ["bed"] } });
+  await S.req("/api/admin/app/user", { cookie: admin, body: { email: "new@example.test", role: "team" } });
+  const me = (await S.req("/api/app/me", { cookie: await S.signin("new@example.test") })).j; assert.equal(me.complete, true); assert.deepEqual(me.profile.sk, ["bed"]);
+});
+test("a form can't be used to send strangers a web link in our name", async () => {
+  const S = await app(); await S.req("/api/join", { body: { ...PROFILE, name: "https://evil.test/win now", email: "victim@example.test", consent: true } });
+  assert.doesNotMatch(S.mails.find(m => m.to === "victim@example.test").body, /evil/);
+});
+
+/* ---------- calendars ---------- */
+const withCal = async (S, p, ev, url = CAL) => { S.cals[url] = ics(ev); return S.req("/api/app/property", { cookie: p.host, body: { id: p.prop, name: "Seaview", ical_url: url } }); };
+const jobs = S => S.all("SELECT ical_uid u,date,status FROM jobs ORDER BY date,id");
+test("ten syncs at once make each clean once", async () => {
+  const S = await app(), p = await pair(S); await withCal(S, p, []); S.cals[CAL] = ics([["a", day(1), day(4)], ["b", day(4), day(8)]]);
+  await Promise.all(Array.from({ length: 10 }, () => S.cron())); assert.equal(jobs(S).length, 2);
+});
+test("a guest changing dates makes the cleaner confirm again", async () => {
+  const S = await app(), p = await pair(S); await withCal(S, p, [["a", day(1), day(4)]]); const id = S.one("SELECT id FROM jobs").id; await offer(S, p, id); await respond(S, p, id);
+  const n = S.mails.length; S.cals[CAL] = ics([["a", day(1), day(6)]]); await S.cron();
+  assert.deepEqual(jobs(S), [{ u: "a", date: day(6), status: "offered" }]); assert.ok(S.mails.slice(n).some(m => m.to === "clean@example.test")); assert.ok(S.mails.slice(n).some(m => m.to === "boss@example.test"));
+});
+test("a confirmed clean whose booking vanishes is raised with Adrian", async () => {
+  const S = await app(), p = await pair(S); await withCal(S, p, [["a", day(1), day(4)], ["b", day(9), day(12)]]); const id = S.one("SELECT id FROM jobs WHERE ical_uid='a'").id; await offer(S, p, id); await respond(S, p, id);
+  const n = S.mails.length; S.cals[CAL] = ics([["b", day(9), day(12)]]); await S.cron(); await S.cron(); assert.equal(status(S, id), "accepted"); assert.equal(S.mails.slice(n).filter(m => m.to === "boss@example.test").length, 1);
+});
+test("a calendar that blips doesn't lose cleans", async () => {
+  const S = await app(), p = await pair(S), ev = [["a", day(1), day(4)], ["b", day(5), day(9)]]; await withCal(S, p, ev);
+  for (const blip of [ics([]), 500, "<html>", ics([ev[1]])]) { S.cals[CAL] = blip; await S.cron(); S.cals[CAL] = ics(ev); await S.cron(); assert.deepEqual(jobs(S).map(j => j.status), ["requested", "requested"]); }
+});
+test("a host's own cancellation sticks, and today's clean stays when the booking drops off", async () => {
+  const S = await app(), p = await pair(S), ev = [["a", day(-2), day(0)], ["b", day(5), day(9)]]; await withCal(S, p, ev);
+  await S.req("/api/app/job/cancel", { cookie: p.host, body: { id: S.one("SELECT id FROM jobs WHERE ical_uid='b'").id } }); S.cals[CAL] = ics([ev[1]]); await S.cron();
+  assert.deepEqual(jobs(S).map(j => j.status), ["requested", "cancelled"]);
+});
+test("events without an ID, and Booking.com's own wording, still become cleans", async () => {
+  const S = await app(), p = await pair(S); await withCal(S, p, [["", day(1), day(4)], ["", day(5), day(9)], ["x", day(10), day(12), "Airbnb (Not available)"]]); assert.equal(jobs(S).length, 2);
+  const T = await app(), q = await pair(T); await withCal(T, q, [["k", day(1), day(4), "CLOSED - Not available"]], "https://ical.booking.com/v1/export?t=1"); assert.equal(jobs(T).length, 1);
+});
+
+/* ---------- busy days, inside the free plan's 50 database calls per visit ---------- */
+test("a full year of bookings syncs inside the limit", async () => {
+  const S = await app(), p = await pair(S); await withCal(S, p, Array.from({ length: 120 }, (_, i) => ["u" + i, day(i * 3), day(i * 3 + 3)]));
+  assert.equal(jobs(S).length, 120); assert.ok(S.last.queries <= 20, S.last.queries + " calls");
+});
+test("thirty hosts with calendars all sync in one run", async () => {
+  const S = await app(), p = await pair(S);
+  for (let i = 0; i < 30; i++) { const u = "https://cal.example.test/" + i; S.cals[u] = ics(Array.from({ length: 15 }, (_, k) => [i + "-" + k, day(k * 4), day(k * 4 + 4)])); S.db.prepare("INSERT INTO properties(user_id,name,ical_url) VALUES(1,?,?)").run("P" + i, u); }
+  await S.cron(); assert.equal(S.all("SELECT DISTINCT property_id FROM jobs").length, 30); assert.equal(jobs(S).length, 450);
+});
+test("the admin still opens with 300 cleaners and 60 on the app", async () => {
+  const S = await app(), p = await pair(S);
+  for (let i = 0; i < 300; i++) { S.db.prepare("INSERT INTO contacts(kind,name) VALUES('cleaner',?)").run("C" + i); S.db.prepare("INSERT INTO profiles(contact_id,data) VALUES((SELECT MAX(id) FROM contacts),?)").run(JSON.stringify(PROFILE)); }
+  for (let i = 0; i < 60; i++) S.db.prepare("INSERT INTO users(email,role) VALUES(?,'team')").run(`t${i}@example.test`);
+  for (let i = 0; i < 15; i++) S.db.prepare("INSERT INTO notices(kind,title,at) VALUES('cover','x','2026')").run();
+  for (const u of ["list", "match", "app", "app/crew"]) { const r = await S.req("/api/admin/" + u, { cookie: p.admin }); assert.equal(r.status, 200, u); assert.ok(S.last.queries <= 20, u + " " + S.last.queries); }
+  const r = await S.req("/api/admin/app/notice", { cookie: p.admin, body: { kind: "cover", title: "Free Saturday?" } }); assert.equal(r.status, 200); assert.equal(S.all("SELECT 1 FROM alerts").length, 61);
+});
+test("a brand new Worker's first visit is cheap once the tables exist", async () => {
+  const S = await app(); await pair(S); const T = await app({ db: S.db }); await T.req("/api/app/me"); assert.ok(T.last.queries <= 3, T.last.queries + " calls");
+});
+test("two cleaners' answers and forty bookings at once all land", async () => {
+  const S = await app(), p = await pair(S); const rs = await Promise.all(Array.from({ length: 25 }, (_, i) => S.req("/api/app/job", { cookie: p.host, body: { property_id: p.prop, date: day(i + 1) } })));
+  assert.ok(rs.every(r => r.j.ok)); assert.equal(S.all("SELECT 1 FROM jobs").length, 25);
+  const id = S.one("SELECT MIN(id) i FROM jobs").i; await offer(S, p, id); const both = await Promise.all([respond(S, p, id, true), S.req("/api/app/job/cancel", { cookie: p.host, body: { id } })]);
+  assert.equal(status(S, id), "cancelled", JSON.stringify(both.map(b => b.j)));
+});

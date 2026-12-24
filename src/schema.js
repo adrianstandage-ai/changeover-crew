@@ -1,0 +1,56 @@
+/* Every table, in one place. Runs its full check only when SCHEMA goes up, so a normal visit costs one small read.
+   To change the database: add to TABLES or COLUMNS, then raise SCHEMA by one. */
+const SCHEMA = "1";
+const TABLES = [
+  `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
+  `settings(k TEXT PRIMARY KEY, v TEXT)`,
+  `tokens(t TEXT PRIMARY KEY, exp INTEGER)`,
+  `users(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE, role TEXT NOT NULL DEFAULT 'host', name TEXT, lang TEXT DEFAULT 'en', created_at TEXT)`,
+  `app_tokens(t TEXT PRIMARY KEY, email TEXT, exp INTEGER)`,
+  `properties(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, name TEXT, address TEXT, city TEXT, country TEXT, ical_url TEXT, checkout_time TEXT DEFAULT '11:00', notes TEXT, last_sync TEXT, sync_note TEXT, created_at TEXT)`,
+  `jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, property_id INTEGER, host_id INTEGER, team_id INTEGER, date TEXT, checkout_time TEXT, next_checkin TEXT, status TEXT DEFAULT 'requested', source TEXT DEFAULT 'manual', ical_uid TEXT, notes TEXT, created_at TEXT, updated_at TEXT)`,
+  `rl(k TEXT, ts INTEGER)`,
+  `profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, data TEXT, created_at TEXT)`,
+  `team_off(user_id INTEGER, date TEXT, PRIMARY KEY(user_id,date))`,
+  `notices(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, title TEXT, body TEXT, at TEXT)`,
+  `notice_rsp(notice_id INTEGER, user_id INTEGER, yes INTEGER, PRIMARY KEY(notice_id,user_id))`,
+  `crew_msgs(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, body TEXT, at TEXT)`,
+  `push_subs(user_id INTEGER, endpoint TEXT PRIMARY KEY, at TEXT)`,
+  `alerts(user_id INTEGER PRIMARY KEY, title TEXT, body TEXT, tab TEXT, at TEXT)`,
+  `ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, item TEXT, status TEXT, note TEXT, updated_at TEXT)`
+];
+const COLUMNS = {
+  contacts: ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT"],
+  profiles: ["user_id INTEGER"],
+  jobs: ["price REAL"],
+  properties: ["gone INTEGER DEFAULT 0"], // 1 = the host deleted it; kept so finished cleans still have a name
+  users: ["off INTEGER DEFAULT 0", "sv INTEGER DEFAULT 0"], // off = access removed; raising sv ends every login they have
+  app_tokens: ["code TEXT", "tries INTEGER DEFAULT 0"]
+};
+/* One clean per booking. If an older sync race made twins, keep the one furthest along and set the other aside. */
+const TWINS = `UPDATE jobs SET ical_uid=ical_uid||'#twin'||id, status=CASE WHEN status='requested' THEN 'cancelled' ELSE status END WHERE ical_uid IS NOT NULL AND id NOT IN (
+  SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY property_id,ical_uid ORDER BY CASE status WHEN 'done' THEN 0 WHEN 'accepted' THEN 1 WHEN 'offered' THEN 2 WHEN 'requested' THEN 3 ELSE 4 END, id) n FROM jobs WHERE ical_uid IS NOT NULL) WHERE n=1)`;
+const INDEXES = [
+  "CREATE UNIQUE INDEX IF NOT EXISTS jobs_booking ON jobs(property_id,ical_uid)",
+  "CREATE INDEX IF NOT EXISTS jobs_host ON jobs(host_id,date)",
+  "CREATE INDEX IF NOT EXISTS jobs_team ON jobs(team_id,date)",
+  "CREATE INDEX IF NOT EXISTS jobs_date ON jobs(date)",
+  "CREATE INDEX IF NOT EXISTS props_user ON properties(user_id)",
+  "CREATE INDEX IF NOT EXISTS prof_user ON profiles(user_id)",
+  "CREATE INDEX IF NOT EXISTS prof_contact ON profiles(contact_id)",
+  "CREATE INDEX IF NOT EXISTS push_user ON push_subs(user_id)",
+  "CREATE INDEX IF NOT EXISTS rl_k ON rl(k,ts)"
+];
+
+async function setup(env) {
+  try { if ((await env.DB.prepare("SELECT v FROM settings WHERE k='schema'").first("v")) === SCHEMA) return; } catch (e) { /* first ever run: no tables yet */ }
+  const run = l => env.DB.batch(l.map(s => env.DB.prepare(s)));
+  await run(TABLES.map(t => "CREATE TABLE IF NOT EXISTS " + t));
+  const names = Object.keys(COLUMNS), have = await run(names.map(t => `PRAGMA table_info(${t})`)), add = [];
+  names.forEach((t, i) => { const got = have[i].results.map(c => c.name); COLUMNS[t].forEach(c => { if (!got.includes(c.split(" ")[0])) add.push(`ALTER TABLE ${t} ADD COLUMN ${c}`); }); });
+  if (add.length) await run(add);
+  await run([TWINS, ...INDEXES, `INSERT INTO settings(k,v) VALUES('schema','${SCHEMA}') ON CONFLICT(k) DO UPDATE SET v=excluded.v`]);
+}
+let ready;
+/* If two visitors arrive during an upgrade one of them can lose the race, so try once more. A failure is never remembered. */
+export function ensure(env) { return ready || (ready = setup(env).catch(() => setup(env)).catch(e => { ready = null; throw e; })); }
