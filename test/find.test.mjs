@@ -60,3 +60,13 @@ test("the phone and the server read a search the same way", async () => {
   assert.ok(CC.hit(CC.hay(["Mill", CC.day("2025-01-02")]), CC.words("thursday 2nd jan mill"))); assert.ok(!CC.hit(CC.hay(["2 Mill Lane", CC.day("2025-01-20")]), CC.words("2 jan")));
   for (const q of ["07700 900123", "+44 7700 900123", "7700900123"]) assert.deepEqual(CC.words(q), ["7700900123"]);
 });
+test("this month and this tax year are added up right, however long the history is", async () => {
+  const { cameIn, dayStart } = await import("../src/app.js"), { S, cookie, run } = await start();
+  assert.deepEqual(["2026-04-06", "2026-12-01", "2026-03-29", "2026-10-25", "2026-10-26"].map(dayStart), ["2026-04-05T23:00:00.000Z", "2026-12-01T00:00:00.000Z", "2026-03-29T00:00:00.000Z", "2026-10-24T23:00:00.000Z", "2026-10-26T00:00:00.000Z"]);
+  run("INSERT INTO contacts(id,kind,name,currency) VALUES(1,'host','A','GBP'),(2,'host','E','EUR')"); const pay = (id, n, at, kind = "paid") => run("INSERT INTO money(contact_id,kind,amount,at) VALUES(?,?,?,?)", id, kind, n, at);
+  pay(1, 5, "2026-04-05T22:59:00.000Z"); pay(1, 7, "2026-04-05T23:30:00.000Z"); pay(2, 100, "2026-05-01T10:00:00.000Z"); pay(1, 50, "2026-05-02T10:00:00.000Z", "fee"); pay(99, 3, "2026-05-02T10:00:00.000Z");
+  for (let i = 0; i < 1500; i++) pay(1, 1, "2026-06-10T10:00:00.000Z"); pay(1, -2, "2026-06-11T10:00:00.000Z");
+  const sum = day => { let q, a; cameIn({ prepare: s => ({ bind: (...v) => { q = s; a = v; } }) }, day); return { ...S.db.prepare(q).get(...a) }; };
+  assert.deepEqual(sum("2026-06-20"), { month: 1498, year: 1508 }, "a payment just before 6 April, euros and fees are left out");
+  assert.equal(typeof (await S.req("/api/admin/app", { cookie })).j.came.year, "number");
+});
