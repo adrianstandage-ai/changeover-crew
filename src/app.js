@@ -1,12 +1,16 @@
 /* Changeover Crew app: hosts + cleaning teams. Properties, jobs, iCal sync, team days off.
    Auth: emailed link per user, cookie cc_u = uid.exp.sig. Emails to non-admin people need RESEND_API_KEY (else only the owner gets email). */
-import { notifyUser, pushRoutes } from "./push.js";
+import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
 import { crewMe, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
-import { json, hex, sign, same, clip, sendMail, limited } from "./worker.js";
+import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, EXPIRED } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
 const today = () => new Date().toISOString().slice(0, 10);
-const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
+const ahead = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const isDate = s => { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return false; const d = new Date(s + "T00:00:00Z"); return !isNaN(d) && d.toISOString().slice(0, 10) === s; };
+const clock = s => (/^([01]\d|2[0-3]):[0-5]\d$/.test(s || "") ? s : "");
+const num = v => (Number.isSafeInteger(Number(v)) && typeof v !== "object" ? Number(v) : 0);
+const HOUR = 3600e3, MAX_PROPS = 50;
 
 export async function mail(env, to, subject, text) {
   try {
@@ -32,12 +36,43 @@ function mergeProfile(old, d) { const n = cleanProfile(d), out = { ...(old || {}
 export function profileComplete(d) { return !!(d && d.name && d.phone && d.area && d.avail && Object.keys(d.avail).length && d.extra && d.load && (d.rate || d.rate1 || d.rate2 || d.hourly) && d.ins && d.drives); }
 const notifyAdmin = (env, s, t) => mail(env, env.ADMIN_EMAIL, s, t + `\n\n${env.SITE_URL}/admin`);
 
+/* `sv` goes up when access is removed, which ends every login that person has. */
+const userSig = (env, u, exp) => sign(env, "u" + u.id + "." + exp + (u.sv ? "." + u.sv : ""));
 async function user(env, req) {
   const m = /(?:^|; )cc_u=([^;]+)/.exec(req.headers.get("cookie") || "");
   if (!m) return null;
   const [uid, exp, sig] = m[1].split(".");
-  if (!(Number(exp) > Date.now()) || !same(sig || "", await sign(env, "u" + uid + "." + exp))) return null;
-  return await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(uid).first();
+  if (!(Number(exp) > Date.now()) || !/^\d+$/.test(uid)) return null;
+  const u = await env.DB.prepare("SELECT * FROM users WHERE id=? AND off=0").bind(Number(uid)).first();
+  return u && same(sig || "", await userSig(env, u, exp)) ? u : null;
+}
+async function session(env, u) { const exp = Date.now() + 60 * 864e5; return `cc_u=${u.id}.${exp}.${await userSig(env, u, exp)}; Path=/; Max-Age=${60 * 86400}; HttpOnly; Secure; SameSite=Lax`; }
+/* Uses up every waiting login for this person, so an old email can't be used later. */
+async function signedIn(env, email) {
+  await env.DB.prepare("DELETE FROM app_tokens WHERE email=?").bind(email).run();
+  return env.DB.prepare("SELECT * FROM users WHERE email=? AND off=0").bind(email).first();
+}
+/* A cleaner who filled in the join form keeps those answers in the app. Matched on the email they sign in with. */
+const linkProfile = (env, uid, email) => env.DB.prepare("UPDATE profiles SET user_id=? WHERE id=(SELECT p.id FROM profiles p JOIN contacts c ON c.id=p.contact_id WHERE c.kind='cleaner' AND lower(c.email)=? AND p.user_id IS NULL ORDER BY p.id DESC LIMIT 1) AND NOT EXISTS(SELECT 1 FROM profiles WHERE user_id=?)").bind(uid, email, uid).run();
+const profileOf = async (env, uid) => { const r = await env.DB.prepare("SELECT id,data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(uid).first(); let d = null; try { d = r ? JSON.parse(r.data) : null; } catch { /* unreadable */ } return { id: r && r.id, d }; };
+
+/* ---------- telling a cleaner their clean changed ---------- */
+const NEWS = {
+  offered: { en: ["New clean offered", "You have a new clean"], ro: ["Lucrare nouă oferită", "Ai o lucrare nouă"], it: ["Nuova pulizia proposta", "Hai una nuova pulizia"] },
+  moved: { en: ["Clean moved, please confirm", "The date changed. Please say yes or no to the new day"], ro: ["Curățenie mutată, te rugăm să confirmi", "Data s-a schimbat. Spune da sau nu pentru ziua nouă"], it: ["Pulizia spostata, conferma", "La data è cambiata. Rispondi sì o no per il nuovo giorno"] },
+  off: { en: ["Clean cancelled", "This clean is no longer yours, so please don't go"], ro: ["Curățenie anulată", "Această curățenie nu mai este a ta, te rugăm să nu mergi"], it: ["Pulizia annullata", "Questa pulizia non è più tua, non andare"] }
+};
+/* List of {team_id, kind, pname, date}. One email each, plus a buzz on their phone. */
+async function tellTeams(env, list) {
+  list = list.filter(x => x.team_id); if (!list.length) return;
+  const us = (await env.DB.prepare("SELECT id,email,lang FROM users WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...new Set(list.map(x => x.team_id))])).all()).results, alerts = [];
+  for (const u of us) {
+    const mine = list.filter(x => x.team_id === u.id), w = x => NEWS[x.kind][u.lang] || NEWS[x.kind].en;
+    const open = u.lang === "ro" ? "Deschide aplicația: " : u.lang === "it" ? "Apri l'app: " : "Open the app: ";
+    await mail(env, u.email, w(mine[0])[0], mine.map(x => `${w(x)[1]}: ${x.pname}, ${x.date}.`).join("\n") + `\n\n${open}${env.SITE_URL}/app`);
+    alerts.push({ id: u.id, title: w(mine[0])[0], body: mine.length > 1 ? mine.length + " cleans" : `${mine[0].pname}, ${mine[0].date}`, tab: "cal" });
+  }
+  await notifyUsers(env, alerts);
 }
 
 /* ---------- iCal ---------- */
@@ -47,53 +82,112 @@ export function parseIcal(text) {
   for (const blk of t.split("BEGIN:VEVENT").slice(1)) {
     const g = k => { const m = new RegExp("^" + k + "[^:\\n]*:(.*)$", "m").exec(blk); return m ? m[1].trim() : ""; };
     const d = s => { const m = /(\d{4})(\d{2})(\d{2})/.exec(s); return m ? `${m[1]}-${m[2]}-${m[3]}` : ""; };
-    ev.push({ uid: g("UID"), start: d(g("DTSTART")), end: d(g("DTEND")), summary: g("SUMMARY") });
+    const e = { uid: g("UID").slice(0, 300), start: d(g("DTSTART")), end: d(g("DTEND")), summary: g("SUMMARY") };
+    if (isDate(e.start) && isDate(e.end)) { e.uid = e.uid || e.start + "_" + e.end; ev.push(e); }
   }
-  return ev.filter(e => e.start && e.end);
+  return ev;
 }
 const blocked = s => /not available|blocked|unavailable|closed/i.test(s || "") && !/reserved|booking|booked/i.test(s || "");
+const GONE = "[gone] Booking no longer in the calendar";
+const ungone = n => String(n || "").replace(GONE, "").trim();
+const MAX_CAL = 1500000;
 
-export async function syncProperty(env, p) {
-  const note = async (n, ok) => env.DB.prepare("UPDATE properties SET last_sync=?, sync_note=? WHERE id=?").bind(new Date().toISOString(), n, p.id).run();
-  if (!p.ical_url) return;
-  let u; try { u = new URL(p.ical_url); } catch { return note("Link not valid"); }
-  if (u.protocol !== "https:" && !env.DEV_LINKS) return note("Link must start with https");
-  if (!env.DEV_LINKS && (/^[\d.]+$/.test(u.hostname) || u.hostname.includes(":") || u.hostname === "localhost" || !u.hostname.includes(".") || u.port)) return note("That link is not allowed");
-  let txt;
+/* Reads one calendar link. Returns {events} or {note} saying what went wrong. Never throws. */
+async function readCalendar(env, link) {
+  let u; try { u = new URL(link); } catch { return { note: "Link not valid" }; }
+  if (u.protocol !== "https:" && !env.DEV_LINKS) return { note: "Link must start with https" };
+  if (!env.DEV_LINKS && (/^[\d.]+$/.test(u.hostname) || u.hostname.includes(":") || u.hostname === "localhost" || !u.hostname.includes(".") || u.port)) return { note: "That link is not allowed" };
+  let txt = "";
   try {
-    const r = await fetch(u.toString(), { headers: { "user-agent": "ChangeoverCrew/1.0" } });
-    if (!r.ok) return note("Calendar link returned " + r.status);
-    txt = (await r.text()).slice(0, 1500000);
-  } catch (e) { return note("Could not reach the calendar link"); }
-  if (!txt.includes("BEGIN:VCALENDAR")) return note("That link is not a calendar");
-  const events = parseIcal(txt).filter(e => !blocked(e.summary));
-  const tdy = today();
-  const seen = new Set(); let added = 0;
-  for (const e of events) {
-    if (e.end < tdy) continue;
-    seen.add(e.uid);
-    const next = events.filter(x => x.start >= e.end).sort((a, b) => a.start.localeCompare(b.start))[0];
-    const nextCheckin = next && next.start === e.end ? "same day" : (next ? next.start : "");
-    const ex = await env.DB.prepare("SELECT id,date,status FROM jobs WHERE property_id=? AND ical_uid=?").bind(p.id, e.uid).first();
-    const now = new Date().toISOString();
-    if (ex) {
-      if (ex.date !== e.end && ex.status !== "done") await env.DB.prepare("UPDATE jobs SET date=?, next_checkin=?, updated_at=? WHERE id=?").bind(e.end, nextCheckin, now, ex.id).run();
-      else await env.DB.prepare("UPDATE jobs SET next_checkin=? WHERE id=?").bind(nextCheckin, ex.id).run();
-    } else {
-      await env.DB.prepare("INSERT INTO jobs(property_id,host_id,date,checkout_time,next_checkin,status,source,ical_uid,created_at,updated_at) VALUES(?,?,?,?,?,'requested','ical',?,?,?)")
-        .bind(p.id, p.user_id, e.end, p.checkout_time || "11:00", nextCheckin, e.uid, now, now).run(); added++;
-    }
-  }
-  // bookings removed from the calendar: flag, don't silently delete
-  const ours = await env.DB.prepare("SELECT id,ical_uid,status,notes FROM jobs WHERE property_id=? AND source='ical' AND date>=? AND status NOT IN ('done','cancelled')").bind(p.id, tdy).all();
-  for (const j of ours.results) if (!seen.has(j.ical_uid) && !(j.notes || "").includes("[gone]"))
-    await env.DB.prepare("UPDATE jobs SET notes=?, status=CASE WHEN status IN ('requested','offered') THEN 'cancelled' ELSE status END WHERE id=?").bind(((j.notes || "") + " [gone] Booking no longer in the calendar").trim(), j.id).run();
-  await note(`OK, ${events.length} bookings read` + (added ? `, ${added} new cleans` : ""));
-  if (added) await notifyAdmin(env, `${added} new clean(s) from calendar: ${p.name}`, `${added} new changeover job(s) were created from the calendar of ${p.name}.`);
+    const r = await fetch(u.toString(), { headers: { "user-agent": "ChangeoverCrew/1.0" }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return { note: "Calendar link returned " + r.status };
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    for (;;) { const { done, value } = await rd.read(); if (done) break; txt += dec.decode(value, { stream: true }); if (txt.length > MAX_CAL) { await rd.cancel(); return { note: "That calendar is too big" }; } }
+  } catch (e) { return { note: "Could not reach the calendar link" }; }
+  if (!txt.includes("BEGIN:VCALENDAR") || !txt.includes("END:VCALENDAR")) return { note: "That link is not a calendar" };
+  // Booking.com writes "CLOSED - Not available" on real bookings too, so there every entry counts.
+  const all = /(^|\.)booking\.com$/i.test(u.hostname);
+  return { events: parseIcal(txt).filter(e => all || !blocked(e.summary)) };
 }
+
+/* Works out what changed for one property. Adds database lines to `sql` and news to `out`. */
+function compare(env, p, cal, jobs, sql, out) {
+  const now = new Date().toISOString(), tdy = today(), line = (q, ...a) => sql.push(env.DB.prepare(q).bind(...a));
+  const note = n => line("UPDATE properties SET last_sync=?, sync_note=? WHERE id=?", now, n, p.id);
+  if (cal.note) return note(cal.note);
+  const by = new Map(jobs.map(j => [j.ical_uid, j])), seen = new Set(), starts = cal.events.map(e => e.start).sort();
+  const upcoming = cal.events.filter(e => e.end >= tdy);
+  // Tomorrow onwards only: some calendars drop a booking on its last morning, and that clean still has to happen.
+  const open = jobs.filter(j => j.date > tdy && (j.status === "requested" || j.status === "offered" || j.status === "accepted"));
+  if (!cal.events.length && open.length > 1) return note("The calendar came back empty, so we changed nothing. Please check the link.");
+  let added = 0;
+  for (const e of upcoming) {
+    if (seen.has(e.uid)) continue; seen.add(e.uid);
+    const nx = starts.find(s => s >= e.end), next = nx === e.end ? "same day" : nx || "", j = by.get(e.uid);
+    if (!j) { added++; line("INSERT INTO jobs(property_id,host_id,date,checkout_time,next_checkin,status,source,ical_uid,created_at,updated_at) VALUES(?,?,?,?,?,'requested','ical',?,?,?) ON CONFLICT DO NOTHING", p.id, p.user_id, e.end, p.checkout_time || "11:00", next, e.uid, now, now); continue; }
+    const gone = String(j.notes || "").includes("[gone]");
+    if (j.status === "done" || (j.status === "cancelled" && !gone)) continue; // finished, or the host cancelled it on purpose
+    const moved = j.date !== e.end, status = j.status === "cancelled" ? "requested" : j.status === "accepted" && moved ? "offered" : j.status;
+    if (moved && j.team_id && j.status !== "cancelled") { out.teams.push({ team_id: j.team_id, kind: "moved", pname: p.name, date: e.end }); out.admin.push(`${p.name}: moved from ${j.date} to ${e.end}. The cleaner has been asked to confirm the new day.`); }
+    if (moved || gone || status !== j.status || next !== (j.next_checkin || "")) line("UPDATE jobs SET date=?, next_checkin=?, status=?, team_id=CASE WHEN ?='requested' THEN NULL ELSE team_id END, notes=?, updated_at=? WHERE id=? AND status=?", e.end, next, status, status, ungone(j.notes), now, j.id, j.status);
+  }
+  for (const j of open) if (!seen.has(j.ical_uid) && !String(j.notes || "").includes("[gone]")) {
+    line("UPDATE jobs SET notes=?, status=CASE WHEN status IN ('requested','offered') THEN 'cancelled' ELSE status END, updated_at=? WHERE id=?", (String(j.notes || "") + " " + GONE).trim(), now, j.id);
+    if (j.status === "offered") out.teams.push({ team_id: j.team_id, kind: "off", pname: p.name, date: j.date });
+    if (j.status === "accepted") out.admin.push(`${p.name}, ${j.date}: the booking has gone from the calendar but a cleaner is confirmed. Check with the host, then take the cleaner off in Jobs if it isn't needed.`);
+  }
+  note(`OK, ${upcoming.length} bookings read` + (added ? `, ${added} new cleans` : ""));
+  if (added) out.admin.push(`${p.name}: ${added} new clean${added > 1 ? "s" : ""} from the calendar.`);
+}
+
+/* Any number of properties, in a handful of database calls (the free plan allows 50 per visit). */
+async function syncProps(env, props) {
+  props = props.filter(p => p.ical_url && !p.gone); if (!props.length) return;
+  const cals = []; let i = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => { while (i < props.length) { const n = i++; cals[n] = await readCalendar(env, props[n].ical_url); } }));
+  const jobs = (await env.DB.prepare("SELECT id,property_id,team_id,date,next_checkin,status,ical_uid,notes FROM jobs WHERE source='ical' AND property_id IN (SELECT value FROM json_each(?)) AND date>=?").bind(JSON.stringify(props.map(p => p.id)), ahead(-60)).all()).results;
+  const sql = [], out = { teams: [], admin: [] };
+  props.forEach((p, n) => compare(env, p, cals[n], jobs.filter(j => j.property_id === p.id), sql, out));
+  await env.DB.batch(sql);
+  await tellTeams(env, out.teams);
+  if (out.admin.length) await notifyAdmin(env, out.admin.length === 1 ? "Calendar change: " + out.admin[0].split(":")[0] : `${out.admin.length} calendar changes`, out.admin.join("\n"));
+}
+export const syncProperty = (env, p) => syncProps(env, [p]);
+/* The ones waiting longest go first, up to 40 a run (the free plan allows 50 outside calls), so everyone gets a turn. */
 export async function syncAll(env) {
-  const r = await env.DB.prepare("SELECT * FROM properties WHERE ical_url IS NOT NULL AND ical_url!=''").all();
-  for (const p of r.results) { try { await syncProperty(env, p); } catch (e) { /* next */ } }
+  const r = await env.DB.prepare("SELECT * FROM properties WHERE gone=0 AND ical_url IS NOT NULL AND ical_url!='' ORDER BY COALESCE(last_sync,'') LIMIT 40").all();
+  await syncProps(env, r.results);
+}
+
+/* ---------- removing people ---------- */
+/* Ends every login, frees their cleans and stops their alerts. Finished cleans stay on record. */
+export async function removeAccess(env, uid) {
+  const u = await env.DB.prepare("SELECT id,email,role FROM users WHERE id=?").bind(uid).first(); if (!u) return null;
+  const now = new Date().toISOString(), D = env.DB;
+  const told = u.role === "host" ? (await D.prepare("SELECT j.team_id,j.date,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND j.status IN ('offered','accepted') AND j.date>=?").bind(uid, today()).all()).results : [];
+  await D.batch([
+    D.prepare("UPDATE users SET off=1, sv=sv+1 WHERE id=?").bind(uid),
+    D.prepare("UPDATE jobs SET team_id=NULL, status='requested', updated_at=? WHERE team_id=? AND status IN ('offered','accepted')").bind(now, uid),
+    D.prepare("UPDATE jobs SET status='cancelled', updated_at=? WHERE host_id=? AND status IN ('requested','offered','accepted')").bind(now, uid),
+    D.prepare("UPDATE properties SET ical_url='' WHERE user_id=?").bind(uid),
+    D.prepare("DELETE FROM push_subs WHERE user_id=?").bind(uid), D.prepare("DELETE FROM alerts WHERE user_id=?").bind(uid), D.prepare("DELETE FROM app_tokens WHERE email=?").bind(u.email)
+  ]);
+  await tellTeams(env, told.map(j => ({ ...j, kind: "off" })));
+  return u;
+}
+/* Deletes someone from the people list. If this was their only entry, their app account and details go too.
+   Finished cleans keep only the date, place name and price, which the tax records need. */
+export async function erasePerson(env, id) {
+  const D = env.DB, c = await D.prepare("SELECT id,lower(email) email FROM contacts WHERE id=?").bind(id).first(); if (!c) return;
+  const u = c.email ? await D.prepare("SELECT id FROM users WHERE email=? AND NOT EXISTS(SELECT 1 FROM contacts WHERE lower(email)=? AND id!=?)").bind(c.email, c.email, id).first() : null;
+  if (u) {
+    await removeAccess(env, u.id);
+    await D.batch([
+      D.prepare("UPDATE properties SET gone=1, address='', ical_url='', notes='' WHERE user_id=?").bind(u.id), D.prepare("UPDATE jobs SET notes='' WHERE host_id=?").bind(u.id),
+      ...["profiles", "team_off", "crew_msgs", "notice_rsp"].map(t => D.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id)), D.prepare("DELETE FROM users WHERE id=?").bind(u.id)
+    ]);
+  }
+  await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
 }
 
 /* ---------- public app API ---------- */
@@ -105,45 +199,57 @@ export async function handleApp(env, req, url) {
     const email = clip(d.email, 200).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Please enter a valid email." }, 400);
     const lang = LANGS.includes(d.lang) ? d.lang : "en";
-    if (await limited(env, req, "alog-" + email, 2, 600e3)) return json({ ok: true, sent: true });
-    let u = await env.DB.prepare("SELECT * FROM users WHERE email=?").bind(email).first();
-    if (!u) { await env.DB.prepare("INSERT INTO users(email,role,lang,created_at) VALUES(?,'host',?,?)").bind(email, lang, new Date().toISOString()).run(); u = await env.DB.prepare("SELECT * FROM users WHERE email=?").bind(email).first(); }
-    const t = hex(24);
-    await env.DB.prepare("DELETE FROM app_tokens WHERE exp < ?").bind(Date.now()).run();
-    await env.DB.prepare("INSERT INTO app_tokens(t,email,exp) VALUES(?,?,?)").bind(t, email, Date.now() + 15 * 60e3).run();
+    if (await over(env, "alogm:" + email, 5, HOUR)) return json({ error: "We have already sent you a few links. Please check your inbox and spam, or try again in an hour." }, 429);
+    await env.DB.prepare("INSERT INTO users(email,role,lang,created_at) VALUES(?,'host',?,?) ON CONFLICT(email) DO NOTHING").bind(email, lang, new Date().toISOString()).run();
+    const u = await env.DB.prepare("SELECT lang,off FROM users WHERE email=?").bind(email).first();
+    if (u.off) return json({ ok: true, sent: true }); // access was removed; say nothing different
+    const t = hex(24), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
+    await env.DB.batch([env.DB.prepare("DELETE FROM app_tokens WHERE exp < ?").bind(Date.now()), env.DB.prepare("INSERT INTO app_tokens(t,email,exp,code) VALUES(?,?,?,?)").bind(t, email, Date.now() + 15 * 60e3, code)]);
     const link = `${env.SITE_URL}/app/verify?t=${t}`;
     const ul = u.lang || lang, ro = ul === "ro", itl = ul === "it";
     const sent = await mail(env, email, ro ? "Linkul tău de autentificare Changeover Crew" : itl ? "Il tuo link di accesso a Changeover Crew" : "Your Changeover Crew login link",
-      ro ? `Apasă ca să intri (valabil 15 minute, o singură dată):\n${link}` : itl ? `Tocca per accedere (valido 15 minuti, una sola volta):\n${link}` : `Tap to sign in (works for 15 minutes, once):\n${link}`);
-    return json({ ok: true, sent, ...(env.DEV_LINKS ? { link } : {}) });
+      ro ? `Apasă ca să intri (valabil 15 minute, o singură dată):\n${link}\n\nSau scrie acest cod în aplicație: ${code}` : itl ? `Tocca per accedere (valido 15 minuti, una sola volta):\n${link}\n\nOppure scrivi questo codice nell'app: ${code}` : `Tap to sign in (works for 15 minutes, once):\n${link}\n\nOr type this code in the app: ${code}`);
+    return json({ ok: true, sent, ...(env.DEV_LINKS ? { link, code } : {}) });
+  }
+  /* The code from the same email. It signs in the app itself, which a link can't always do on an iPhone. Three tries per email. */
+  if (p === "/api/app/code" && req.method === "POST") {
+    if (await limited(env, req, "acode", 15, 600e3)) return json({ error: "Too many tries. Please wait a few minutes." }, 429);
+    let d = {}; try { d = await req.json(); } catch {}
+    const email = clip(d.email, 200).toLowerCase(), code = String(d.code || "").replace(/\D/g, "");
+    const rows = (await env.DB.prepare("UPDATE app_tokens SET tries=tries+1 WHERE email=? AND exp>? AND tries<3 RETURNING code").bind(email, Date.now()).all()).results;
+    const u = code.length === 6 && rows.some(r => same(r.code || "", code)) ? await signedIn(env, email) : null;
+    return u ? json({ ok: true }, 200, { "set-cookie": await session(env, u) }) : json({ error: rows.length ? "That code isn't right. Check the newest email." : "That code has run out. Ask for a new one." }, 400);
   }
   if (p === "/app/verify") {
-    const t = url.searchParams.get("t") || "";
-    const row = await env.DB.prepare("SELECT email FROM app_tokens WHERE t=? AND exp>?").bind(t, Date.now()).first();
-    if (!row) return new Response("This link has expired. Go back to /app and ask for a new one.", { status: 400, headers: { "content-type": "text/plain" } });
-    await env.DB.prepare("DELETE FROM app_tokens WHERE t=?").bind(t).run();
-    const u = await env.DB.prepare("SELECT id FROM users WHERE email=?").bind(row.email).first();
-    const exp = Date.now() + 60 * 864e5;
-    return new Response(null, { status: 302, headers: { location: "/app", "set-cookie": `cc_u=${u.id}.${exp}.${await sign(env, "u" + u.id + "." + exp)}; Path=/; Max-Age=${60 * 86400}; HttpOnly; Secure; SameSite=Lax` } });
+    if (req.method !== "POST") {
+      const t = clip(url.searchParams.get("t"), 80), r = await env.DB.prepare("SELECT u.lang FROM app_tokens a JOIN users u ON u.email=a.email WHERE a.t=? AND a.exp>?").bind(t, Date.now()).first();
+      return r ? tapPage("/app/verify", t, r.lang || "en") : EXPIRED("changeovercrew.co.uk/app");
+    }
+    const row = await env.DB.prepare("DELETE FROM app_tokens WHERE t=? AND exp>? RETURNING email").bind(await formToken(req), Date.now()).first();
+    const u = row && await signedIn(env, row.email);
+    if (!u) return EXPIRED("changeovercrew.co.uk/app");
+    return new Response(null, { status: 303, headers: { location: "/app", "cache-control": "no-store", "set-cookie": await session(env, u) } });
   }
   if (!p.startsWith("/api/app/")) return null;
   const u = await user(env, req);
   if (!u) return json({ error: "login" }, 401);
-  const now = new Date().toISOString();
-  const body = async () => { try { return await req.json(); } catch { return {}; } };
+  if (req.method !== "POST" && !["/api/app/me", "/api/app/push/key", "/api/app/alert"].includes(p)) return json({ error: "not found" }, 404); // changes are never made by a plain link
+  const now = new Date().toISOString(), who = u.name || u.email;
+  const body = async () => { try { const d = await req.json(); return d && typeof d === "object" ? d : {}; } catch { return {}; } };
   { const pr = await pushRoutes(env, p, req, u, body, json); if (pr) return pr; }
 
   if (p === "/api/app/me") {
     if (u.role === "team") {
-      const jobs = await env.DB.prepare("SELECT j.*, p.name pname, p.address, p.city, p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND j.status NOT IN ('cancelled') ORDER BY j.date").bind(u.id, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)).all();
-      const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, today()).all();
-      const pr = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first();
-      let pd = null; try { pd = pr ? JSON.parse(pr.data) : null; } catch { /* none */ }
-      const jr = jobs.results.map(j => (j.status === "accepted" || j.status === "done") ? j : { ...j, address: "", pnotes: "" });
-      return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pd, complete: profileComplete(pd), crew: await crewMe(env, u.id) });
+      const jobs = await env.DB.prepare("SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,p.name pname,p.address,p.city,p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND j.status!='cancelled' ORDER BY j.date").bind(u.id, ahead(-14)).all();
+      const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, ahead(-1)).all();
+      let pr = await profileOf(env, u.id);
+      if (!pr.id) { await linkProfile(env, u.id, u.email); pr = await profileOf(env, u.id); }
+      // Address only once it's theirs. Notes can hold a door code, so they go again the day after the clean.
+      const jr = jobs.results.map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); return { ...j, address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
+      return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id) });
     }
-    const props = await env.DB.prepare("SELECT * FROM properties WHERE user_id=? ORDER BY id").bind(u.id).all();
-    const jobs = await env.DB.prepare("SELECT j.*, p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND j.date>=? ORDER BY j.date").bind(u.id, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)).all();
+    const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
+    const jobs = await env.DB.prepare("SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date").bind(u.id, ahead(-14)).all();
     return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results });
   }
   if (p === "/api/app/lang") { const d = await body(); if (LANGS.includes(d.lang)) await env.DB.prepare("UPDATE users SET lang=? WHERE id=?").bind(d.lang, u.id).run(); return json({ ok: true }); }
@@ -151,56 +257,91 @@ export async function handleApp(env, req, url) {
   if (p === "/api/app/profile") { const d = await body(); await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(clip(d.name, 120), u.id).run(); return json({ ok: true }); }
 
   if (u.role === "host") {
+    const mine = id => env.DB.prepare("SELECT * FROM properties WHERE id=? AND user_id=? AND gone=0").bind(num(id), u.id).first();
     if (p === "/api/app/property") {
-      const d = await body();
-      const f = [clip(d.name, 120), clip(d.address, 300), clip(d.city, 120), clip(d.country, 80), clip(d.ical_url, 800), clip(d.checkout_time, 5) || "11:00", clip(d.notes, 1500)];
+      const d = await body(), time = clock(clip(d.checkout_time, 5)) || "11:00";
+      const f = [clip(d.name, 120), clip(d.address, 300), clip(d.city, 120), clip(d.country, 80), clip(d.ical_url, 800), time, clip(d.notes, 1500)];
       if (!f[0]) return json({ error: "Please name the property." }, 400);
-      let id = d.id;
-      if (id) { const own = await env.DB.prepare("SELECT id FROM properties WHERE id=? AND user_id=?").bind(id, u.id).first(); if (!own) return json({ error: "not found" }, 404);
-        await env.DB.prepare("UPDATE properties SET name=?,address=?,city=?,country=?,ical_url=?,checkout_time=?,notes=? WHERE id=?").bind(...f, id).run(); }
-      else { const r = await env.DB.prepare("INSERT INTO properties(user_id,name,address,city,country,ical_url,checkout_time,notes,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(u.id, ...f, now).run(); id = r.meta.last_row_id; }
-      const prop = await env.DB.prepare("SELECT * FROM properties WHERE id=?").bind(id).first();
-      if (prop.ical_url) await syncProperty(env, prop);
+      let id = num(d.id);
+      if (d.id) {
+        if (!(await mine(id))) return json({ error: "not found" }, 404);
+        await env.DB.batch([env.DB.prepare("UPDATE properties SET name=?,address=?,city=?,country=?,ical_url=?,checkout_time=?,notes=? WHERE id=? AND user_id=?").bind(...f, id, u.id),
+          env.DB.prepare("UPDATE jobs SET checkout_time=? WHERE property_id=? AND source='ical' AND date>=? AND status IN ('requested','offered','accepted')").bind(time, id, today())]);
+      } else {
+        const r = await env.DB.prepare("INSERT INTO properties(user_id,name,address,city,country,ical_url,checkout_time,notes,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM properties WHERE user_id=? AND gone=0)<?").bind(u.id, ...f, now, u.id, MAX_PROPS).run();
+        if (!r.meta.changes) return json({ error: "That's the most properties one login can have. Please message us to add more." }, 400);
+        id = r.meta.last_row_id;
+      }
+      await syncProperty(env, await mine(id));
       return json({ ok: true, id });
     }
-    if (p === "/api/app/property/delete") { const d = await body(); await env.DB.prepare("DELETE FROM jobs WHERE property_id=? AND host_id=? AND status IN ('requested','cancelled')").bind(d.id, u.id).run(); await env.DB.prepare("DELETE FROM properties WHERE id=? AND user_id=?").bind(d.id, u.id).run(); return json({ ok: true }); }
-    if (p === "/api/app/property/sync") { const d = await body(); const prop = await env.DB.prepare("SELECT * FROM properties WHERE id=? AND user_id=?").bind(d.id, u.id).first(); if (prop) await syncProperty(env, prop); return json({ ok: true }); }
-    if (p === "/api/app/job") {
-      const d = await body();
-      const prop = await env.DB.prepare("SELECT * FROM properties WHERE id=? AND user_id=?").bind(d.property_id, u.id).first();
-      if (!prop || !isDate(d.date)) return json({ error: "Choose a property and a date." }, 400);
-      await env.DB.prepare("INSERT INTO jobs(property_id,host_id,date,checkout_time,status,source,notes,created_at,updated_at) VALUES(?,?,?,?,'requested','manual',?,?,?)").bind(prop.id, u.id, d.date, clip(d.checkout_time, 5) || prop.checkout_time, clip(d.notes, 1000), now, now).run();
-      await notifyAdmin(env, `New clean requested: ${prop.name}, ${d.date}`, `${u.name || u.email} asked for a clean at ${prop.name} (${prop.city || ""}) on ${d.date}.`);
+    if (p === "/api/app/property/delete") {
+      const prop = await mine((await body()).id); if (!prop) return json({ error: "not found" }, 404);
+      const left = await env.DB.prepare("UPDATE jobs SET status='cancelled', updated_at=? WHERE property_id=? AND status IN ('requested','offered','accepted') RETURNING team_id,date").bind(now, prop.id).all();
+      await env.DB.prepare("UPDATE properties SET gone=1, ical_url='', notes='' WHERE id=?").bind(prop.id).run(); // finished cleans keep their place name
+      const told = left.results.filter(j => j.team_id && j.date >= today()).map(j => ({ ...j, kind: "off", pname: prop.name }));
+      await tellTeams(env, told);
+      await notifyAdmin(env, `Property deleted: ${prop.name}`, `${who} deleted ${prop.name}. ${told.length ? told.length + " booked clean(s) cancelled, and the cleaner has been told." : "No cleaner was booked."}`);
       return json({ ok: true });
     }
-    if (p === "/api/app/job/cancel") { const d = await body(); await env.DB.prepare("UPDATE jobs SET status='cancelled', updated_at=? WHERE id=? AND host_id=? AND status!='done'").bind(now, d.id, u.id).run(); await notifyAdmin(env, "Clean cancelled by host", `${u.name || u.email} cancelled job #${d.id}.`); return json({ ok: true }); }
+    if (p === "/api/app/property/sync") {
+      const prop = await mine((await body()).id); if (!prop) return json({ error: "not found" }, 404);
+      if (await over(env, "sync:" + u.id, 20, HOUR)) return json({ error: "Checked a few times already. Please try again later." }, 429);
+      await syncProperty(env, prop); return json({ ok: true });
+    }
+    if (p === "/api/app/job") {
+      const d = await body(), prop = await mine(d.property_id);
+      if (!prop || !isDate(d.date)) return json({ error: "Choose a property and a date." }, 400);
+      if (d.date < ahead(-1) || d.date > ahead(730)) return json({ error: "Please choose a day from today onwards." }, 400);
+      if (await over(env, "job:" + u.id, 40, HOUR)) return json({ error: "That's a lot of bookings at once. Please message us and we'll add them for you." }, 429);
+      const r = await env.DB.prepare("INSERT INTO jobs(property_id,host_id,date,checkout_time,status,source,notes,created_at,updated_at) SELECT ?,?,?,?,'requested','manual',?,?,? WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE property_id=? AND date=? AND status IN ('requested','offered','accepted'))").bind(prop.id, u.id, d.date, clock(clip(d.checkout_time, 5)) || prop.checkout_time || "11:00", clip(d.notes, 1000), now, now, prop.id, d.date).run();
+      if (!r.meta.changes) return json({ error: "There is already a clean booked there that day." }, 400);
+      await notifyAdmin(env, `New clean requested: ${prop.name}, ${d.date}`, `${who} asked for a clean at ${prop.name} (${prop.city || ""}) on ${d.date}.`);
+      return json({ ok: true });
+    }
+    if (p === "/api/app/job/cancel") {
+      const j = await env.DB.prepare("UPDATE jobs SET status='cancelled', updated_at=? WHERE id=? AND host_id=? AND status IN ('requested','offered','accepted') RETURNING id,team_id,date,property_id").bind(now, num((await body()).id), u.id).first();
+      if (!j) return json({ error: "That clean is already finished or cancelled." }, 400);
+      const pname = await env.DB.prepare("SELECT name FROM properties WHERE id=?").bind(j.property_id).first("name");
+      await tellTeams(env, [{ ...j, kind: "off", pname }]);
+      await notifyAdmin(env, `Clean cancelled by host: ${pname}, ${j.date}`, `${who} cancelled the clean at ${pname} on ${j.date}.${j.team_id ? " The cleaner has been told." : ""}`);
+      return json({ ok: true });
+    }
   }
   if (u.role === "team") {
     if (p === "/api/app/team/respond") {
       const d = await body();
-      const j = await env.DB.prepare("SELECT j.*, p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.id=? AND j.team_id=?").bind(d.id, u.id).first();
-      if (!j) return json({ error: "not found" }, 404);
-      if (d.accept) { const pr = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first(); let pd = null; try { pd = pr ? JSON.parse(pr.data) : null; } catch { /* none */ } if (!profileComplete(pd)) return json({ error: "Please finish your profile first, then you can accept jobs.", code: "profile" }, 400); }
-      await env.DB.prepare("UPDATE jobs SET status=?, team_id=CASE WHEN ?='accepted' THEN team_id ELSE NULL END, updated_at=? WHERE id=?").bind(d.accept ? "accepted" : "requested", d.accept ? "accepted" : "x", now, j.id).run();
-      if (d.accept) await notifyUser(env, j.host_id, "Cleaner confirmed", `${j.pname}, ${j.date}`, "cal");
-      await notifyAdmin(env, `${u.name || u.email} ${d.accept ? "accepted" : "declined"} a clean`, `${j.pname}, ${j.date}.`);
+      if (d.accept && !profileComplete((await profileOf(env, u.id)).d)) return json({ error: "Please finish your profile first, then you can accept jobs.", code: "profile" }, 400);
+      // Only a clean that is still on offer to this cleaner can change, even if the host cancels at the same moment.
+      const j = await env.DB.prepare(`UPDATE jobs SET status=?, ${d.accept ? "" : "team_id=NULL, "}updated_at=? WHERE id=? AND team_id=? AND status='offered' RETURNING host_id,date,property_id`).bind(d.accept ? "accepted" : "requested", now, num(d.id), u.id).first();
+      if (!j) return json({ error: "That clean is no longer on offer.", code: "stale" }, 400);
+      const pname = await env.DB.prepare("SELECT name FROM properties WHERE id=?").bind(j.property_id).first("name");
+      if (d.accept) await notifyUser(env, j.host_id, "Cleaner confirmed", `${pname}, ${j.date}`, "cal");
+      await notifyAdmin(env, `${who} ${d.accept ? "accepted" : "declined"} a clean`, `${pname}, ${j.date}.`);
       return json({ ok: true });
     }
     if (p === "/api/app/team/profile") {
-      const d = await body();
-      const ex = await env.DB.prepare("SELECT id,data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(u.id).first();
-      let old = null; try { old = ex ? JSON.parse(ex.data) : null; } catch { /* none */ }
-      const pr = mergeProfile(old, d);
+      const d = await body(), ex = await profileOf(env, u.id), pr = mergeProfile(ex.d, d);
       if (!pr.name || !pr.phone || !pr.area) return json({ error: "Please give your name, phone and area." }, 400);
-      if (ex) await env.DB.prepare("UPDATE profiles SET data=? WHERE id=?").bind(JSON.stringify(pr), ex.id).run();
+      if (ex.id) await env.DB.prepare("UPDATE profiles SET data=? WHERE id=?").bind(JSON.stringify(pr), ex.id).run();
       else await env.DB.prepare("INSERT INTO profiles(user_id,data,created_at) VALUES(?,?,?)").bind(u.id, JSON.stringify(pr), now).run();
       if (!u.name) await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(pr.name, u.id).run();
-      if (profileComplete(pr)) await notifyAdmin(env, `${pr.name} finished their profile`, `${pr.area}. Match view: ${env.SITE_URL}/admin/match`);
+      if (profileComplete(pr) && !profileComplete(ex.d)) await notifyAdmin(env, `${pr.name} finished their profile`, `${pr.area}. Match view: ${env.SITE_URL}/admin/match`);
       return json({ ok: true, complete: profileComplete(pr) });
     }
-    if (p === "/api/app/team/notice-reply") { await crewReply(env, u.id, await body()); await notifyAdmin(env, `${u.name || u.email} replied to a notice`, "See Crew home: " + env.SITE_URL + "/admin/crew"); return json({ ok: true }); }
-    if (p === "/api/app/team/msg") { const d = await body(); const ok = await crewMsg(env, u.id, d.body); if (ok) await notifyAdmin(env, `Message from ${u.name || u.email}`, clip(d.body, 1500) + "\n\n" + env.SITE_URL + "/admin/crew"); return json({ ok }); }
-    if (p === "/api/app/team/done") { const d = await body(); await env.DB.prepare("UPDATE jobs SET status='done', updated_at=? WHERE id=? AND team_id=? AND status='accepted'").bind(now, d.id, u.id).run(); return json({ ok: true }); }
+    if (p === "/api/app/team/notice-reply") { const ok = await crewReply(env, u.id, await body()); if (ok) await notifyAdmin(env, `${who} replied to a notice`, "See Crew home: " + env.SITE_URL + "/admin/crew"); return json({ ok }); }
+    if (p === "/api/app/team/msg") {
+      const d = await body(); if (await over(env, "msg:" + u.id, 20, HOUR)) return json({ error: "That's a lot of messages. Please try again later." }, 429);
+      const ok = await crewMsg(env, u.id, d.body); if (ok) await notifyAdmin(env, `Message from ${who}`, clip(d.body, 1500) + "\n\n" + env.SITE_URL + "/admin/crew"); return json({ ok });
+    }
+    if (p === "/api/app/team/done") {
+      const j = await env.DB.prepare("UPDATE jobs SET status='done', updated_at=? WHERE id=? AND team_id=? AND status='accepted' AND date<=? RETURNING host_id,date,property_id").bind(now, num((await body()).id), u.id, ahead(1)).first();
+      if (!j) return json({ error: "That clean can't be marked as done." }, 400);
+      const pname = await env.DB.prepare("SELECT name FROM properties WHERE id=?").bind(j.property_id).first("name");
+      await notifyUser(env, j.host_id, "Clean finished", `${pname}, ${j.date}`, "cal");
+      await notifyAdmin(env, `Clean done: ${pname}, ${j.date}`, `${who} marked the clean at ${pname} as done. The invoice can go out.`);
+      return json({ ok: true });
+    }
     if (p === "/api/app/team/off") { const d = await body(); if (!isDate(d.date)) return json({ error: "date" }, 400);
       if (d.on) await env.DB.prepare("INSERT OR IGNORE INTO team_off(user_id,date) VALUES(?,?)").bind(u.id, d.date).run(); else await env.DB.prepare("DELETE FROM team_off WHERE user_id=? AND date=?").bind(u.id, d.date).run(); return json({ ok: true }); }
   }
@@ -213,8 +354,8 @@ export async function appAdmin(env, req, url) {
   if (!p.startsWith("/api/admin/app")) return null;
   const body = async () => { try { return await req.json(); } catch { return {}; } };
   if (p === "/api/admin/app") {
-    const users = await env.DB.prepare("SELECT id,email,role,name,lang FROM users ORDER BY id").all();
-    const jobs = await env.DB.prepare("SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? OR j.status IN ('requested','offered') ORDER BY j.date LIMIT 500").bind(new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)).all();
+    const users = await env.DB.prepare("SELECT id,email,role,name,lang FROM users WHERE off=0 ORDER BY id").all();
+    const jobs = await env.DB.prepare("SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? ORDER BY j.date LIMIT 2000").bind(ahead(-14)).all();
     const off = await env.DB.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()).all();
     return json({ users: users.results, jobs: jobs.results, off: off.results });
   }
@@ -222,19 +363,24 @@ export async function appAdmin(env, req, url) {
     const d = await body(); const email = clip(d.email, 200).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Valid email needed" }, 400);
     const role = d.role === "team" ? "team" : "host";
-    await env.DB.prepare("INSERT INTO users(email,role,name,lang,created_at) VALUES(?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET role=excluded.role, name=COALESCE(NULLIF(excluded.name,''),name)").bind(email, role, clip(d.name, 120), LANGS.includes(d.lang) ? d.lang : "en", new Date().toISOString()).run();
+    await env.DB.prepare("INSERT INTO users(email,role,name,lang,created_at) VALUES(?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET role=excluded.role, off=0, name=COALESCE(NULLIF(excluded.name,''),name)").bind(email, role, clip(d.name, 120), LANGS.includes(d.lang) ? d.lang : "en", new Date().toISOString()).run();
+    if (role === "team") await linkProfile(env, await env.DB.prepare("SELECT id FROM users WHERE email=?").bind(email).first("id"), email);
     return json({ ok: true });
   }
+  if (p === "/api/admin/app/remove") return json({ ok: !!(await removeAccess(env, num((await body()).user_id))) });
   if (p === "/api/admin/app/assign") {
     const d = await body(); const now = new Date().toISOString();
-    const j = await env.DB.prepare("SELECT j.*, p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.id=?").bind(d.job_id).first();
+    const j = await env.DB.prepare("SELECT j.id,j.team_id,j.date,j.status,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.id=?").bind(num(d.job_id)).first();
     if (!j) return json({ error: "not found" }, 404);
-    if (!d.team_id) { await env.DB.prepare("UPDATE jobs SET team_id=NULL, status='requested', updated_at=? WHERE id=?").bind(now, j.id).run(); return json({ ok: true }); }
-    const off = await env.DB.prepare("SELECT 1 x FROM team_off WHERE user_id=? AND date=?").bind(d.team_id, j.date).first();
-    await env.DB.prepare("UPDATE jobs SET team_id=?, status='offered', updated_at=? WHERE id=?").bind(d.team_id, now, j.id).run();
-    const t = await env.DB.prepare("SELECT email,lang FROM users WHERE id=?").bind(d.team_id).first();
-    if (t) await mail(env, t.email, t.lang === "ro" ? "Lucrare nouă oferită" : t.lang === "it" ? "Nuova pulizia proposta" : "New clean offered", (t.lang === "ro" ? `Ai o lucrare nouă: ${j.pname}, ${j.date}. Deschide aplicația: ` : t.lang === "it" ? `Hai una nuova pulizia: ${j.pname}, ${j.date}. Apri l'app: ` : `You have a new clean: ${j.pname}, ${j.date}. Open the app: `) + env.SITE_URL + "/app");
-    await notifyUser(env, d.team_id, "New clean offered", `${j.pname}, ${j.date}`, "cal");
+    const to = num(d.team_id), t = to ? await env.DB.prepare("SELECT id FROM users WHERE id=? AND role='team' AND off=0").bind(to).first() : null;
+    if (to && !t) return json({ error: "That cleaner isn't on the app." }, 400);
+    if (to && to === j.team_id && j.status !== "requested") return json({ ok: true });
+    const done = await env.DB.prepare("UPDATE jobs SET team_id=?, status=?, updated_at=? WHERE id=? AND status IN ('requested','offered','accepted')").bind(to || null, to ? "offered" : "requested", now, j.id).run();
+    if (!done.meta.changes) return json({ error: "That clean is finished or cancelled." }, 400);
+    const news = []; if (j.team_id && j.team_id !== to) news.push({ team_id: j.team_id, kind: "off", pname: j.pname, date: j.date });
+    if (to) news.push({ team_id: to, kind: "offered", pname: j.pname, date: j.date });
+    await tellTeams(env, news);
+    const off = to && await env.DB.prepare("SELECT 1 x FROM team_off WHERE user_id=? AND date=?").bind(to, j.date).first();
     return json({ ok: true, warning: off ? "That team marked this day off." : undefined });
   }
   if (p === "/api/admin/app/crew") return json(await crewAdminData(env));

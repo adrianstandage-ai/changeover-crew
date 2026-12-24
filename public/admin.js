@@ -6,7 +6,7 @@ function E(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"
 function I(n){return'<svg class="i" aria-hidden="true"><use href="/icons.svg#'+n+'"/></svg>'}
 function api(p,b){return fetch(p,{method:b?"POST":"GET",headers:{"content-type":"application/json"},body:b?JSON.stringify(b):undefined,credentials:"same-origin"}).then(function(r){if(r.status===401)throw new Error("login");return r.json()})}
 function toast(m){document.querySelectorAll(".toast").forEach(function(x){x.remove()});var d=document.createElement("div");d.className="toast";d.setAttribute("role","status");d.textContent=m;document.body.appendChild(d);setTimeout(function(){d.remove()},3000)}
-function oops(e){if(e&&e.message==="login"){hideSheet();login();return}toast("That didn't work. Please try again.")}
+function oops(e){if(e&&e.message==="login"){hideSheet();login();return}toast(e&&e.say||"That didn't work. Please try again.")}
 /* Buttons stay disabled until the request is back, so nothing is sent twice. */
 function busy(b,p){b.disabled=true;return p.then(function(r){b.disabled=false;return r},function(e){b.disabled=false;oops(e);throw e}).catch(function(){return new Promise(function(){})})}
 
@@ -176,12 +176,19 @@ function detail(x){var c=x.c,p=x.p,m=missing(x),YN={yes:"Yes",no:"No",soon:"Soon
   +(x.sk?'<div class="bx"><h3>Airbnb skills, '+x.sk.length+' of 11</h3><div class="tg" style="margin:0">'+Object.keys(SK).map(function(k){return x.sk.indexOf(k)>-1?tag("y","check",SK[k][0]):tag("","x",SK[k][0])}).join("")+'</div></div>':"")}
  else{if(c&&c.details)h+='<div class="bx"><h3>What they told us</h3>'+E(c.details).replace(/\. (?=[A-Z][^.:]{2,40}:)/g,".<br>")+'</div>';if(x.info)h+='<div class="bx"><h3>In the app</h3>'+kv([["Properties",String(x.info.props)],["Next clean",x.info.next?fmt(x.info.next):"None booked"],["Joined",fmt(x.info.since)]])+'</div>'}
  if(c){var bits=kv([["Email",x.email],["Phone",x.phone],["Business",c.business],["Matched with",c.matched_with],["Clean price",c.job_value?(c.currency||"GBP")+" "+c.job_value:""],["Our fee",c.fee_due?(c.currency||"GBP")+" "+c.fee_due+", paid "+(c.fee_paid||0):""],["Found us",c.source]]);h+='<div class="bx"><h3>Details</h3>'+bits+(c.notes?'<div class="nt">'+E(c.notes)+'</div>':"")+'</div><div class="row2"><button class="b2 l" data-a="edit">'+I("pencil")+'Edit everything</button></div>'}
- sheet(h);$("sh").dataset.k=x.key}
+ if(x.u)h+='<div class="bx"><h3>App login</h3>Signs in with '+E(x.u.email)+'<button class="b2 x" id="d_off">'+I("lock")+'Stop their app access</button></div>';
+ sheet(h);$("sh").dataset.k=x.key;
+ if(x.u)twice($("d_off"),"Tap again. Their booked cleans are freed",function(b){busy(b,api("/api/admin/app/remove",{user_id:x.u.id})).then(function(){closeSheet();toast("Their app access has stopped");again()})})}
 
 /* ---------- edit a person ---------- */
-/* Saving replaces the whole record, so always start from what is stored. */
-function saveC(c,ch){var b={id:c.id};["kind","status","name","business","email","phone","place","country","matched_with","follow_up","currency","job_value","fee_due","fee_paid","details","notes","source"].forEach(function(k){b[k]=c[k]==null?"":c[k]});return api("/api/admin/save",Object.assign(b,ch)).then(function(r){if(r.error)throw new Error(r.error);Object.assign(c,ch);build();return r})}
-function editC(c){c=c||{kind:"host",status:"new"};var kitV=c.kind==="cleaner"?(c.kit||c.pd_kit):c.kit;
+/* Sends only what was changed, with the value this screen was showing, so it can't undo a change made in another window
+   or the back office. `o` = the person as they were when a form opened. */
+var NUMS=["job_value","fee_due","fee_paid","pub"],WHAT={fee_due:"our fee",fee_paid:"the amount paid",notes:"the notes",follow_up:"the reminder",status:"the status"};
+function plain(k,v){return NUMS.indexOf(k)>-1?Number(v)||0:String(v==null?"":v).replace(/\r\n/g,"\n")}
+function saveC(c,ch,o){var b={};o=o||c;if(c.id){b={id:c.id,was:{}};Object.keys(ch).forEach(function(k){if(plain(k,ch[k])!==plain(k,o[k])){b[k]=ch[k];b.was[k]=c[k]==null?"":c[k]}});if(!Object.keys(b.was).length)return Promise.resolve({ok:true})}else Object.assign(b,ch);
+ return api("/api/admin/save",b).then(function(r){if(r.row){Object.assign(c,r.row);build()}if(!r.error)return r;var e=new Error(r.error);
+  if(r.error==="gone")e.say="This person has been deleted.";if(r.error==="changed"){var k=r.fields[0],now=String(r.row[k]==null?"":r.row[k]);if(k==="status")now=ST[now]||now;if(k==="notes"&&now.length>120)now="…"+now.slice(-120);e.say="Not saved: "+(WHAT[k]||k.replace(/_/g," "))+" changed somewhere else. Now: "+(now||"empty")+". Save again to use yours."}throw e})}
+function editC(c){c=c||{kind:"host",status:"new"};var o=Object.assign({},c);var kitV=c.kind==="cleaner"?(c.kit||c.pd_kit):c.kit;
  function kits(k){return k==="cleaner"?[["","Not asked"],["yes","Has their own kit"],["no","No kit"]]:[["","Not asked"],["host","Host supplies the kit"],["cleaner","Cleaner brings the kit"],["unsure","Not sure"]]}
  var ck=[["","Not asked yet"],["requested","Requested"],["verified","Verified, we hold a record"]];
  function grp(ic,b,t,inner){return'<details><summary><div class="ic">'+I(ic)+'</div><span>'+b+'<small>'+t+'</small></span>'+I("chevron-down")+'</summary><div class="gb1">'+inner+'</div></details>'}
@@ -193,7 +200,7 @@ function editC(c){c=c||{kind:"host",status:"new"};var kitV=c.kind==="cleaner"?(c
  function(){var pb=function(){$("pubbox").hidden=val("f_kind")!=="cleaner"};pb();
   document.querySelectorAll('[name=f_kind]').forEach(function(r){r.onchange=function(){$("kitbox").innerHTML=sel("f_kit","Cleaning kit","",kits(r.value));pb()}});
   $("f_job_value").oninput=function(){var v=Number(this.value)||0;$("f_fee_due").value=v?Math.round(v*10)/100:""};
-  $("fs").onclick=function(){var b={kind:val("f_kind")};["kit","status","name","business","email","phone","place","country","matched_with","follow_up","currency","job_value","fee_due","fee_paid","details","notes","source","pub_area","pub_exp","photo","chk_id","chk_ins","chk_ref"].forEach(function(k){b[k]=$("f_"+k).value});b.pub=$("f_pub").checked?1:0;if(!b.name.trim()){$("fe").textContent="Add a name first.";return}busy(this,saveC(c,b)).then(function(){closeSheet();toast("Saved");again()})};
+  $("fs").onclick=function(){var b={kind:val("f_kind")};["kit","status","name","business","email","phone","place","country","matched_with","follow_up","currency","job_value","fee_due","fee_paid","details","notes","source","pub_area","pub_exp","photo","chk_id","chk_ins","chk_ref"].forEach(function(k){b[k]=$("f_"+k).value});b.pub=$("f_pub").checked?1:0;if(!b.name.trim()){$("fe").textContent="Add a name first.";return}busy(this,saveC(c,b,o).catch(function(e){if(e.say)$("fe").textContent=e.say;throw e})).then(function(){closeSheet();toast("Saved");again()})};
   if(c.id)twice($("fd"),"Tap again to delete for good",function(b){busy(b,api("/api/admin/delete",{id:c.id})).then(function(){closeSheet();toast("Deleted");again()})})})}
 /* Deleting takes two taps. */
 function twice(b,label,fn){var old=b.innerHTML,t;b.onclick=function(){if(t){clearTimeout(t);t=0;fn(b);return}b.textContent=label;b.classList.add("ar");t=setTimeout(function(){t=0;b.innerHTML=old;b.classList.remove("ar")},4000)}}
@@ -233,7 +240,7 @@ function jobSheet(j){var x=byUser(j.team_id),live=j.status!=="done"&&j.status!==
  +(j.team_id?'<div class="bx"><h3>What '+E(first(x&&x.name))+' earns</h3><div class="ac" style="margin:0"><div class="pin" style="flex:1"><label class="vh" for="jp">Price in pounds</label><input id="jp" inputmode="decimal" value="'+(j.price==null?"":E(j.price))+'" placeholder="'+(rate||"")+'"></div><button class="b2" id="jps">Save price</button></div><p class="wl">Their price, not our fee. It shows in their earnings.</p></div><div class="bx"><h3>Invoice</h3>'+(j.status==="done"||(j.status==="accepted"&&j.date<=today())?'<button class="b2 c w" data-a="inv" data-id="'+j.id+'">'+I("banknote")+'Make the invoice</button>':'<p class="wl" style="margin:0">Ready to make once the clean has happened.</p>')+'</div>':""),
  function(){if($("js"))$("js").onclick=function(){var v=val("j_t");if(String(j.team_id||"")===v){closeSheet();return}busy(this,assign(j,v))};
   if($("jps"))$("jps").onclick=function(){busy(this,setPrice(j.id,$("jp").value)).then(function(ok){if(ok){closeSheet();again()}})}})}
-function assign(j,t){return api("/api/admin/app/assign",{job_id:j.id,team_id:t?Number(t):null}).then(function(r){if(r.error)throw new Error(r.error);var x=t&&byUser(Number(t));closeSheet();toast(r.warning?"Offered, but they marked that day off":t?"Offered to "+first(x&&x.name):"Taken off the cleaner");return again()})}
+function assign(j,t){return api("/api/admin/app/assign",{job_id:j.id,team_id:t?Number(t):null}).then(function(r){if(r.error){closeSheet();toast(r.error);return again()}var x=t&&byUser(Number(t));closeSheet();toast(r.warning?"Offered, but they marked that day off":t?"Offered to "+first(x&&x.name):"Taken off the cleaner");return again()})}
 function setPrice(id,v){v=String(v).replace(/[£,\s]/g,"");if(v&&!(Number(v)>=0&&Number(v)<1e4)){toast("Just the number, like 45");return Promise.resolve(false)}return api("/api/admin/app/price",{job_id:id,price:v}).then(function(r){if(!r.ok)throw new Error("price");toast("Price saved");return true})}
 function addUser(){sheet('<h2>Add to the app</h2><p class="m">They sign in at changeovercrew.co.uk/app with this email.</p><div class="q">'+radios("u_r","team",[["team","Cleaner"],["host","Host"]])+'</div>'+fld("u_n","Name","")+fld("u_e","Email","","email",'inputmode="email" autocomplete="off"')+sel("u_l","Language","en",[["en","English"],["ro","Romanian"],["it","Italian"]])+'<p class="er" id="ue" role="alert"></p><button class="b2 c w" id="us">Add them</button>',function(){$("us").onclick=function(){busy(this,api("/api/admin/app/user",{email:$("u_e").value,name:$("u_n").value,role:val("u_r"),lang:$("u_l").value})).then(function(r){if(r.error){$("ue").textContent=r.error+".";return}closeSheet();toast("Added");again()})}})}
 
@@ -366,8 +373,8 @@ var A={
 };
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-a],a[href]");if(!b||!b.dataset.a||b.disabled)return;A[b.dataset.a](b)});
 var C={
- status:function(i){var x=cur();saveC(x.c,{status:i.value}).then(function(){toast(ST[i.value]);reopen(x)}).catch(oops)},
- follow:function(i){var x=cur(),d=plus(Number(i.value));saveC(x.c,{follow_up:d}).then(function(){toast("Reminder set for "+fmt(d));reopen(x)}).catch(oops)},
+ status:function(i){var x=cur();saveC(x.c,{status:i.value}).then(function(){toast(ST[i.value]);reopen(x)}).catch(function(e){oops(e);if(e.say)reopen(x)})},
+ follow:function(i){var x=cur(),d=plus(Number(i.value));saveC(x.c,{follow_up:d}).then(function(){toast("Reminder set for "+fmt(d));reopen(x)}).catch(function(e){oops(e);if(e.say)reopen(x)})},
  mslot:function(i){M.slot=i.value;reMatch()},mkit:function(i){M.kit=i.value;reMatch()},mdbs:function(i){M.dbs=i.checked;reMatch()},mtpl:function(i){M.tpl=i.value;reMatch()},
  mneed:function(){M.need=Array.prototype.map.call(document.querySelectorAll("[data-c=mneed]:checked"),function(x){return x.value});reMatch()}
 };

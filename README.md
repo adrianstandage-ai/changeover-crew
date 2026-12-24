@@ -3,8 +3,29 @@
 Static site (public/) + Cloudflare Worker (src/worker.js) with:
 - POST /api/enquiry: host / cleaning-team enquiries saved to D1 and emailed to the owner
 - /admin: phone-friendly list of every host and cleaner (status, follow-up date, notes, CSV). Passwordless: emailed login link.
-- Daily 08:00 UTC cron email: follow-ups due + new leads.
+- Daily 08:00 UTC cron: a backup to R2, then an email with follow-ups due + new leads.
 
-Bindings (wrangler.jsonc): DB (D1, auto-created on first deploy), MAIL (send_email, destination = owner, must be verified in Email Routing), ASSETS.
+## Tests
+`npm test` runs the real Worker code against an in-memory database with made-up people. It needs no network and cannot reach the live site.
+It also fails any request that uses more than 50 database calls, which is the limit on Cloudflare's free plan (a batch counts as one).
+
+## Database
+Tables, columns and indexes live in src/schema.js. Raise `SCHEMA` by one after changing them.
+
+## Backups
+Two layers:
+1. **Cloudflare Time Travel** (always on): any minute in the last 7 days on the free plan. Best for "undo what happened this morning".
+   `npx wrangler d1 list` for the database name, then `npx wrangler d1 time-travel restore <name> --timestamp=<time>`.
+2. **Nightly file** in the BACKUPS bucket, `daily/YYYY-MM-DD.json.gz`, kept 30 days. If one fails, the 8am email says so.
+   Left out: the login key, login tokens and phone-alert addresses. After a restore, people tap "Turn on" again for alerts.
+
+To put a nightly file back:
+1. `npx wrangler r2 bucket list` for the bucket name, then download it: `npx wrangler r2 object get <bucket>/daily/<date>.json.gz --file b.json.gz --remote`
+2. `node tools/restore.mjs b.json.gz > restore.sql`
+3. `npx wrangler d1 execute <name> --remote --file restore.sql`. This replaces everything in the saved tables, so use Time Travel first if it can do the job.
+4. Anyone deleted since that date comes back. Delete them again.
+
+## Set-up
+Bindings (wrangler.jsonc): DB (D1, auto-created on first deploy), BACKUPS (private R2 bucket, auto-created the same way), MAIL (send_email, destination = owner, must be verified in Email Routing), ASSETS.
 No secrets needed: the session secret is generated and kept in D1.
 Draft: pages say "DRAFT preview" banner and noindex. Remove both (public/*.html demo div + robots meta, x-robots) at launch.
