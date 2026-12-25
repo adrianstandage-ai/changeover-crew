@@ -244,12 +244,12 @@ async function route(req, env, url, p) {
       const c = { name: clip(d.name, 120), business: clip(d.business, 160), email: clip(d.email, 200), phone: clip(d.phone, 60), place: clip(d.place, 160), country: clip(d.country, 80), details: clip(d.details, 2000), source: clip(d.source, 80) };
       if (!c.name || (!c.email && !c.phone)) return json({ error: "Please give a name and an email or phone." }, 400);
       if (c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) return json({ error: "That email doesn't look right." }, 400);
-      const now = new Date().toISOString();
-      const r = await env.DB.prepare("INSERT INTO contacts(kind,name,business,email,phone,place,country,details,source,created_at,updated_at,kit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
-        .bind(kind, c.name, c.business, c.email, c.phone, c.place, c.country, c.details, c.source, now, now, ["host", "cleaner", "unsure"].includes(d.kit) ? d.kit : "").run();
+      const now = new Date().toISOString(), hall = kind === "host" && d.site === "hall"; // from /halls: they want one invoice. Adrian can change it on the person
+      const r = await env.DB.prepare("INSERT INTO contacts(kind,name,business,email,phone,place,country,details,source,created_at,updated_at,kit,route) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(kind, c.name, c.business, c.email, c.phone, c.place, c.country, c.details, c.source, now, now, ["host", "cleaner", "unsure"].includes(d.kit) ? d.kit : "", hall ? "full" : "").run();
       try {
-        await sendMail(env, env.ADMIN_EMAIL, `New ${kind} enquiry: ${c.name}${c.place ? " (" + c.place + ")" : ""}`,
-          `New ${kind} enquiry #${r.meta.last_row_id}\n\nName: ${c.name}\nBusiness: ${c.business}\nEmail: ${c.email}\nPhone: ${c.phone}\nWhere: ${c.place} ${c.country}\nHow they found us: ${c.source}\n\n${c.details}\n\nOpen the list: ${env.SITE_URL}/admin`);
+        await sendMail(env, env.ADMIN_EMAIL, `New ${hall ? "hall or office" : kind} enquiry: ${c.name}${c.place ? " (" + c.place + ")" : ""}`,
+          `New ${hall ? "hall or office" : kind} enquiry #${r.meta.last_row_id}\n\nName: ${c.name}\nBusiness: ${c.business}\nEmail: ${c.email}\nPhone: ${c.phone}\nWhere: ${c.place} ${c.country}\nHow they found us: ${c.source}\n\n${c.details}\n\nOpen the list: ${env.SITE_URL}/admin`);
       } catch (e) { /* saved anyway; it will still be in the list */ }
       return json({ ok: true });
     }

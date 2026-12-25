@@ -54,3 +54,9 @@ test("a running area gets its own page and sitemap line, a planned one doesn't",
   await post({ name: "Bath & <b>Wells", codes: "BA1-5", stage: "open" }); const w = await get("bath-b-wells"); assert.equal(w.status, 200); assert.doesNotMatch(w.text, /<b>Wells/); assert.match(w.text, /Get a cleaner/);
   const m = (await S.req("/sitemap.xml")).text; assert.match(m, /areas\/basingstoke</); assert.match(m, /areas\/bath-b-wells</); assert.doesNotMatch(m, /winchester/);
 });
+test("a hall's enquiry lands with the hosts, set to one invoice; an ordinary one doesn't", async () => {
+  const S = await app(), send = body => S.req("/api/enquiry", { body: { name: "Pat", phone: "07700 900123", place: "Test Hall, Hook", details: "Cleaning for: Hall or community centre. ", ...body } });
+  assert.equal((await send({ kind: "host", site: "hall" })).status, 200); assert.equal((await send({ kind: "host" })).status, 200); assert.equal((await send({ kind: "cleaner", site: "hall" })).status, 200);
+  assert.deepEqual(S.all("SELECT kind,COALESCE(route,'') r FROM contacts ORDER BY id").map(x => x.kind + ":" + x.r), ["host:full", "host:", "cleaner:"]);
+  assert.match(S.mails[0].subject, /hall or office/); assert.match(S.mails[1].subject, /New host/);
+});
