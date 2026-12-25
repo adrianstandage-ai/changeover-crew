@@ -9,7 +9,8 @@ import { publicAreas } from "./areas.js";
 import { evening, round } from "./news.js";
 import { areaPage, sitemap } from "./areapage.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
-import { makeInvoice, changeInvoice, sendInvoice } from "./invoices.js";
+import { quoteApi, quoteHtml, quoteOff, saveQuote } from "./quotes.js";
+import { makeInvoice, changeInvoice, sendInvoice, feeFor } from "./invoices.js";
 import { handleApp, syncAll, appAdmin, profileComplete, erasePerson, mail, SKILLS } from "./app.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -115,7 +116,7 @@ function guard(r) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
-    if (!(p.startsWith("/api/") || p.startsWith("/admin") || p.startsWith("/app/") || p.startsWith("/areas/") || p === "/sitemap.xml")) return env.ASSETS.fetch(req);
+    if (!(p.startsWith("/api/") || p.startsWith("/admin") || p.startsWith("/app/") || p.startsWith("/areas/") || p.startsWith("/q/") || p === "/sitemap.xml")) return env.ASSETS.fetch(req);
     try { return guard(await route(req, env, url, p)); }
     catch (e) { console.error("Failed:", req.method, p, e && (e.stack || e.message)); return guard(json({ error: "Something went wrong. Please try again." }, 500)); }
   },
@@ -150,6 +151,8 @@ async function route(req, env, url, p) {
       req = new Request(req.url, { method: req.method, headers: req.headers, body });
     }
 
+    if (p.startsWith("/q/")) return new Response(quoteHtml(version(env)), { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer" } });
+    { const qr = await quoteApi(env, req, url, p); if (qr) return qr; }
     const ar = await handleApp(env, req, url); if (ar) return ar;
 
     // public enquiry (host or cleaning team)
@@ -285,6 +288,8 @@ async function route(req, env, url, p) {
       return json({ rows, statuses: STATUSES, ver: version(env) });
     }
     if (p === "/api/admin/rtw" && req.method === "POST") return saveCheck(env, await req.json());
+    if (p === "/api/admin/quote" && req.method === "POST") return saveQuote(env, await req.json(), feeFor);
+    if (p === "/api/admin/quote/off" && req.method === "POST") return quoteOff(env, await req.json());
     if (p === "/api/admin/invoice" && req.method === "POST") return makeInvoice(env, await req.json());
     if (p === "/api/admin/invoice/send" && req.method === "POST") return sendInvoice(env, await req.json());
     if (p === "/api/admin/invoice/set" && req.method === "POST") return changeInvoice(env, await req.json());

@@ -2,7 +2,7 @@
    To change the database: add to TABLES or COLUMNS, then raise SCHEMA by one. */
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
-const SCHEMA = "8";
+const SCHEMA = "9";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -22,6 +22,7 @@ const TABLES = [
   `ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, item TEXT, status TEXT, note TEXT, updated_at TEXT)`,
   `money(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, kind TEXT, amount REAL, at TEXT)`, // kind 'fee' = we asked for it, 'paid' = it came in
   `invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, host_id INTEGER, bill_to TEXT, status TEXT NOT NULL DEFAULT 'sent', total REAL, lines TEXT, sent_on TEXT, paid_on TEXT, k TEXT, created_at TEXT, updated_at TEXT)`, // see src/invoices.js
+  `quotes(id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT UNIQUE, to_name TEXT, place TEXT, day TEXT, hrs REAL, price REAL, fee REAL, free INTEGER DEFAULT 0, team_id INTEGER, status TEXT NOT NULL DEFAULT 'sent', email TEXT, job_id INTEGER, terms TEXT, why TEXT, seen_at TEXT, answered_at TEXT, created_at TEXT)`, // see src/quotes.js
   `areas(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, codes TEXT, towns TEXT, stage TEXT DEFAULT 'next', want_c INTEGER DEFAULT 5, want_h INTEGER DEFAULT 3, done TEXT DEFAULT '[]', created_at TEXT, opened_at TEXT)`,
   `news(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, at TEXT, kind TEXT, who INTEGER, note TEXT, day TEXT, ok INTEGER)` // what happened to each clean, see src/news.js
 ];
@@ -32,7 +33,7 @@ const COLUMNS = {
   invoices: ["mailed_on TEXT", "told_on TEXT"], // when we emailed it, and when the host said they'd paid
   crew_msgs: ["us INTEGER DEFAULT 0", "seen INTEGER DEFAULT 0"], // us = Adrian wrote it; seen = the other side has read it
   properties: ["gone INTEGER DEFAULT 0"], // 1 = the host deleted it; kept so finished cleans still have a name
-  users: ["off INTEGER DEFAULT 0", "sv INTEGER DEFAULT 0"], // off = access removed; raising sv ends every login they have
+  users: ["off INTEGER DEFAULT 0", "sv INTEGER DEFAULT 0", "terms TEXT", "terms_on TEXT"], // off = access removed; raising sv ends every login they have
   app_tokens: ["code TEXT", "tries INTEGER DEFAULT 0"]
 };
 /* One clean per booking. If an older sync race made twins, keep the one furthest along and set the other aside. */

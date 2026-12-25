@@ -1,6 +1,6 @@
 /* Our booking fee, for one clean or several, on one invoice. Never the cleaner's money, and never their bank details.
    status: sent, paid, refunded, cancelled, or free (launch offer: nothing to pay, kept so the clean isn't asked about again).
-   lines (JSON): [{job, date, place, price, fee, state, on, was}]. state "" = live, "refunded" = given back, "off" = taken off before it was paid.
+   lines (JSON): [{job, prop, date, place, price, fee, state, on, was}]. state "" = live, "refunded" = given back, "off" = taken off before it was paid.
    A moved line points at its new clean and keeps the old date in `was`.
    The host's fee_due and fee_paid change in the same step, so the money history and the host's app always agree with this.
    k changes with every save: a change made from an old screen, or sent twice, does nothing. */
@@ -20,7 +20,7 @@ const taken = n => `EXISTS(SELECT 1 FROM invoices i,json_each(i.lines) l WHERE $
 const sum = l => Math.round(l.filter(x => !x.state).reduce((t, x) => t + x.fee, 0) * 100) / 100;
 const shape = r => ({ ...r, lines: JSON.parse(r.lines || "[]"), no: numberOf(r.id) });
 const today = () => new Date().toISOString().slice(0, 10);
-const JOB = "SELECT j.id,j.host_id,j.date,j.status,p.name place,h.email,h.name FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.id IN ";
+const JOB = "SELECT j.id,j.host_id,j.date,j.status,p.id prop,p.name place,h.email,h.name FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.id IN ";
 
 export const listInvoices = env => env.DB.prepare("SELECT * FROM invoices ORDER BY id DESC LIMIT 500");
 /* Cleans that were cancelled while still on an invoice: refund, move or take off. */
@@ -39,7 +39,7 @@ export async function makeInvoice(env, d) {
   for (const j of jobs) {
     const price = Math.round((Number(want.find(x => Number(x.id) === j.id).price) || 0) * 100) / 100;
     if (!d.free && !(price > 0 && price < 1e4)) return json({ error: "Add the cleaner's price for each clean." }, 400);
-    lines.push({ job: j.id, date: j.date, place: j.place, price, fee: d.free ? 0 : feeFor(price) });
+    lines.push({ job: j.id, prop: j.prop, date: j.date, place: j.place, price, fee: d.free ? 0 : feeFor(price) });
   }
   const email = (jobs[0].email || "").trim().toLowerCase(), find = () => env.DB.prepare("SELECT id FROM contacts WHERE kind='host' AND lower(trim(email))=? AND COALESCE(currency,'') IN ('','GBP') ORDER BY id LIMIT 1").bind(email).first("id");
   let who = await find();
@@ -72,7 +72,7 @@ export async function changeInvoice(env, d) {
   else if (d.do === "move" && ["sent", "paid", "free"].includes(status) && line) {
     const to = await env.DB.prepare(JOB + "(?)").bind(Number(d.to) || 0).first();
     if (!to || to.host_id !== row.host_id || !["requested", "offered", "accepted", "done"].includes(to.status)) return json({ error: "Pick another clean for the same host." }, 400);
-    free = to.id; Object.assign(line, { was: { job: line.job, date: line.date, place: line.place }, job: to.id, date: to.date, place: to.place, on });
+    free = to.id; Object.assign(line, { was: { job: line.job, date: line.date, place: line.place }, job: to.id, prop: to.prop, date: to.date, place: to.place, on });
   } else return json({ error: "That can't be done to this invoice now." }, 400);
   if (!lines.some(l => !l.state)) status = paid ? "refunded" : "cancelled";
   const k = hex(12), now = new Date().toISOString();
