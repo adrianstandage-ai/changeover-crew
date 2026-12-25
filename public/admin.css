@@ -56,7 +56,7 @@
 .msg{background:#f8f1e5;border-radius:4px 20px 20px 20px;padding:14px 16px;margin-top:14px;font-size:18px;line-height:1.45;overflow-wrap:anywhere}
 .rs{display:grid;gap:8px;margin-top:14px;font-size:17px;line-height:1.4}.rs div{display:flex;gap:10px}.rs .i{margin-top:1px}.rs .y .i{color:var(--ok)}.rs .n .i{color:#a03c1c}
 .prc{display:flex;gap:10px;align-items:center;padding:14px 0;border-top:1px solid #eee6d8}.prc:first-of-type{border-top:0}.prc>div{flex:1;min-width:0;font-size:17px;line-height:1.35}.prc>div small{display:block;font-size:16px;color:var(--soft)}
-.pin{position:relative;flex:none;width:104px}.pin:before{content:"£";position:absolute;left:14px;top:13px;font-weight:700;color:var(--coral2)}.pin input{width:100%;min-height:52px;border-radius:16px;border:1.5px solid #dcd5c6;background:#fff;padding:8px 8px 8px 32px;font:700 18px Figtree,sans-serif;color:var(--ink)}.pin input:focus{outline:0;border-color:var(--coral)}
+.pin{position:relative;flex:none;width:104px}.pin small{position:static}.pin:has(small):before{top:auto;bottom:13px}.pin:before{content:"£";position:absolute;left:14px;top:13px;font-weight:700;color:var(--coral2)}.pin input{width:100%;min-height:52px;border-radius:16px;border:1.5px solid #dcd5c6;background:#fff;padding:8px 8px 8px 32px;font:700 18px Figtree,sans-serif;color:var(--ink)}.pin input:focus{outline:0;border-color:var(--coral)}
 .er{color:#b3321b;font-weight:700;margin-bottom:12px;font-size:17px}.er:empty{display:none}
 @media(max-width:350px){.ab{grid-template-columns:1fr 1fr}.week b{font-size:20px}.week i{width:32px;height:32px}.duo{grid-template-columns:1fr}}
 
@@ -111,3 +111,10 @@
 .b2.g.ar{background:#fff}
 .cd .ivl:last-child{border:0;padding-bottom:0}
 #sh .wl+.q,#sh .wl+#iaw,#sh #iaw+.qf{margin-top:20px}#sh #iaw[hidden]{display:none}
+/* ---- the two ways to charge ---- */
+.way{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:16px;padding:8px 14px;border-radius:999px;background:#e7ece9;color:var(--ink)}.way .i{width:18px;height:18px}.way.f{background:var(--ink);color:#fff}.wayl{margin:12px 0 0}
+.wayo .ch{width:100%}.wayo .ch span{flex-direction:column;align-items:flex-start;gap:2px;font-weight:400;font-size:16px;line-height:1.35;padding:13px 18px}.wayo .ch b{font-size:19px;font-weight:700}
+.big1{font:800 40px/1 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.02em}
+.kpb{display:flex;gap:14px;align-items:center;background:#fff6da;margin:0 0 12px}.kpb .i{flex:none;width:28px;height:28px}.kpb b{display:block;font-size:20px}
+.ivl.fb{display:block}.ivl.fb .duo{margin:12px 0 2px}.ivl.fb .pin{width:auto;display:block}.ivl.fb .pin small{display:block;font-size:15px;color:var(--soft);margin-bottom:4px}.ivl.fb .pin input{width:100%}
+#qful[hidden],#qfee[hidden],#qlo[hidden],#c_eb[hidden]{display:none}#qlo{margin:0 0 18px}

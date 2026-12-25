@@ -1,6 +1,8 @@
 /* The quote and the invoice a host receives, drawn as pictures so Adrian can share them from his phone.
    CCDoc.draw(data) resolves to a canvas. CCDoc.pdf(canvas) resolves to a one-page PDF blob.
    quote:   {kind, date, to, where, day, hours, price, fee, total, free, min}
+   A `full` quote or invoice shows one price from us and nothing about how it splits: {kind, full, to, where, days, what, first, hours, total, pay}
+   and {kind, full, due, cleans: [{..., total}], ...}. Never pass our share or the cleaner's price into those.
    invoice: {kind, ref, date, to, cleans: [{day, short, place, price, fee}], fee, paid, bank: {n, s, a, addr}}
    `paid` (a date) turns the invoice into a receipt.
    `free` means the launch offer (no fee). `min` means the £3 minimum fee was used. */
@@ -47,7 +49,7 @@
   function shade(c, x, y, w, h, stops) { var g = c.createLinearGradient(0, y, 0, y + h); stops.forEach(function (s) { g.addColorStop(s[0], "rgba(10,28,30," + s[1] + ")"); }); c.fillStyle = g; c.fillRect(x, y, w, h); }
   function box(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   /* An address, split over as many lines as it needs, because it must never be cut short. */
-  function wrap(c, s, max) { var out = [], line = ""; s.split(" ").forEach(function (w) { var next = line ? line + " " + w : w; if (line && c.measureText(next).width > max) { out.push(line); line = w; } else line = next; }); return out.concat(line); }
+  function wrap(c, s, max) { var out = [], line = ""; s = s.replace(/ (\d[A-Z]{2})$/, "\u00a0$1"); s.split(" ").forEach(function (w) { var next = line ? line + " " + w : w; if (line && c.measureText(next).width > max) { out.push(line); line = w; } else line = next; }); return out.concat(line); }
   /* How many lines para() will need. */
   function lines(c, s, max) { var n = 1, line = ""; s.split(" ").forEach(function (w) { var next = line ? line + " " + w : w; if (line && c.measureText(next).width > max) { n++; line = w; } else line = next; }); return n; }
   function same(l, k) { return l.every(function (x) { return x[k] === l[0][k]; }); }
@@ -97,10 +99,29 @@
     return y + 116;
   }
 
+  function fullQuote(c, d, img) {
+    var full = W - P * 2, y;
+    cover(c, img, 0, 0, W, 760, .75);
+    shade(c, 0, 0, W, 260, [[0, .72], [1, 0]]); shade(c, 0, 260, W, 500, [[0, 0], [.55, .62], [1, .9]]);
+    wordmark(c, P, 118, 50, "#fff"); type(c, 40, 600, BODY); say(c, "Quote", W - P, 116, "#fff", "right");
+    type(c, 104, 800, HEAD, -4); say(c, "Your cleaning,", P, 600, "#fff"); say(c, "one price.", P, 698, "#fff");
+    y = 1000; var all = short(d.total); type(c, 250, 800, HEAD, -7); say(c, all, P - 10, y, INK);
+    var end = P + c.measureText(all).width + 26; if (end < 700) { type(c, 46, 700, BODY); say(c, "a clean, all in", end, y - 66, INK); type(c, 42, 400, BODY); say(c, "about " + hoursText(d.hours), end, y - 10, SOFT); }
+    y += 84; type(c, 40, 400, BODY); y = para(c, "One invoice from Changeover Crew. We arrange the cleaner, check their right to work and insurance, and you deal with us.", P, y, full, 54, INK) + 18;
+    type(c, 36, 600, BODY); var n = function (s) { return s ? wrap(c, s, full - 262).length : 0; };
+    y = facts(c, y, P, full, [["For", d.to], ["Where", d.where, n(d.where)], ["Days", d.days, n(d.days)], ["Hoped-for start", d.first], ["What's cleaned", d.what, n(d.what)], ["Paying", d.pay], ["Quoted on", d.date]]) + 60;
+    var top = y; c.fillStyle = INK; c.fillRect(0, top, W, 1200); y += 104;
+    type(c, 68, 800, HEAD, -2); say(c, "Happy with that?", P, y, "#fff"); y += 74;
+    type(c, 39, 400, BODY); y = para(c, "Open the link we sent and tell us. Start date agreed once paperwork is in place.", P, y, full, 52, "rgba(255,255,255,.84)") + 30;
+    type(c, 40, 700, BODY); say(c, "hello@changeovercrew.co.uk", P, y, "#fff");
+    type(c, 32, 400, BODY); say(c, "Adrian Standage, trading as Changeover Crew. Not VAT registered.", P, y + 54, "rgba(255,255,255,.68)");
+    return y + 116;
+  }
+
   function invoice(c, d, img) {
-    var M = 44, X = M + 60, w = W - M * 2, iw = w - 120, b = d.bank || {}, L = d.cleans, one = L.length === 1, each = same(L, "fee");
-    var days = one ? "" : (each ? L.length + " x " + short(L[0].fee) + ": " : "") + L.map(function (x) { return x.short + (each ? "" : " " + short(x.fee)); }).join(", ") + ".";
-    var note = "This is our fee only. You pay your cleaner " + (same(L, "price") ? money(L[0].price) + (one ? "" : " a clean") : "their price") + " separately, on the day. If a clean doesn't happen, we refund its fee or move it to another clean, whichever you prefer.";
+    var M = 44, X = M + 60, w = W - M * 2, iw = w - 120, b = d.bank || {}, L = d.cleans, one = L.length === 1, F = d.full, k = F ? "total" : "fee", each = same(L, k);
+    var days = one ? "" : (each ? L.length + " x " + short(L[0][k]) + ": " : "") + L.map(function (x) { return x.short + (each ? "" : " " + short(x[k])); }).join(", ") + ".";
+    var note = F ? "We're not VAT registered, so no VAT is charged. Something not right? Tell us within 48 hours of the clean and we'll put it right." : "This is our fee only. You pay your cleaner " + (same(L, "price") ? money(L[0].price) + (one ? "" : " a clean") : "their price") + " separately, on the day. If a clean doesn't happen, we refund its fee or move it to another clean, whichever you prefer.";
     type(c, 37, 400, BODY); var more = days ? lines(c, days, iw) * 48 + 22 : 0;
     type(c, 36, 600, BODY); var at = d.addr ? wrap(c, d.addr, iw - 262).length : 0; if (at) more += 56 + at * 46;
     type(c, 31, 400, BODY); var own = b.addr ? lines(c, b.addr, iw) : 0;
@@ -114,8 +135,8 @@
     type(c, 94, 800, HEAD, -3); say(c, d.paid ? "Receipt" : "Invoice", X, 392, "#fff"); type(c, 48, 700, HEAD); say(c, d.ref, W - X, 390, "#fff", "right");
 
     var y = 672; type(c, 200, 800, HEAD, -5); say(c, money(d.fee), X - 8, y, INK);
-    type(c, 46, 700, BODY); say(c, d.paid ? "Paid, thank you" : "Due now, to confirm your booking" + (one ? "" : "s"), X, y + 76, RUST);
-    y = facts(c, y + 122, X, iw, [["Billed to", d.to], ["Address", d.addr, at], ["Clean at", same(L, "place") ? L[0].place : "Your places"], one ? ["Clean on", L[0].day] : [L.length + " cleans", L[0].short + " to " + L[L.length - 1].short], ["Invoice date", d.date]]) + 66;
+    fit(c, d.paid ? "Paid, thank you" : F ? "Total due. Please pay by " + d.due : "Due now, to confirm your booking" + (one ? "" : "s"), X, y + 76, iw, 46, 34, 700, BODY, RUST);
+    y = facts(c, y + 122, X, iw, [["Billed to", d.to], ["Address", d.addr, at], [F ? "Cleaning at" : "Clean at", same(L, "place") ? L[0].place : "Your places"], one ? ["Clean on", L[0].day] : [L.length + " cleans", L[0].short + " to " + L[L.length - 1].short], ["Invoice date", d.date]]) + 66;
     type(c, 37, 400, BODY);
     if (days) y = para(c, days, X, y, iw, 48, INK) + 22;
     para(c, note, X, y, iw, 48, SOFT);
@@ -138,10 +159,10 @@
   }
 
   function draw(d) {
-    return Promise.all([ready(), photo(d.kind === "invoice" ? "/img/bedroom.webp" : "/img/bed2.webp")]).then(function (r) {
+    return Promise.all([ready(), photo(d.full ? "/img/hall.webp" : d.kind === "invoice" ? "/img/bedroom.webp" : "/img/bed2.webp")]).then(function (r) {
       var big = document.createElement("canvas"), c = big.getContext("2d"); big.width = W * SCALE; big.height = 3200 * SCALE;
       c.scale(SCALE, SCALE); c.fillStyle = PAPER; c.fillRect(0, 0, W, 3200);
-      var h = Math.round((d.kind === "invoice" ? invoice : quote)(c, d, r[1]) * SCALE), out = document.createElement("canvas");
+      var h = Math.round((d.kind === "invoice" ? invoice : d.full ? fullQuote : quote)(c, d, r[1]) * SCALE), out = document.createElement("canvas");
       out.width = big.width; out.height = h; out.getContext("2d").drawImage(big, 0, 0); big.width = big.height = 0; return out;
     });
   }
