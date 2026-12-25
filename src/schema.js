@@ -3,7 +3,7 @@
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
 import { LATE } from "./full.js";
-const SCHEMA = "15";
+const SCHEMA = "16";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -26,7 +26,9 @@ const TABLES = [
   `quotes(id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT UNIQUE, to_name TEXT, place TEXT, day TEXT, hrs REAL, price REAL, fee REAL, free INTEGER DEFAULT 0, team_id INTEGER, status TEXT NOT NULL DEFAULT 'sent', email TEXT, job_id INTEGER, terms TEXT, why TEXT, seen_at TEXT, answered_at TEXT, created_at TEXT)`, // see src/quotes.js
   `areas(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, codes TEXT, towns TEXT, stage TEXT DEFAULT 'next', want_c INTEGER DEFAULT 5, want_h INTEGER DEFAULT 3, done TEXT DEFAULT '[]', created_at TEXT, opened_at TEXT)`,
   `news(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, at TEXT, kind TEXT, who INTEGER, note TEXT, day TEXT, ok INTEGER)`, // what happened to each clean, see src/news.js
-  `ticks(job_id INTEGER, k TEXT, fp TEXT, at TEXT, PRIMARY KEY(job_id,k,fp))` // steps ticked off by hand, and which reminders have been emailed, see src/plan.js
+  `ticks(job_id INTEGER, k TEXT, fp TEXT, at TEXT, PRIMARY KEY(job_id,k,fp))`, // steps ticked off by hand, and which reminders have been emailed, see src/plan.js
+  `outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, email TEXT, contact_id INTEGER, kind TEXT, subject TEXT, ok INTEGER)`, // every email to a host or cleaner, see src/outbox.js
+  `todos(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, note TEXT, due TEXT, go TEXT, made_at TEXT, done_at TEXT)` // things Adrian has to do, see src/todo.js
 ];
 const COLUMNS = {
   contacts: ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT", "rtw TEXT", "rtw_date TEXT", "rtw_how TEXT", "rtw_until TEXT", "rtw_by TEXT", "area TEXT", "bill_addr TEXT",
@@ -58,7 +60,8 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS inv_who ON invoices(contact_id)",
   "CREATE INDEX IF NOT EXISTS money_who ON money(contact_id,at)",
   "CREATE INDEX IF NOT EXISTS news_job ON news(job_id,id)",
-  "CREATE INDEX IF NOT EXISTS msgs_user ON crew_msgs(user_id,id)"
+  "CREATE INDEX IF NOT EXISTS msgs_user ON crew_msgs(user_id,id)",
+  "CREATE INDEX IF NOT EXISTS outbox_who ON outbox(contact_id,kind)"
 ];
 /* The money history writes itself: whenever a person's fee or paid total changes, here or in the back office, the difference is kept with its date.
    A correction shows as a minus. Rows stay when a person is erased, as amounts with no name. */

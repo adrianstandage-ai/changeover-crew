@@ -4,6 +4,7 @@
 import { json, clip } from "./worker.js";
 import { notifyUsers } from "./push.js";
 import { mail } from "./app.js";
+import { letterFor, SAMPLE_ASK } from "./need.js";
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const on = (name, when, kind, who = "NEW.team_id", note = "''") => `CREATE TRIGGER IF NOT EXISTS news_${name} AFTER ${when} BEGIN INSERT INTO news(job_id,at,kind,who,note,day) VALUES(NEW.id,${NOW},'${kind}',${who},${note},NEW.date); END`;
@@ -23,6 +24,7 @@ export const STORY = [
 const app = "https://changeovercrew.co.uk/app";
 const day = (d, l = "en") => new Date(d + "T12:00:00Z").toLocaleDateString({ ro: "ro-RO", it: "it-IT" }[l] || "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 export const MSGS = {
+  c_need: { to: "team", name: "What we still need from you", when: "The morning after they join, and once more a week later. Only if something's missing", whole: letterFor },
   h_booked: { to: "host", name: "We've got your booking", when: "Straight after a host books",
     en: j => [`We've got your booking: ${j.pname}`, `Thanks, your clean at ${j.pname} on ${day(j.date)}${j.more ? ` and ${j.more} more` : ""} is in.\n\nWe're finding your cleaner now. We'll tell you as soon as one says yes.`] },
   h_yes: { to: "host", name: "Your cleaner is confirmed", when: "When a cleaner says yes", push: false, // their phone already buzzes for this
@@ -47,8 +49,10 @@ export const MSGS = {
     it: j => [`Nuovi dettagli: ${j.pname}`, `L'host ha cambiato i dettagli per ${j.pname}, la tua pulizia di ${day(j.date, "it")}. Gli ospiti escono entro le ${j.checkout_time || "11:00"}.\n\nRileggi le note nell'app.`] }
 };
 const OPEN = { en: "Open the app: ", ro: "Deschide aplicația: ", it: "Apri l'app: " };
-const words = (k, j, lang) => { const [title, text] = (MSGS[k][lang] || MSGS[k].en)(j), l = MSGS[k][lang] ? lang : "en"; return { title, text: text + `\n\n${OPEN[l]}${app}\n\nChangeover Crew`, short: text.split("\n")[0] }; };
+const words = (k, j, lang) => { if (MSGS[k].whole) return MSGS[k].whole(SAMPLE_ASK, lang); const [title, text] = (MSGS[k][lang] || MSGS[k].en)(j), l = MSGS[k][lang] ? lang : "en"; return { title, text: text + `\n\n${OPEN[l]}${app}\n\nChangeover Crew`, short: text.split("\n")[0] }; };
 const switches = async env => { try { return JSON.parse(await env.DB.prepare("SELECT v FROM settings WHERE k='msgs'").first("v") || "{}"); } catch { return {}; } };
+
+export const isOn = async (env, k) => !!(await switches(env))[k];
 
 /* Puts a line in the story for messages already sent. List of {job_id, who, date, ok}. */
 export const told = (env, key, list) => { list = list.filter(x => x.job_id); return list.length ? env.DB.batch(list.map(x => env.DB.prepare(`INSERT INTO news(job_id,at,kind,who,note,day,ok) VALUES(?,${NOW},'told',?,?,?,?)`).bind(x.job_id, x.who ?? null, key, x.date || "", x.ok === undefined ? null : x.ok ? 1 : 0))) : null; };
@@ -75,6 +79,8 @@ export const tellAbout = async (env, key, ids) => { try { if (!(await switches(e
 /* The evening round: 5:30, 6:30 and 7:30 in London, up to 14 people a time (the free plan allows 50 outside calls a visit). */
 const EACH = 14, wall = t => { const [d, h] = new Date(t).toLocaleString("sv-SE", { timeZone: "Europe/London" }).split(" "); return { d, h: Number(h.slice(0, 2)), m: Number(h.slice(3, 5)) }; };
 export const evening = t => { const w = wall(t); return w.h >= 17 && w.h <= 19 && w.m >= 30; };
+/* When the "what we still need" emails go: 10:00 in London. */
+export const morning = t => { const w = wall(t); return w.h === 10 && w.m < 30; };
 export async function round(env, t = Date.now()) {
   const sw = await switches(env), T = wall(t).d, plus = n => new Date(Date.parse(T) + n * 864e5).toISOString().slice(0, 10), fresh = "NOT EXISTS(SELECT 1 FROM news n WHERE n.job_id=j.id AND n.kind='told' AND n.note=? AND n.who=u.id AND n.day=j.date)";
   const asks = {
@@ -92,7 +98,7 @@ export async function round(env, t = Date.now()) {
 /* ---------- the admin ---------- */
 const SAMPLE = { pname: "Seaview Flat", date: "2027-01-16", checkout_time: "11:00", next_checkin: "same day" };
 /* A test only ever goes to Adrian, and takes the same road as the real one, so it proves who it comes from. */
-const tryOut = (env, k) => { const w = words(k, SAMPLE, "en"); return mail(env, env.ADMIN_EMAIL, "Test: " + w.title, w.text, true); };
+const tryOut = (env, k) => { const w = words(k, SAMPLE, "en"); return mail(env, env.ADMIN_EMAIL, "Test: " + w.title, w.text, { like: true }); };
 /* Tests asked for from outside the admin: settings row `msgs_test`, a list of messages. Taken once, on the next half hour. */
 export async function queuedTests(env) {
   try {
@@ -121,7 +127,7 @@ export async function newsAdmin(env, p, req, url, body) {
     const d = await body(), text = clip(d.body, 1500), u = await env.DB.prepare("SELECT id,email,lang FROM users WHERE id=? AND off=0").bind(Number(d.user_id) || 0).first();
     if (!text) return json({ error: "Write a few words first" }, 400); if (!u) return json({ error: "They don't have the app" }, 404);
     await env.DB.batch([env.DB.prepare("INSERT INTO crew_msgs(user_id,body,at,us,seen) VALUES(?,?,?,1,0)").bind(u.id, text, new Date().toISOString()), env.DB.prepare("UPDATE crew_msgs SET seen=1 WHERE user_id=? AND us=0").bind(u.id)]);
-    const sent = await mail(env, u.email, u.lang === "ro" ? "Mesaj de la Adrian, Changeover Crew" : "A message from Adrian, Changeover Crew", `${text}\n\n${OPEN[u.lang] || OPEN.en}${app}`);
+    const sent = await mail(env, u.email, u.lang === "ro" ? "Mesaj de la Adrian, Changeover Crew" : "A message from Adrian, Changeover Crew", `${text}\n\n${OPEN[u.lang] || OPEN.en}${app}`, { kind: "you" });
     await notifyUsers(env, [{ id: u.id, title: u.lang === "ro" ? "Mesaj de la Adrian" : "Message from Adrian", body: text.slice(0, 120), tab: "msgs" }]);
     return json({ ok: true, sent });
   }

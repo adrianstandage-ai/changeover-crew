@@ -1,0 +1,94 @@
+/* Asking cleaners for what's missing, and the list of every email sent. Made-up people only. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { app, pair, PROFILE } from "./harness.mjs";
+const { letterFor, needsOf } = await import("../src/need.js");
+const TEN = (n = 0) => { let t = Date.parse(new Date(Date.now() + n * 864e5).toISOString().slice(0, 10) + "T10:00:00Z"); const h = Number(new Date(t).toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", hour12: false })); return t - (h - 10) * 36e5; };
+const HALF = { name: "Maria Test", phone: "07700900301", area: "RG21", avail: { mon: ["morning"] }, extra: "5-10", load: "some", rate1: "£45", rate2: "£60", ins: "yes", drives: "yes" };
+async function start() {
+  const S = await app(), p = await pair(S), A = body => ({ cookie: p.admin, body });
+  const add = (name, email, d, at = "2026-01-01T00:00:00Z") => { const id = S.db.prepare("INSERT INTO contacts(kind,status,name,email,phone,created_at) VALUES('cleaner','new',?,?,'07700900301',?)").run(name, email, at).lastInsertRowid; S.db.prepare("INSERT INTO profiles(contact_id,data,created_at) VALUES(?,?,?)").run(id, JSON.stringify(d), at); return Number(id); };
+  const row = async id => (await S.req("/api/admin/list", { cookie: p.admin })).j.rows.find(r => r.id === id), to = e => S.mails.filter(m => m.to === e);
+  const link = async id => { const m = /finish(\?c=[\w-]+)/.exec((await row(id)).nd.wa); return "/api/finish" + m[1]; };
+  return { S, p, A, add, row, to, link, on: () => S.req("/api/admin/app/msgs", A({ k: "c_need", on: true })) };
+}
+test("it knows what's missing, wherever they wrote it", () => {
+  assert.deepEqual(needsOf({ email: "a@b.c" }, HALF), ["insp", "hourly", "kit", "refs"]);
+  assert.deepEqual(needsOf({}, {}), ["email", "ins", "price", "hourly", "days", "kit", "drives", "refs"]);
+  for (const r of ["£15 an hour", "£24ph", "18h regular", "£25 p/h"]) assert.ok(!needsOf({ email: "a" }, { ...HALF, rate: r }).includes("hourly"), r);
+  assert.deepEqual(needsOf({ email: "a", kit: "yes", hourly: "18", chk_ins: "verified", chk_ref: "verified" }, HALF), []);
+  assert.ok(needsOf({ email: "a", chk_ins: "verified", ins: '{"until":"2020-01-01"}' }, HALF).includes("insp"), "a certificate that has run out is asked for again");
+});
+test("nothing goes to a cleaner until Adrian switches it on", async () => {
+  const { S, add, to } = await start(); add("Maria Test", "maria@example.test", HALF); await S.cron("*/30 * * * *", TEN()); assert.equal(to("maria@example.test").length, 0);
+});
+test("each cleaner is asked for their own gaps, twice at most, a week apart", async () => {
+  const { S, add, to, on } = await start(), M = "maria@example.test"; await on(); add("Maria Test", M, HALF); add("New Person", "new@example.test", HALF, new Date().toISOString()); add("No Email", "", HALF);
+  await S.cron("*/30 * * * *", TEN() + 30 * 60e3); assert.equal(to(M).length, 0, "only at ten"); const n = S.mails.length;
+  await S.cron("*/30 * * * *", TEN()); await S.cron("*/30 * * * *", TEN()); assert.equal(to(M).length, 1); assert.equal(to("new@example.test").length, 0, "they only joined today");
+  const m = to(M)[0]; assert.match(m.subject, /^Maria, here's what we need/); assert.match(m.body, /photo of your public liability/); assert.match(m.body, /own cleaning kit/); assert.doesNotMatch(m.body, /1 bed|whether you drive/i); assert.match(m.body, /\/finish\?c=\d+-\w{24}/); assert.ok(S.mails.slice(n).every(x => x.to !== ""));
+  const back = d => S.db.prepare("UPDATE outbox SET at=? WHERE kind='c_need'").run(new Date(Date.now() - d * 864e5).toISOString());
+  back(3); await S.cron("*/30 * * * *", TEN()); assert.equal(to(M).length, 1); back(8); await S.cron("*/30 * * * *", TEN()); assert.equal(to(M).length, 2); back(20); await S.cron("*/30 * * * *", TEN()); assert.equal(to(M).length, 2, "never a third time");
+});
+test("the link asks only for what's missing, saves it, and can't change anything else", async () => {
+  const { S, add, link, row } = await start(), id = add("Maria Test", "maria@example.test", HALF), u = await link(id);
+  const g = (await S.req(u)).j; assert.deepEqual([g.first, g.need], ["Maria", ["insp", "hourly", "kit", "refs"]]); assert.doesNotMatch(JSON.stringify(g), /07700|example\.test|£45/);
+  const r = (await S.req(u, { body: { rate1: "£1", email: "thief@example.test", ins: "no", inswho: "Acme", insuntil: "2027-06-01", hourly: "18", kit: "yes", refs: [{ n: "Ann", p: "07700900111" }] } })).j; assert.deepEqual([r.need, r.refs, r.told], [["insp", "refs"], 1, true]);
+  const x = await row(id); assert.deepEqual([x.email, x.pf.rate1, x.pf.ins, x.pf.hourly, x.kit, x.pf.r1n, x.nd.insq], ["maria@example.test", "£45", "yes", "18", "yes", "Ann", "Acme, ends 2027-06-01"]);
+  assert.match(S.mails.at(-1).subject, /Maria Test sent what was missing/); assert.equal(S.mails.at(-1).to, "boss@example.test");
+  assert.equal((await S.req(u, { body: { refs: [{ n: "Bo", p: "123" }] } })).status, 400); assert.equal((await S.req(u, { body: {} })).status, 400); await S.req(u, { body: { refs: [{ n: "Bo", p: "07700900112" }] } }); assert.deepEqual([(await row(id)).pf.r1n, (await row(id)).pf.r2n], ["Ann", "Bo"]);
+  for (const bad of ["/api/finish", "/api/finish?c=1-", "/api/finish?c=" + (id + 1) + "-" + u.split("-").at(-1)]) assert.equal((await S.req(bad)).status, 400);
+});
+test("an email can be added once, never one that belongs to someone else", async () => {
+  const { S, add, link, row } = await start(), id = add("Sam Test", "", {}), u = await link(id);
+  for (const e of ["clean@example.test", "host@example.test", "boss@example.test", "nope"]) assert.equal((await S.req(u, { body: { email: e } })).status, 400, e);
+  assert.equal((await S.req(u, { body: { email: "Sam@Example.test", ins: "soon", insby: "2027-01-10", rate1: "50", rate2: "70", avail: { mon: ["morning", "x"] }, drives: "no" } })).status, 200);
+  const x = await row(id); assert.deepEqual([x.email, x.pf.avail, x.nd.need, x.nd.insq], ["sam@example.test", { mon: ["morning"] }, ["ins", "hourly", "kit", "refs"], "Getting it by 2027-01-10"]);
+});
+test("what they've since said in the app counts, and is what gets updated", async () => {
+  const { S, add, row, link } = await start(), id = S.one("SELECT id FROM contacts WHERE lower(email)='clean@example.test'")?.id ?? add("Test Cleaner", "clean@example.test", {});
+  const uid = S.one("SELECT id FROM users WHERE email='clean@example.test'").id; if (!S.one("SELECT 1 x FROM profiles WHERE user_id=" + uid)) S.db.prepare("INSERT INTO profiles(user_id,data) VALUES(?,?)").run(uid, JSON.stringify({ ...PROFILE, rate2: "£60" }));
+  const need = (await row(id)).nd.need; assert.ok(!need.includes("days") && !need.includes("drives"), need.join());
+  await S.req(await link(id), { body: { kit: "yes" } }); assert.equal(JSON.parse(S.one("SELECT data FROM profiles WHERE user_id=" + uid).data).kit, "yes");
+});
+test("Adrian can ask one person by hand, once, and only Adrian", async () => {
+  const { S, p, A, add, to } = await start(), id = add("Maria Test", "maria@example.test", HALF), no = add("No Email", "", HALF);
+  for (const cookie of [undefined, p.host, p.team]) { assert.equal((await S.req("/api/admin/ask", { cookie, body: { id } })).status, 401); assert.equal((await S.req("/api/admin/app/sent", { cookie })).status, 401); }
+  assert.equal((await S.req("/api/admin/ask", A({ id }))).j.ok, true); assert.equal((await S.req("/api/admin/ask", A({ id }))).status, 409); assert.equal(to("maria@example.test").length, 1); assert.equal((await S.req("/api/admin/ask", A({ id: no }))).status, 400);
+});
+test("every email to a host or cleaner is listed, with no wording or codes, and goes when they're deleted", async () => {
+  const { S, p, A, add } = await start(), id = add("Maria Test", "maria@example.test", HALF), sent = async () => (await S.req("/api/admin/app/sent", { cookie: p.admin })).j.sent;
+  await S.req("/api/admin/ask", A({ id })); const l = await sent(); assert.deepEqual([l[0].name, l[0].kind, l[0].ok], ["Maria Test", "c_need_you", 1]); assert.ok(l.some(x => x.kind === "login")); assert.ok(l.every(x => x.email !== "boss@example.test"));
+  assert.equal(l.length, S.mails.filter(m => m.to !== "boss@example.test").length); assert.doesNotMatch(JSON.stringify(l), /\d{6}|finish\?c/);
+  assert.equal((await S.req("/api/admin/app", { cookie: p.admin })).j.sent.n, l.filter(x => !["login", "you", "c_need_you"].includes(x.kind)).length);
+  S.nomail = "clean@example.test"; await S.req("/api/admin/app/msg", A({ user_id: p.tid, body: "Hello" })); assert.deepEqual([(await sent())[0].ok, (await sent())[0].kind], [0, "you"]);
+  await S.req("/api/admin/delete", A({ id })); assert.ok((await sent()).every(x => x.email !== "maria@example.test"));
+});
+test("Adrian's morning list says who was emailed, first names only", async () => {
+  const { S, A, add } = await start(), id = add("Maria Test", "maria@example.test", HALF), { on } = { on: () => S.req("/api/admin/app/msgs", A({ k: "c_need", on: true })) }; await on(); await S.cron("*/30 * * * *", TEN()); assert.ok(id);
+  const m = await S.morning(); assert.ok(m.sent.some(x => /^Maria: Maria, here's what we need/.test(x))); assert.doesNotMatch(m.sent.join(), /example\.test|Maria Test/);
+});
+test("the Romanian version says the same, and the page has a Romanian line for everything", () => {
+  const x = { first: "Maria", need: ["email", "ins", "insp", "price", "hourly", "days", "kit", "drives", "refs"], refs: 1, link: "https://x.test/finish?c=1" };
+  for (const l of ["en", "ro"]) for (const w of [false, true]) { const t = letterFor(x, l, w); assert.equal(t.text.split("\n").filter(y => y.startsWith("- ")).length, 9); assert.ok(t.text.includes(x.link)); assert.doesNotMatch(t.title + t.text, /undefined|[şţ]/); }
+  assert.match(letterFor({ ...x, first: "there" }).title, /^Here's/);
+  const js = readFileSync(new URL("../public/finish.js", import.meta.url), "utf8"), RO = new Function("return {" + /var RO=\{([\s\S]*?)\};\nfunction T/.exec(js)[1] + "}")(), body = js.slice(js.indexOf("function E("));
+  const used = [...body.matchAll(/(?:T|sec|done|legend>)\("([^"]+)"/g), ...body.matchAll(/(?:box|money|pick)\([^,]+,"([^"]+)"/g), ...body.matchAll(/\["\w+","([^"]+)"\]/g), ...body.matchAll(/push\("([^"]+)"/g)].map(m => m[1]);
+  const errs = [...readFileSync(new URL("../src/need.js", import.meta.url), "utf8").split("export async function finishApi")[1].matchAll(/error: "([^"]+)"/g)].map(m => m[1]);
+  assert.ok(used.length > 30); assert.deepEqual([...new Set([...used, ...errs])].filter(w => !Object.hasOwn(RO, w)), []);
+});
+test("everyone Adrian picked is emailed once, whatever he taps", async () => {
+  const { S, p, A, add, to } = await start(), ids = ["a", "b", "c"].map(n => add(n.toUpperCase() + "nn Test", n + "@example.test", HALF)), no = add("No Email", "", HALF);
+  assert.equal((await S.req("/api/admin/ask", { cookie: p.team, body: { ids } })).status, 401); const r = (await S.req("/api/admin/ask", A({ ids: [...ids, ids[0], no, 999] }))).j; assert.deepEqual([r.sent, r.bad], [3, 0]);
+  assert.equal((await S.req("/api/admin/ask", A({ ids }))).j.sent, 0); for (const n of "abc") assert.equal(to(n + "@example.test").length, 1);
+});
+test("a to-do sits in Needs you, and the morning email nags until it's ticked", async () => {
+  const { S, p, A } = await start(), day = n => new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE", { timeZone: "Europe/London" }), list = async () => (await S.req("/api/admin/app", { cookie: p.admin })).j.todos, save = b => S.req("/api/admin/todo", A(b));
+  for (const cookie of [undefined, p.host, p.team]) assert.equal((await S.req("/api/admin/todo", { cookie, body: { title: "x", due: day(1) } })).status, 401);
+  assert.equal((await save({ title: "", due: day(1) })).status, 400); assert.equal((await save({ title: "Ring the insurer", due: "soon" })).status, 400);
+  const id = (await save({ title: "Ring the insurer", note: "Nobody can be sent an invoice until then.", due: day(2) })).j.id; assert.equal((await list())[0].title, "Ring the insurer");
+  assert.match((await S.morning()).soon.join(), /Ring the insurer\. By /); await save({ id, title: "Ring the insurer", note: "Nobody can be sent an invoice until then.", due: day(-1) });
+  for (let i = 0; i < 2; i++) { const m = await S.morning(); assert.match(m.late.join(), /Ring the insurer\. You were going to do this yesterday, and it still isn't done\. Why\? Nobody can be sent/); assert.equal(m.soon.length, 0); }
+  await save({ id, done: true }); assert.equal((await list()).length, 0); assert.equal((await S.morning()).late.length, 0); await save({ id, done: false }); assert.equal((await list()).length, 1); await save({ id, del: true }); assert.equal((await list()).length, 0); assert.equal((await save({ id, done: true })).status, 404);
+});

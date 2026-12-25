@@ -5,6 +5,8 @@ import { findCleans } from "./find.js";
 import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
 import { newsAdmin, tell, tellAbout, told } from "./news.js";
 import { crewMe, crewTalk, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
+import { noted, sentCount, sentList } from "./outbox.js";
+import { listTodos } from "./todo.js";
 import { areaAdmin } from "./areas.js";
 import { canWork, checksOf, NEED } from "./rtw.js";
 import { listQuotes, TERMS } from "./quotes.js";
@@ -31,8 +33,14 @@ const HOUR = 3600e3, MAX_PROPS = 50;
 /* Sends one email and says whether it was accepted.
    Ade's own emails always go through Cloudflare (free, his address is verified there), so his alerts and logins never depend on Resend.
    Everyone else needs the RESEND_API_KEY secret. Without it Cloudflare is tried, which only reaches other people on Workers Paid. */
-export async function mail(env, to, subject, text, likeTheirs) { // likeTheirs: send it the way a customer's goes, even to Ade
-  const viaResend = env.RESEND_API_KEY && (likeTheirs || String(to).toLowerCase() !== String(env.ADMIN_EMAIL).toLowerCase());
+/* like: send it the way a customer's goes, even to Ade. kind and unlisted: see src/outbox.js. */
+export async function mail(env, to, subject, text, { like, kind, unlisted } = {}) {
+  const ok = await post(env, to, subject, text, like);
+  if (!unlisted && String(to).toLowerCase() !== String(env.ADMIN_EMAIL).toLowerCase()) noted(to, subject, ok, kind);
+  return ok;
+}
+async function post(env, to, subject, text, like) {
+  const viaResend = env.RESEND_API_KEY && (like || String(to).toLowerCase() !== String(env.ADMIN_EMAIL).toLowerCase());
   try {
     if (!viaResend) { await sendMail(env, to, subject, text); return true; }
     const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
@@ -99,7 +107,7 @@ export async function tellTeams(env, list) {
     const open = u.lang === "ro" ? "Deschide aplicația: " : u.lang === "it" ? "Apri l'app: " : "Open the app: ";
     const ok = await mail(env, u.email, w(mine[0])[0], mine.map(x => `${w(x)[1]}: ${x.pname}, ${x.date}.${x.kind === "off" && late.has(x.id) ? " " + (STILL[u.lang] || STILL.en) : ""}`).join("\n") + `\n\n${open}${env.SITE_URL}/app`);
     await told(env, mine[0].kind, mine.map(x => ({ job_id: x.job_id || x.id, who: u.id, date: x.date, ok })));
-    alerts.push({ id: u.id, title: w(mine[0])[0], body: mine.length > 1 ? mine.length + ({ ro: " curățenii", it: " pulizie" }[u.lang] || " cleans") : `${mine[0].pname}, ${mine[0].date}`, tab: "cal" });
+    alerts.push({ id: u.id, title: w(mine[0])[0], body: mine.length > 1 ? mine.length + ({ ro: mine.length > 19 ? " de curățenii" : " curățenii", it: " pulizie" }[u.lang] || " cleans") : `${mine[0].pname}, ${mine[0].date}`, tab: "cal" });
   }
   await notifyUsers(env, alerts);
 }
@@ -218,7 +226,7 @@ export async function erasePerson(env, id) {
       ...["profiles", "team_off", "crew_msgs", "notice_rsp"].map(t => D.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id)), D.prepare("DELETE FROM users WHERE id=?").bind(u.id)
     ]);
   }
-  await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), ...(c.email ? [D.prepare("DELETE FROM quotes WHERE lower(email)=?").bind(c.email)] : []), D.prepare("UPDATE invoices SET bill_to='',bill_addr='',lines=(SELECT json_group_array(json_remove(l.value,'$.place','$.was.place')) FROM json_each(invoices.lines) l) WHERE contact_id=?").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
+  await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM outbox WHERE contact_id=? OR (?!='' AND email=?)").bind(id, c.email || "", c.email || ""), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), ...(c.email ? [D.prepare("DELETE FROM quotes WHERE lower(email)=?").bind(c.email)] : []), D.prepare("UPDATE invoices SET bill_to='',bill_addr='',lines=(SELECT json_group_array(json_remove(l.value,'$.place','$.was.place')) FROM json_each(invoices.lines) l) WHERE contact_id=?").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
 }
 
 /* Every clean a host asks for is made here: once, or on up to 12 days at a time. One row per day, always "requested".
@@ -297,7 +305,7 @@ export async function handleApp(env, req, url) {
     const link = `${env.SITE_URL}/app/verify?t=${t}`;
     const ul = u.lang || lang, ro = ul === "ro", itl = ul === "it";
     const sent = await mail(env, email, ro ? "Linkul tău de autentificare Changeover Crew" : itl ? "Il tuo link di accesso a Changeover Crew" : "Your Changeover Crew login link",
-      ro ? `Codul tău: ${code}\n\nScrie-l unde l-ai cerut. Sau apasă aici:\n${link}\n\nCodul și linkul expiră în 15 minute. Autentificarea nu: după ce intri, rămâi autentificat.` : itl ? `Il tuo codice: ${code}\n\nScrivilo dove l'hai chiesto. Oppure tocca qui:\n${link}\n\nIl codice e il link scadono dopo 15 minuti. L'accesso no: una volta entrato, resti dentro.` : `Your code: ${code}\n\nType it where you asked for it. Or tap this instead:\n${link}\n\nThe code and link run out in 15 minutes. Your login doesn't: once you're in, you stay in.`);
+      ro ? `Codul tău: ${code}\n\nScrie-l unde l-ai cerut. Sau apasă aici:\n${link}\n\nCodul și linkul expiră în 15 minute. Autentificarea nu: după ce intri, rămâi autentificat.` : itl ? `Il tuo codice: ${code}\n\nScrivilo dove l'hai chiesto. Oppure tocca qui:\n${link}\n\nIl codice e il link scadono dopo 15 minuti. L'accesso no: una volta entrato, resti dentro.` : `Your code: ${code}\n\nType it where you asked for it. Or tap this instead:\n${link}\n\nThe code and link run out in 15 minutes. Your login doesn't: once you're in, you stay in.`, { kind: "login" });
     return json({ ok: true, sent, ...(env.DEV_LINKS ? { link, code } : {}) });
   }
   /* The code from the same email. It signs in the app itself, which a link can't always do on an iPhone. Three tries per email. */
@@ -458,7 +466,7 @@ export async function appAdmin(env, req, url) {
   if (!p.startsWith("/api/admin/app")) return null;
   const body = async () => { try { return await req.json(); } catch { return {}; } };
   if (p === "/api/admin/app") {
-    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, quotes, news, cover] = await D.batch([
+    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, quotes, news, cover, sent, todos] = await D.batch([
       D.prepare("SELECT id,email,role,name,lang,terms,terms_on,fterms,fterms_on,sterms,sterms_on FROM users WHERE off=0 ORDER BY id"),
       D.prepare(`SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname, ${JOB_ROUTE} rt FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? OR (j.route='full' AND (j.status='done' OR ${OWED}) AND COALESCE(j.crew_paid,'')='') ORDER BY j.date LIMIT 2000`).bind(ahead(-60)),
       D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
@@ -467,14 +475,15 @@ export async function appAdmin(env, req, url) {
       cameIn(D), cameIn(D, london(), true),
       D.prepare("SELECT * FROM areas ORDER BY CASE stage WHEN 'open' THEN 0 WHEN 'on' THEN 1 ELSE 2 END, id"),
       listInvoices(env), strandedJobs(env), listQuotes(env),
-      D.prepare("SELECT n.id,n.job_id,n.at,n.kind,n.who,n.note,n.day,n.ok,p.name pname,j.date,u.name wname FROM news n JOIN jobs j ON j.id=n.job_id JOIN properties p ON p.id=j.property_id LEFT JOIN users u ON u.id=n.who ORDER BY n.id DESC LIMIT 80"), coverQuery(env)
+      D.prepare("SELECT n.id,n.job_id,n.at,n.kind,n.who,n.note,n.day,n.ok,p.name pname,j.date,u.name wname FROM news n JOIN jobs j ON j.id=n.job_id JOIN properties p ON p.id=j.property_id LEFT JOIN users u ON u.id=n.who ORDER BY n.id DESC LIMIT 80"), coverQuery(env), sentCount(env), listTodos(env)
     ]);
     const cv = coverRow(cover), lim = cv.lim ? big(cv.lim) : "£ (your insurance limit goes here)", soon = jobs.results.filter(j => j.rt === "full" && j.date >= today() && ["requested", "offered", "accepted"].includes(j.status)).slice(0, 300);
-    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results,
+    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results, sent: sent.results[0], todos: todos.results,
       cover: { ...cv, ready: isOn(cv), v: agreed(cv) }, gaps: await gapsFor(env, soon), plan: await planFor(env), full: { customer: customerTerms(lim, ""), cleaner: cleanerTerms(lim) } });
   }
   { const r = await areaAdmin(env, p, body); if (r) return r; }
   { const r = await newsAdmin(env, p, req, url, body); if (r) return r; }
+  if (p === "/api/admin/app/sent") return sentList(env);
   if (p === "/api/admin/app/cleans") return findCleans(env, url);
   if (p === "/api/admin/app/user") {
     const d = await body(); const email = clip(d.email, 200).toLowerCase();

@@ -28,3 +28,5 @@
   X-Robots-Tag: noindex, nofollow
 /skills*
   X-Robots-Tag: noindex, nofollow
+/finish*
+  X-Robots-Tag: noindex, nofollow

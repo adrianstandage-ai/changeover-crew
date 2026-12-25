@@ -38,3 +38,7 @@ body.fl{background:linear-gradient(#FBF7F0,#F4ECDF) fixed;padding-bottom:0}
 .fl .nav:not(.solid) .burger{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.45)}
 @media(min-width:760px){.sheet1{width:720px;margin:-38px auto 60px;border-radius:34px;padding-bottom:40px}.fbar{position:static;background:none;padding:10px 0 0}.tiles{grid-template-columns:repeat(2,1fr)}.fl.go .fh{padding-bottom:90px}}
 @media(prefers-reduced-motion:reduce){.st.on,.fh>img,.done,.done .tk,.done .tk .i{animation:none}.prog i:after{transition:none}}
+/* the "what we still need" page */
+.lgb{background:rgba(16,40,42,.55);color:#fff;border:1.5px solid rgba(255,255,255,.55);border-radius:999px;font:600 16px Figtree,sans-serif;padding:0 18px;min-height:48px;cursor:pointer}
+.fsec{padding:0 0 26px;margin:0 0 26px;border-bottom:1px solid var(--line)}.fsec:last-child{border:0;margin:0}.fsec h2{margin:0 0 6px}
+.fsec .sub{margin-bottom:14px}.fsec .duo{align-items:end}.pv{font-size:16px}#bx .done{outline:0}
