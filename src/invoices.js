@@ -54,7 +54,9 @@ export async function makeInvoice(env, d) {
   const k = hex(12), total = sum(lines);
   const [r] = await env.DB.batch([
     env.DB.prepare(`INSERT INTO invoices(contact_id,host_id,bill_to,bill_addr,status,total,lines,sent_on,k,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT ${taken(ids.length)} RETURNING *`).bind(who, jobs[0].host_id, jobs[0].name || email, addr, d.free ? "free" : "sent", total, JSON.stringify(lines), today(), k, now, now, ...ids),
-    env.DB.prepare("UPDATE contacts SET fee_due=ROUND(COALESCE(fee_due,0)+?,2),currency=COALESCE(NULLIF(currency,''),'GBP'),bill_addr=COALESCE(NULLIF(?,''),bill_addr),updated_at=? WHERE id=? AND EXISTS(SELECT 1 FROM invoices WHERE k=?)").bind(total, addr, now, who, k)
+    env.DB.prepare("UPDATE contacts SET fee_due=ROUND(COALESCE(fee_due,0)+?,2),currency=COALESCE(NULLIF(currency,''),'GBP'),bill_addr=COALESCE(NULLIF(?,''),bill_addr),updated_at=? WHERE id=? AND EXISTS(SELECT 1 FROM invoices WHERE k=?)").bind(total, addr, now, who, k),
+    // The price they confirmed goes on the clean, so the cleaner sees what they'll get and their earnings add up.
+    ...lines.filter(l => l.price > 0).map(l => env.DB.prepare("UPDATE jobs SET price=? WHERE id=? AND EXISTS(SELECT 1 FROM invoices WHERE k=?)").bind(l.price, l.job, k))
   ]);
   return r.results[0] ? json({ ok: true, invoice: shape(r.results[0]) }) : json({ error: "One of those cleans is already on an invoice." }, 409);
 }
@@ -87,7 +89,8 @@ export async function changeInvoice(env, d) {
   const k = hex(12), now = new Date().toISOString();
   const [r] = await env.DB.batch([
     env.DB.prepare(`UPDATE invoices SET status=?,told_on=${d.do === "notyet" || d.do === "unpaid" ? "NULL" : "told_on"},paid_on=?,total=?,lines=?,k=?,updated_at=? WHERE id=? AND k=?${free ? ` AND NOT ${taken(1)}` : ""} RETURNING *`).bind(status, paid_on ?? null, sum(lines), JSON.stringify(lines), k, now, row.id, row.k, ...(free ? [free] : [])),
-    env.DB.prepare("UPDATE contacts SET fee_due=ROUND(COALESCE(fee_due,0)+?,2),fee_paid=ROUND(COALESCE(fee_paid,0)+?,2),updated_at=? WHERE id=? AND (?!=0 OR ?!=0) AND EXISTS(SELECT 1 FROM invoices WHERE id=? AND k=?)").bind(due, got, now, row.contact_id, due, got, row.id, k)
+    env.DB.prepare("UPDATE contacts SET fee_due=ROUND(COALESCE(fee_due,0)+?,2),fee_paid=ROUND(COALESCE(fee_paid,0)+?,2),updated_at=? WHERE id=? AND (?!=0 OR ?!=0) AND EXISTS(SELECT 1 FROM invoices WHERE id=? AND k=?)").bind(due, got, now, row.contact_id, due, got, row.id, k),
+    ...(free && line.price > 0 ? [env.DB.prepare("UPDATE jobs SET price=COALESCE(price,?) WHERE id=? AND EXISTS(SELECT 1 FROM invoices WHERE id=? AND k=?)").bind(line.price, free, row.id, k)] : [])
   ]);
   if (r.results[0]) return json({ ok: true, invoice: shape(r.results[0]) });
   return free ? json({ error: "That clean already has its fee on an invoice." }, 409) : stale();
@@ -129,8 +132,10 @@ export async function sendInvoice(env, d) {
 /* What a host sees: what's to pay, what's paid, and how to pay it. */
 export async function hostInvoices(env, uid) {
   const l = (await env.DB.prepare("SELECT id,status,total,lines,sent_on,paid_on,mailed_on,told_on FROM invoices WHERE host_id=? AND status IN ('sent','paid','refunded') ORDER BY id DESC LIMIT 60").bind(uid).all()).results.map(shape);
+  // A clean cancelled after we billed it: they mustn't pay for it while Adrian sorts it out.
+  const gone = new Set((await env.DB.prepare("SELECT id FROM jobs WHERE host_id=? AND status='cancelled'").bind(uid).all()).results.map(j => j.id)), off = x => !x.state && gone.has(x.job);
   const pay = l.some(v => v.status === "sent" && v.mailed_on) ? await bankOf(env) : null;
-  return { list: l.map(v => ({ id: v.id, no: v.no, status: v.status, total: v.total, sent_on: v.sent_on, paid_on: v.paid_on, told: !!v.told_on, open: !!v.mailed_on, lines: v.lines.filter(x => x.state !== "off").map(x => ({ date: x.date, place: x.place, fee: x.fee, back: x.state === "refunded" })) })), pay: pay && { n: pay.n, s: pay.s, a: pay.a, link: pay.link } };
+  return { list: l.map(v => ({ id: v.id, no: v.no, status: v.status, total: v.total, sent_on: v.sent_on, paid_on: v.paid_on, told: !!v.told_on, open: !!v.mailed_on, lines: v.lines.filter(x => x.state !== "off").map(x => ({ date: x.date, place: x.place, fee: x.fee, back: x.state === "refunded", gone: off(x) })) })), pay: pay && { n: pay.n, s: pay.s, a: pay.a, link: pay.link } };
 }
 /* The host says they've paid. It only tells Adrian to look at the bank: he marks it paid. */
 export async function hostSaysPaid(env, u, d) {
