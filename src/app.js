@@ -233,8 +233,9 @@ async function feesOf(env, email) {
 }
 
 /* The host and the cleaner meet here: each sees the other's first name and number, so the cleaner can send their own invoice.
-   Only once the cleaner has said yes, the host has agreed our terms, and our fee for that clean is paid (or there isn't one). It goes again the week after.
+   Only once the cleaner has said yes, the host has agreed the terms that say so, and our fee for that clean is paid (or there isn't one). It goes again the week after.
    fee: paid, free, due (invoiced, not paid yet) or "" (not invoiced yet). */
+const SHARES = 4; // the first version of the host terms that says names and numbers are shared
 const firstOf = n => String(n || "").trim().split(/[\s@]+/)[0].slice(0, 40);
 async function meetings(env, where, uid) {
   const r = await env.DB.prepare(`SELECT j.id,h.name hname,t.name tname,h.terms,
@@ -242,7 +243,7 @@ async function meetings(env, where, uid) {
     (SELECT c.phone FROM contacts c WHERE c.kind='host' AND lower(trim(c.email))=h.email AND COALESCE(c.phone,'')!='' ORDER BY c.id DESC LIMIT 1) hphone,
     COALESCE((SELECT c.phone FROM contacts c WHERE c.kind='cleaner' AND lower(trim(c.email))=t.email AND COALESCE(c.phone,'')!='' ORDER BY c.id DESC LIMIT 1),(SELECT json_extract(p.data,'$.phone') FROM profiles p WHERE p.user_id=t.id AND json_valid(p.data) ORDER BY p.id DESC LIMIT 1)) tphone
     FROM jobs j JOIN users h ON h.id=j.host_id JOIN users t ON t.id=j.team_id WHERE ${where} AND j.status IN ('accepted','done') AND j.date>=?`).bind(uid, ahead(-7)).all();
-  return new Map(r.results.map(x => { const fee = { sent: "due", paid: "paid", free: "free" }[x.inv] || ""; return [x.id, { ...x, fee, met: !!x.terms && (fee === "paid" || fee === "free") }]; }));
+  return new Map(r.results.map(x => { const fee = { sent: "due", paid: "paid", free: "free" }[x.inv] || ""; return [x.id, { ...x, fee, met: Number(x.terms) >= SHARES && (fee === "paid" || fee === "free") }]; }));
 }
 
 /* ---------- public app API ---------- */
