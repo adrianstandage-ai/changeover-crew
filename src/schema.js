@@ -20,6 +20,7 @@ const TABLES = [
   `alerts(user_id INTEGER PRIMARY KEY, title TEXT, body TEXT, tab TEXT, at TEXT)`,
   `ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, item TEXT, status TEXT, note TEXT, updated_at TEXT)`,
   `money(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, kind TEXT, amount REAL, at TEXT)`, // kind 'fee' = we asked for it, 'paid' = it came in
+  `invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, host_id INTEGER, bill_to TEXT, status TEXT NOT NULL DEFAULT 'sent', total REAL, lines TEXT, sent_on TEXT, paid_on TEXT, k TEXT, created_at TEXT, updated_at TEXT)`, // see src/invoices.js
   `areas(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, codes TEXT, towns TEXT, stage TEXT DEFAULT 'next', want_c INTEGER DEFAULT 5, want_h INTEGER DEFAULT 3, done TEXT DEFAULT '[]', created_at TEXT, opened_at TEXT)`
 ];
 const COLUMNS = {
@@ -43,6 +44,7 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS prof_contact ON profiles(contact_id)",
   "CREATE INDEX IF NOT EXISTS push_user ON push_subs(user_id)",
   "CREATE INDEX IF NOT EXISTS rl_k ON rl(k,ts)",
+  "CREATE INDEX IF NOT EXISTS inv_who ON invoices(contact_id)",
   "CREATE INDEX IF NOT EXISTS money_who ON money(contact_id,at)"
 ];
 /* The money history writes itself: whenever a person's fee or paid total changes, here or in the back office, the difference is kept with its date.
