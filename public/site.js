@@ -30,12 +30,19 @@ fetch('/api/enquiry',{method:'POST',headers:{'content-type':'application/json'},
  if(r.ok){f.innerHTML='<div class="result" style="font-size:20px">'+T('Thank you. We have your details. We will reply as soon as we can.')+'</div>'}else{throw new Error(r.error||'x')}})
 .catch(function(er){btn.disabled=false;btn.textContent=old;var m=f.querySelector('.err')||f.appendChild(document.createElement('p'));m.className='err small';m.style.color='#c0392b';m.textContent=(er.message&&er.message!=='x'&&er.message!=='Failed to fetch')?er.message:T('Sorry, that did not send. Please try again in a moment.')})})});
 
+// which of our areas is a place in? The list comes from the app, the rules from areas.js
+var AR;window.CC_areas=function(){return AR||(AR=Promise.all([fetch('/api/areas').then(function(x){return x.json()}),new Promise(function(ok,no){var s=document.createElement('script');s.src='/areas.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})]).then(function(x){if(!x[0].ok)throw 0;return x[0].areas}).catch(function(e){AR=null;throw e}))};
+function hostArea(v,r){r.textContent='...';CC_areas().then(function(l){var a=CCA.all(v,l)[0],b=document.createElement('a');
+ r.textContent=T(!a?'Not there yet. Tell us about your place, it helps us pick where’s next.':a.stage==='open'?'Yes, we’re there.':'Good timing. We’re building the team there now.');
+ b.className='btn';b.href='/contact.html?area='+encodeURIComponent(v)+'&country=United%20Kingdom';b.textContent=T(!a?'Tell us where you are':a.stage==='open'?'Request a match':'Join the list');r.appendChild(b)}).catch(function(){r.textContent=T('Sorry, that did not work. Please try again.')})}
+var af=document.getElementById('af');af&&af.addEventListener('submit',function(e){e.preventDefault();var v=af.querySelector('input').value.trim(),r=document.getElementById('ar');if(v.length<2)r.textContent=T('Type a town or postcode.');else hostArea(v,r)});
+
 // area coverage checker: buttons with .covbtn (data-role host|cleaner)
 (function(){var m;function open(role){close();m=document.createElement('div');m.className='covm';
 m.innerHTML='<div class="covc" role="dialog"><button class="covx" type="button" aria-label="'+T('Close')+'">×</button><h2>'+T(role==='cleaner'?'Are hosts looking near you?':'Is my area covered?')+'</h2><label>'+T('Town or postcode')+'<input id="cq" autocomplete="off" maxlength="40"></label><label>'+T('Country')+'<select id="cc"><option value="uk">United Kingdom</option><option value="ro">Romania</option><option value="it">Italy</option><option value="">Other</option></select></label><button class="btn" id="cgo" type="button">'+T('Check')+'</button><p class="covr" id="cr" aria-live="polite"></p></div>';
 document.body.appendChild(m);var q=m.querySelector('#cq'),c=m.querySelector('#cc'),r=m.querySelector('#cr');q.focus();
 m.querySelector('.covx').onclick=close;m.onclick=function(e){if(e.target===m)close()};
-function go(){var v=q.value.trim();if(v.length<2){r.textContent=T('Type a town or postcode.');return}r.textContent='...';
+function go(){var v=q.value.trim();if(v.length<2){r.textContent=T('Type a town or postcode.');return}if(role!=='cleaner'&&c.value==='uk')return hostArea(v,r);r.textContent='...';
 fetch('/api/coverage?role='+role+'&c='+encodeURIComponent(c.value)+'&q='+encodeURIComponent(v)).then(function(x){return x.json()}).then(function(d){
  if(!d.ok){r.textContent=T(d.error||'Sorry, that did not work. Please try again.');return}
  var area=encodeURIComponent(v),co=encodeURIComponent(c.options[c.selectedIndex].text),msg,href,lab;

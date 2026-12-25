@@ -46,3 +46,11 @@ test("money in is split by person, so it can be split by area", async () => {
   for (const [id, n] of [[1, 6], [1, 4], [2, 99], [3, 7]]) S.db.prepare("INSERT INTO money(contact_id,kind,amount,at) VALUES(?,'paid',?,?)").run(id, n, now);
   const j = (await S.req("/api/admin/app", { cookie })).j; assert.deepEqual(j.cameBy, [{ id: 1, month: 10, year: 10 }, { id: 3, month: 7, year: 7 }]); assert.equal(j.came.month, 17);
 });
+test("a running area gets its own page and sitemap line, a planned one doesn't", async () => {
+  const shell = '<title>Old</title><meta name="description" content="Old"><link rel="stylesheet" href="style.css"><section>old</section><footer><a href="faq.html">Q</a></footer>';
+  const S = await app({ vars: { ASSETS: { fetch: r => new Response(r.url.endsWith(".xml") ? "<urlset></urlset>" : shell) } } }), cookie = await S.admin(), get = async s => S.req("/areas/" + s), post = body => S.req("/api/admin/app/area", { cookie, body });
+  const b = await get("basingstoke"); assert.equal(b.status, 200); assert.match(b.text, /cleaners in Basingstoke/); assert.match(b.text, /RG21 to RG29/); assert.match(b.text, /Join the list/); assert.match(b.text, /href="\/style\.css"/); assert.match(b.text, /href="\/faq\.html"/); assert.doesNotMatch(b.text, />old<|Old/);
+  for (const s of ["winchester", "nowhere", ""]) { const r = await get(s); assert.equal(r.status, 302); assert.doesNotMatch(r.text, /Winchester/); }
+  await post({ name: "Bath & <b>Wells", codes: "BA1-5", stage: "open" }); const w = await get("bath-b-wells"); assert.equal(w.status, 200); assert.doesNotMatch(w.text, /<b>Wells/); assert.match(w.text, /Get a cleaner/);
+  const m = (await S.req("/sitemap.xml")).text; assert.match(m, /areas\/basingstoke</); assert.match(m, /areas\/bath-b-wells</); assert.doesNotMatch(m, /winchester/);
+});
