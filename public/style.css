@@ -147,7 +147,6 @@ footer .cols{display:grid;gap:30px;grid-template-columns:repeat(auto-fit,minmax(
 .ticks li:before{content:"✓";color:var(--coral);margin-right:8px;font-weight:700}
 .fine{margin-top:14px;font-size:13px;opacity:.75}
 .fine a{color:#fff}
-body:has(.hero.one) .sticky{display:none}
 @media(max-height:720px){.hero.one .in{padding:70px 0 12px}}
 @media(max-height:620px){.hero.one .in{padding-top:80px}.ticks{display:none}}
 .ltog{background:transparent;border:1.5px solid currentColor;color:inherit;border-radius:30px;padding:0 14px;height:44px;font:700 14px Figtree,sans-serif;cursor:pointer;margin-right:4px}
@@ -163,3 +162,47 @@ body:has(.hero.one) .sticky{display:none}
 @media(min-width:600px){.covm{align-items:center}.covc{border-radius:24px}}
 .ltog{white-space:nowrap;padding:0 10px;font-size:13px}
 .ltog{display:none!important}
+
+/* ---- 25 Dec: longer home page, photo tops on inner pages, ruled lists instead of white cards ---- */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.day,.cost,.chx,.area,.keep{padding:0}
+.day{height:470svh;background:var(--ink);color:#fff}
+.dst{position:sticky;top:0;height:100svh;min-height:520px;overflow:hidden}
+.dst>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dst:after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(16,40,42,.62),rgba(16,40,42,.08) 38%,rgba(16,40,42,.12) 52%,rgba(16,40,42,.9))}
+.clk{position:absolute;z-index:2;left:50%;width:min(1120px,92vw);transform:translateX(-50%);top:108px}
+.clk b{display:block;font:700 clamp(104px,33vw,260px)/.84 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.065em;font-variant-numeric:tabular-nums;margin-left:-.03em}
+.clk .bar{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.3);margin-top:22px;overflow:hidden}.clk .bar i{display:block;height:100%;background:var(--coral);transform-origin:0 0;transform:scaleX(0)}
+.dtx{position:absolute;z-index:2;left:0;right:0;bottom:calc(104px + env(safe-area-inset-bottom));height:0}
+.dtx>div{position:absolute;left:0;right:0;bottom:0;opacity:0;transform:translateY(22px);transition:opacity .3s,transform .45s}.dtx>.on{opacity:1;transform:none}
+.dtx h2{font-size:clamp(44px,12.4vw,104px);line-height:.96}.dtx p{font-size:21px;margin-top:10px}
+.cost{background:var(--coral);color:var(--ink)}.cost .wrap{padding:92px 0 96px}
+.cost h2,.chx h2,.area h2,.keep h2{font-size:clamp(40px,11.4vw,82px);line-height:.98;max-width:11ch}
+.big{font:700 clamp(150px,49vw,330px)/.8 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.075em;margin:34px 0 18px -.05em;font-variant-numeric:tabular-nums}.bs{font:700 26px/1.1 "Bricolage Grotesque",system-ui,sans-serif}
+.cost label{display:block;font-weight:700;font-size:21px;margin-top:40px}.cost dl{border-top:3px solid;margin:18px 0 22px}.cost dl div{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding:14px 0;border-bottom:1.5px solid rgba(16,40,42,.3);font-weight:600;font-size:19px}.cost dd{font:700 32px/1 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.03em}.cost p+p{margin-top:12px}.cost .ex{font-size:16px}
+.cost input{-webkit-appearance:none;appearance:none;width:100%;height:60px;padding:0;border:0;background:none;margin:4px 0;touch-action:pan-y;cursor:pointer}
+.cost input::-webkit-slider-runnable-track{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--ink) var(--v,30%),rgba(255,255,255,.55) var(--v,30%))}
+.cost input::-webkit-slider-thumb{-webkit-appearance:none;width:50px;height:50px;margin-top:-18px;border-radius:50%;background:#fff;border:6px solid var(--ink);box-shadow:0 8px 20px rgba(16,40,42,.35)}
+.cost input::-moz-range-track{height:14px;border-radius:7px;background:rgba(255,255,255,.55)}.cost input::-moz-range-progress{height:14px;border-radius:7px;background:var(--ink)}.cost input::-moz-range-thumb{width:38px;height:38px;border-radius:50%;background:#fff;border:6px solid var(--ink)}
+.chx .wrap{padding:96px 0}.chx ol,.kinds{list-style:none;border-top:3px solid;margin:34px 0 34px;padding:0}.chx li{padding:20px 0;border-bottom:1.5px solid var(--line);display:grid;gap:4px}.chx b{font:700 clamp(28px,7.6vw,46px)/1.05 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.03em}.chx span{font-size:19px;color:#3b5658}
+.sick{min-height:88svh;place-items:end start;text-align:left;padding:0 0 64px}.sick .wrap{max-width:none;width:min(1120px,92vw);margin:0 auto}.sick:after{background:linear-gradient(rgba(16,40,42,0) 24%,rgba(16,40,42,.92))}.sick h2{font-size:clamp(42px,11.6vw,88px);max-width:9ch}.sick p{margin:16px 0 24px;max-width:27em}.sick .par img{object-position:50% 20%}
+.area{background:var(--ink);color:#fff}.area .wrap{padding:96px 0}.area p{font-size:20px;margin-top:16px;max-width:28em;color:rgba(255,255,255,.85)}.area form{display:grid;gap:12px;margin-top:28px;max-width:620px}.area form input{height:76px;border:0;border-radius:38px;padding:0 28px;font:700 24px "Bricolage Grotesque",system-ui,sans-serif}.area form .btn{justify-content:center;min-height:68px;font-size:20px}.area .ar{font:700 26px/1.2 "Bricolage Grotesque",system-ui,sans-serif;color:#fff;margin-top:26px}.area .ar:empty{display:none}.ar .btn{display:flex;width:fit-content;margin-top:18px;font-family:"Figtree",sans-serif}
+.keep{background:var(--coral);color:var(--ink)}.keep .wrap{padding:92px 0 0}.keep p{font-size:21px;margin:16px 0 26px;max-width:24em}.keep video{display:block;width:min(420px,100%);height:auto;margin:10px auto 0;-webkit-mask:linear-gradient(#0000,#000 12%);mask:linear-gradient(#0000,#000 12%)}
+html[lang=ro] .keep video,html[lang=it] .keep video{display:none}
+/* inner pages: a photo behind the title. Set it with style="--ph:url(...)" */
+.page-hero{position:relative;min-height:74svh;display:flex;align-items:flex-end;padding:170px 0 46px;isolation:isolate;overflow:hidden}
+.page-hero:before{content:"";position:absolute;inset:0;z-index:-2;background:var(--ph,none) var(--pp,50% 40%)/cover}
+.page-hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(rgba(16,40,42,.6),rgba(16,40,42,.14) 26%,rgba(16,40,42,.66) 58%,rgba(16,40,42,.95))}
+.page-hero h1{font-size:clamp(44px,12.2vw,96px)!important;line-height:.98;max-width:12ch}
+.page-hero .wrap{width:min(1120px,92vw)}
+section>.wrap h2{font-size:clamp(36px,9.6vw,62px)}section>.wrap .pp h2{font-size:clamp(30px,7vw,46px)}
+.tick{gap:0!important;border-top:3px solid var(--ink)}.tick li{padding:17px 0 17px 42px;border-bottom:1.5px solid var(--line);font-size:19px}.tick li:before{top:18px;background-color:transparent;left:-2px;background-size:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F2663F' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E")}
+.timeline{border-top:3px solid var(--ink)}.timeline div{grid-template-columns:84px 1fr;padding:24px 0}.timeline b{font-size:84px;line-height:.8;letter-spacing:-.06em}.timeline h3{font-size:clamp(26px,6.8vw,36px)}
+summary{font-size:clamp(23px,6vw,30px);letter-spacing:-.02em;line-height:1.15}
+@media(min-width:860px){.cg,.kg{display:grid;grid-template-columns:1fr 1fr;gap:70px;align-items:center}.cost label{margin-top:0}.big{font-size:260px}.area form{grid-template-columns:1fr auto}.area form .btn{min-height:76px;padding:0 40px}.chx li{grid-template-columns:1fr 1fr;align-items:baseline}.keep video{width:380px;margin-top:-40px}.sick .par img{object-position:50% 28%}}
+@media(max-width:860px){.sticky{padding-bottom:env(safe-area-inset-bottom)}}
+.sticky .btn{background:var(--ink);box-shadow:0 0 0 1.5px rgba(255,255,255,.28),0 14px 34px rgba(16,40,42,.4)}
+button.btn{font-family:inherit}
+.fine{font-size:15px}
+@media(max-width:700px){.hero.one{align-items:flex-end}.hero.one .in{padding:120px 0 34px}.hero.one h1{font-size:clamp(42px,12.4vw,64px);line-height:.98}.hero.one .line,.hero.one .line span{display:inline;transform:none;animation:none}.hero.one .row{gap:10px}.hero.one .row .btn{padding:0 20px;font-size:17px}.hero.one .lead{font-size:19px}}
+.hero.one:after{background:linear-gradient(rgba(16,40,42,.62),rgba(16,40,42,.4) 30%,rgba(16,40,42,.7) 60%,rgba(16,40,42,.94))}
