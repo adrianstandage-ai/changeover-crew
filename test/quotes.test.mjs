@@ -23,6 +23,12 @@ test("a host opens the link, says yes once, and everything is booked", async () 
   await S.req("/api/admin/app/assign", { cookie: p.admin, body: { job_id: j.id, team_id: p.tid } }); await S.req("/api/app/team/respond", { cookie: p.team, body: { id: j.id, accept: true } });
   assert.equal((await S.req("/api/admin/invoice", { cookie: p.admin, body: { jobs: [{ id: j.id, price: j.price }] } })).j.invoice.total, 7);
 });
+test("when the email to the host can't go, the page and Adrian both hear about it", async () => {
+  const S = await app(), p = await pair(S), ok = (await make(S, p)).j.quote.t; assert.equal((await say(S, ok)).j.mailed, true); assert.doesNotMatch(S.mails.at(-1).body, /didn't go/);
+  const t = (await make(S, p, { to: "Sam Reed", place: "Brook Barn", day: day(6) })).j.quote.t; S.nomail = "sam@example.test";
+  const r = await say(S, t, { name: "Sam Reed", place: "Brook Barn", email: "sam@example.test" }); assert.equal(r.status, 200); assert.equal(r.j.mailed, false);
+  assert.match(S.mails.at(-1).body, /Our email to them didn't go/); assert.equal(S.one("SELECT status s FROM quotes ORDER BY id DESC LIMIT 1").s, "yes");
+});
 test("saying yes never signs anyone in, takes over a cleaner's login or brings back removed access", async () => {
   const S = await app(), p = await pair(S), t = (await make(S, p)).j.quote.t;
   assert.equal((await say(S, t, { email: "clean@example.test" })).j.at, "email"); assert.equal(S.one("SELECT status s FROM quotes").s, "sent");
