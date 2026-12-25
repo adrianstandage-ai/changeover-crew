@@ -2,12 +2,14 @@ function ctry(s) { s = String(s || "").toLowerCase().trim(); if (!s) return ""; 
 /* Changeover Crew: enquiry form + small CRM (D1) + passwordless admin login (magic link by email).
    Bindings: DB (D1), MAIL (send_email, one verified destination = the owner), ASSETS (static site). */
 import { EmailMessage } from "cloudflare:email";
+export { Plan } from "./plan.js";
 import { adminHtml } from "./admin.js";
 import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
 import { publicAreas } from "./areas.js";
 import { evening, round } from "./news.js";
 import { areaPage, sitemap } from "./areapage.js";
+import { complain, routine, tick } from "./plan.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
 import { quoteApi, quoteHtml, quoteOff, saveQuote } from "./quotes.js";
 import { saveCover, saveIns, saveRoute, crewPaid, holdJob, setLate } from "./full.js";
@@ -130,7 +132,11 @@ export default {
   // daily nudge: anyone with a follow-up date today or earlier who isn't won/lost
   async scheduled(event, env) {
     await ensure(env);
-    if (event.cron === "*/30 * * * *") { await (evening(event.scheduledTime || Date.now()) ? round(env) : syncAll(env)); return; }
+    if (event.cron === "*/30 * * * *") {
+      if (!evening(event.scheduledTime || Date.now())) { await syncAll(env); return; }
+      await round(env); await nag(env); return;
+    }
+    await nag(env);
     const today = new Date().toISOString().slice(0, 10);
     let saved = true; try { await backup(env); } catch (e) { saved = false; console.error("Backup failed:", e && e.message); }
     // "extras": the back office's 7:45 email lists who to follow up and who's new, so this one only goes for what that can't see.
@@ -142,11 +148,16 @@ export default {
     const incs = inc.results.filter(u => { let d = null; try { d = u.pd ? JSON.parse(u.pd) : null; } catch { /* none */ } return !profileComplete(d); });
     const rtw = await rtwNotes(env, today);
     const news = all ? fresh.c : 0;
-    if (!n.length && !news && !incs.length && !rtw.length && saved) return;
-    await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${[!saved && "backup didn't save", all && `${n.length} to follow up, ${news} new`, rtw.length && `${rtw.length} right to work to check`, incs.length && `${incs.length} ${incs.length === 1 ? "profile" : "profiles"} unfinished`].filter(Boolean).join(", ")}`,
-      (saved ? "" : "Today's backup did NOT save. Please tell Claude.\n\n") + (rtw.length ? "Right to work, please check:\n" + rtw.join("\n") + "\n\n" : "") + (incs.length ? "Cleaners who have not finished their app profile:\n" + incs.map(u => `- ${u.name || u.email}`).join("\n") + "\n\n" : "") + (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (news ? `${news} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
+    // Until the back office puts the planning in its own morning email, it goes in this one.
+    let plan = { late: [], soon: [] }; if (env.PLAN_EMAIL !== "office") try { plan = await routine(env); } catch (e) { console.error("Plan not read:", e && e.message); }
+    if (!n.length && !news && !incs.length && !rtw.length && !plan.late.length && !plan.soon.length && saved) return;
+    await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${[!saved && "backup didn't save", plan.late.length && `${plan.late.length} late`, plan.soon.length && `${plan.soon.length} to sort this week`, all && `${n.length} to follow up, ${news} new`, rtw.length && `${rtw.length} right to work to check`, incs.length && `${incs.length} ${incs.length === 1 ? "profile" : "profiles"} unfinished`].filter(Boolean).join(", ")}`,
+      (saved ? "" : "Today's backup did NOT save. Please tell Claude.\n\n") + (plan.late.length ? "LATE, and you haven't done it yet:\n\n" + plan.late.map(x => "- " + x).join("\n\n") + "\n\n" : "") + (plan.soon.length ? "To sort in the next week:\n" + plan.soon.map(x => "- " + x).join("\n") + "\n\n" : "") + (rtw.length ? "Right to work, please check:\n" + rtw.join("\n") + "\n\n" : "") + (incs.length ? "Cleaners who have not finished their app profile:\n" + incs.map(u => `- ${u.name || u.email}`).join("\n") + "\n\n" : "") + (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (news ? `${news} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
   }
 };
+
+/* A reminder that fails must never stop the backup or the messages. */
+const nag = async env => { try { await complain(env); } catch (e) { console.error("Reminder not sent:", e && e.message); } };
 
 const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/msgs"];
 async function route(req, env, url, p) {
@@ -315,6 +326,7 @@ async function route(req, env, url, p) {
     if (p === "/api/admin/ins" && req.method === "POST") return saveIns(env, await req.json());
     if (p === "/api/admin/crewpaid" && req.method === "POST") return crewPaid(env, await req.json());
     if (p === "/api/admin/late" && req.method === "POST") return setLate(env, await req.json(), tellTeams);
+    if (p === "/api/admin/tick" && req.method === "POST") return tick(env, await req.json());
     if (p === "/api/admin/hold" && req.method === "POST") return holdJob(env, await req.json());
     if (p === "/api/admin/quote" && req.method === "POST") return saveQuote(env, await req.json(), feeFor);
     if (p === "/api/admin/quote/off" && req.method === "POST") return quoteOff(env, await req.json());

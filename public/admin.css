@@ -137,3 +137,13 @@
 .mn.m0{margin-top:0}.abt h3{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.abt ul{margin:12px 0 0}.abt ul li{color:var(--ink);align-items:flex-start}.abt li .i{flex:none;color:var(--ok)}.abt .b2{margin-top:14px}
 .tabs-b button{position:relative}.tabs-b u{position:absolute;top:3px;left:50%;margin-left:6px;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--coral2);color:#fff;font:700 14px/22px Figtree,sans-serif;text-decoration:none}
 @media(max-width:374px){.ac.ac2 .b2{font-size:16px;padding:10px 8px}.ac.ac2 .i{display:none}.tabs-b button{font-size:12.5px}.tri b{font-size:19px}.tri b.s{font-size:13.5px}.cks,.tri{gap:5px}.cks b,.cks span{font-size:13px}.gl{padding:14px!important}}
+/* planning ahead: one clean, and the steps to tick off */
+.ndj.lt{background:#ffd9cc}.ndj.lt b{background:#b3321b}
+.h3n{display:flex;align-items:baseline;gap:8px;margin:22px 0 10px;font:700 21px/1.2 "Bricolage Grotesque",system-ui,sans-serif}.h3n small{font:600 16px Figtree,sans-serif;color:var(--soft)}.h3n.lt{color:#b3321b}.h3n.lt small{color:#b3321b}
+.whyl{margin:12px 0 2px;font-size:16.5px;line-height:1.45;color:#a03c1c;font-weight:600}
+.stp{display:flex;gap:13px;align-items:center;padding:10px 0;border-top:1px solid #eee6d8}.pln .top{padding-bottom:14px}.whyl+.stp{border-top:0}.plb h3+.stp{border-top:0}
+.stp>div{flex:1;min-width:0;overflow-wrap:anywhere}.stp b{display:block;font:700 18px/1.3 Figtree,sans-serif}.stp span{font-size:16px;line-height:1.35;color:var(--soft)}.stp em{font-style:normal;font-weight:600}.stp.lt em{color:#b3321b}
+.bxk{flex:none;display:grid;place-items:center;width:48px;height:48px;padding:0;border:2px solid #cfc6b3;border-radius:16px;background:#fff;color:#cfc6b3}button.bxk{cursor:pointer}.bxk .i{width:24px;height:24px}
+.stp.lt .bxk{border-color:#b3321b;color:#e7a493}span.bxk{border-color:transparent;background:#fff0c4;color:#735500}.stp.lt span.bxk{background:#ffe6dc;color:#b3321b;border-color:transparent}.stp.ok .bxk{background:var(--okbg);border-color:transparent;color:var(--ok)}.stp.wt .bxk{background:none;border:2px dashed #d3cbb9}.stp.ok b,.stp.wt b{font-weight:600;color:var(--soft)}
+.plb .ac{margin:2px 0 12px}
+.plb .whyl+.ac{margin-top:12px}.pln .whyl{margin-top:0}button.bxk.sure{background:var(--ink);border-color:var(--ink);color:#fff}

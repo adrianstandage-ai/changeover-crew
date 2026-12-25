@@ -1,5 +1,6 @@
 /* Changeover Crew app: hosts + cleaning teams. Properties, jobs, iCal sync, team days off.
    Auth: emailed link per user, cookie cc_u = uid.exp.sig. Emails to non-admin people need RESEND_API_KEY (else only the owner gets email). */
+import { planFor } from "./plan.js";
 import { findCleans } from "./find.js";
 import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
 import { newsAdmin, tell, tellAbout, told } from "./news.js";
@@ -470,7 +471,7 @@ export async function appAdmin(env, req, url) {
     ]);
     const cv = coverRow(cover), lim = cv.lim ? big(cv.lim) : "£ (your insurance limit goes here)", soon = jobs.results.filter(j => j.rt === "full" && j.date >= today() && ["requested", "offered", "accepted"].includes(j.status)).slice(0, 300);
     return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results,
-      cover: { ...cv, ready: isOn(cv), v: agreed(cv) }, gaps: await gapsFor(env, soon), full: { customer: customerTerms(lim, ""), cleaner: cleanerTerms(lim) } });
+      cover: { ...cv, ready: isOn(cv), v: agreed(cv) }, gaps: await gapsFor(env, soon), plan: await planFor(env), full: { customer: customerTerms(lim, ""), cleaner: cleanerTerms(lim) } });
   }
   { const r = await areaAdmin(env, p, body); if (r) return r; }
   { const r = await newsAdmin(env, p, req, url, body); if (r) return r; }
