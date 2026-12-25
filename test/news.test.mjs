@@ -75,3 +75,10 @@ test("messages go both ways and each person only sees their own", async () => {
   await S.req("/api/app/msg/seen", { cookie: p.team, body: {} }); assert.equal(S.one("SELECT seen FROM crew_msgs WHERE us=1").seen, 0); await S.req("/api/app/msg/seen", { cookie: p.host, body: {} }); assert.equal(S.one("SELECT seen FROM crew_msgs WHERE us=1").seen, 1);
   assert.deepEqual((await crew()).map(m => m.seen), [1, 0, 1]); assert.equal((await S.req("/api/admin/app/msg", A({ user_id: 999, body: "x" }))).status, 404); assert.equal((await S.req("/api/admin/app/msg", A({ user_id: uid, body: " " }))).status, 400);
 });
+test("a queued test goes to Adrian once, the same way a cleaner's email does", async () => {
+  const S = await app({ vars: { RESEND_API_KEY: "k" } }); await S.req("/api/health"); await S.cron(); const real = globalThis.fetch, sent = [];
+  globalThis.fetch = async (u, o) => (String(u).includes("resend") ? (sent.push(JSON.parse(o.body)), new Response("{}")) : real(u, o));
+  S.db.prepare("INSERT INTO settings(k,v) VALUES('msgs_test','[\"c_day\",\"c_wait\",\"nope\"]')").run(); await S.cron(); await S.cron(); globalThis.fetch = real;
+  assert.deepEqual(sent.map(m => m.to[0]), ["boss@example.test", "boss@example.test"]); assert.ok(sent.every(m => /^Changeover Crew.*<.+>$/.test(m.from) && /^Test: /.test(m.subject)));
+  assert.deepEqual(JSON.parse(S.one("SELECT v FROM settings WHERE k='msgs_tested'").v).out, { c_day: true, c_wait: true }); assert.equal(S.one("SELECT COUNT(*) n FROM settings WHERE k='msgs'").n, 0);
+});

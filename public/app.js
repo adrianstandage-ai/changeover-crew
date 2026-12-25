@@ -60,7 +60,7 @@ document.documentElement.lang=L==="ro"?"ro":"en-GB";
 function keep(l){pick=l;try{localStorage.setItem("cc_lang",l)}catch(e){/* private window */}}
 function setLang(){var team=ME.user.role==="team";if(team&&pick&&pick!==ME.user.lang&&/^(en|ro)$/.test(pick)){ME.user.lang=pick;api("/api/app/lang",{lang:pick}).catch(function(){/* asks again next time */})}
  L=team&&ME.user.lang==="ro"?"ro":"en";document.documentElement.lang=L==="ro"?"ro":"en-GB"}
-function useLang(l){keep(l);L=l;if(ME)setLang();closeSheet();if(ME)render();else login()}
+function useLang(l){keep(l);L=l;document.documentElement.lang=l==="ro"?"ro":"en-GB";if(ME)setLang();closeSheet();if(ME)render();else login()}
 function langBtn(){return L==="ro"?["en","English","Switch to English"]:["ro","Română","Schimbă în română"]}
 function langRow(){if(ME.user.role!=="team")return"";var b=langBtn();return'<button class="rw" data-a="lang" data-l="'+b[0]+'"><div class="ic">'+I("message-circle")+'</div><div><b>'+b[1]+'</b><span>'+b[2]+'</span></div>'+I("chevron-right")+'</button>'}
 

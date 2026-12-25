@@ -18,5 +18,5 @@
   },
   // MORNING_EMAIL: "extras" leaves follow-ups and new people to the back office's morning email. "all" puts them back in this one.
   // PLAN_EMAIL: "office" once the back office has the week's planning in its morning email. Anything else keeps it in the 8:00 one here.
-  "vars": { "MORNING_EMAIL": "extras", "FEE_PCT": "10", "SITE_NAME": "Changeover Crew", "FROM_EMAIL": "hello@changeovercrew.co.uk", "ADMIN_EMAIL": "adrianstandage@gmail.com", "SITE_URL": "https://changeovercrew.co.uk" }
+  "vars": { "MORNING_EMAIL": "extras", "PLAN_EMAIL": "office", "FEE_PCT": "10", "SITE_NAME": "Changeover Crew", "FROM_EMAIL": "hello@changeovercrew.co.uk", "ADMIN_EMAIL": "adrianstandage@gmail.com", "SITE_URL": "https://changeovercrew.co.uk" }
 }
