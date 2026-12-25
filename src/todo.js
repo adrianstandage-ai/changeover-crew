@@ -1,5 +1,6 @@
 /* Adrian's own to-dos, for anything that isn't tied to one clean. They sit in "Needs you" with a due date,
-   and the morning email mentions each one every day until it's ticked. `go` = "ask" opens the messages to cleaners who still owe us something. */
+   and the morning email mentions each one every day until it's ticked. `go` = "ask" opens the messages to cleaners who still owe us something,
+   and "wa:" with a phone number opens WhatsApp with the note as the message. */
 import { json, clip } from "./worker.js";
 export const listTodos = env => env.DB.prepare("SELECT id,title,note,due,go FROM todos WHERE COALESCE(done_at,'')='' ORDER BY due,id LIMIT 100");
 export async function saveTodo(env, d) {
