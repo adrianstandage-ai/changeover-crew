@@ -5,6 +5,7 @@ import { EmailMessage } from "cloudflare:email";
 import { adminHtml } from "./admin.js";
 import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
+import { publicAreas } from "./areas.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
 import { handleApp, syncAll, appAdmin, profileComplete, erasePerson, mail, SKILLS } from "./app.js";
 
@@ -75,7 +76,8 @@ const PERSON = {
   kind: pick(KINDS, "host"), status: pick(STATUSES, "new"), name: cut(120), business: cut(160), email: cut(200), phone: cut(60), place: cut(160), country: cut(80),
   details: cut(2000), source: cut(80), matched_with: cut(200), notes: cut(4000), follow_up: cut(10), currency: v => clip(v, 3).toUpperCase(),
   job_value: amount, fee_due: amount, fee_paid: amount, kit: pick(["host", "cleaner", "unsure", "yes", "no"], ""), hourly: v => (/^\d{1,3}(\.\d{1,2})?$/.test(v) ? String(v) : ""),
-  pub: v => (v ? 1 : 0), pub_area: cut(80), pub_exp: cut(400), photo: v => (/^(https:\/\/|img\/)/.test(clip(v, 300)) ? clip(v, 300) : ""), chk_id: check, chk_ins: check, chk_ref: check
+  pub: v => (v ? 1 : 0), pub_area: cut(80), pub_exp: cut(400), area: v => (/^\d{1,9}$/.test(v) ? String(v) : ""), // set by hand; empty = worked out from their postcode
+  photo: v => (/^(https:\/\/|img\/)/.test(clip(v, 300)) ? clip(v, 300) : ""), chk_id: check, chk_ins: check, chk_ref: check
 };
 const blank = k => (["job_value", "fee_due", "fee_paid", "pub"].includes(k) ? 0 : "");
 async function savePerson(env, d) {
@@ -153,6 +155,7 @@ async function route(req, env, url, p) {
       const r = await env.DB.prepare("SELECT id,name,pub_area,pub_exp,photo,chk_id,chk_ins,chk_ref FROM contacts WHERE kind='cleaner' AND status='won' AND pub=1 AND rtw='yes' AND (rtw_until='' OR rtw_until>=?) ORDER BY id LIMIT 60").bind(plusDays(0)).all();
       return json({ ok: true, teams: r.results.map(t => ({ id: t.id, first: String(t.name || "").trim().split(/\s+/)[0], area: t.pub_area || "", exp: t.pub_exp || "", photo: t.photo || "", id_chk: t.chk_id || "", ins: t.chk_ins || "", ref: t.chk_ref || "" })) });
     }
+    if (p === "/api/areas" && req.method === "GET") return publicAreas(env);
     if (p === "/api/coverage" && req.method === "GET") {
       if (await limited(env, req, "cov", 30, 600e3)) return json({ error: "Too many checks. Please try again in a few minutes." }, 429);
       const u = new URL(req.url);
