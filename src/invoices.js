@@ -5,6 +5,8 @@
    The host's fee_due and fee_paid change in the same step, so the money history and the host's app always agree with this.
    k changes with every save: a change made from an old screen, or sent twice, does nothing. */
 import { json, hex } from "./worker.js";
+import { mail } from "./app.js";
+import { notifyUser } from "./push.js";
 
 const FEE = 10, LEAST = 3, MOST = 31; // percent, pounds, cleans on one invoice
 export const numberOf = id => "CC-" + (1000 + id);
@@ -63,6 +65,7 @@ export async function changeInvoice(env, d) {
   const line = lines.find(l => l.job === Number(d.job) && !l.state);
   if (d.do === "paid" && status === "sent") { status = "paid"; paid_on = on; got = row.total; }
   else if (d.do === "unpaid" && paid && !lines.some(l => l.state === "refunded")) { status = "sent"; paid_on = null; got = -row.total; }
+  else if (d.do === "notyet" && status === "sent" && row.told_on) { /* they said they paid, but it isn't in the bank */ }
   else if (d.do === "refund" && paid && line) { line.state = "refunded"; line.on = on; due = got = -line.fee; }
   else if (d.do === "off" && ["sent", "free"].includes(status) && line) { line.state = "off"; line.on = on; due = -line.fee; }
   else if (d.do === "cancel" && ["sent", "free"].includes(status)) { due = -row.total; lines.forEach(l => { if (!l.state) { l.state = "off"; l.on = on; } }); }
@@ -74,9 +77,53 @@ export async function changeInvoice(env, d) {
   if (!lines.some(l => !l.state)) status = paid ? "refunded" : "cancelled";
   const k = hex(12), now = new Date().toISOString();
   const [r] = await env.DB.batch([
-    env.DB.prepare(`UPDATE invoices SET status=?,paid_on=?,total=?,lines=?,k=?,updated_at=? WHERE id=? AND k=?${free ? ` AND NOT ${taken(1)}` : ""} RETURNING *`).bind(status, paid_on ?? null, sum(lines), JSON.stringify(lines), k, now, row.id, row.k, ...(free ? [free] : [])),
+    env.DB.prepare(`UPDATE invoices SET status=?,told_on=${d.do === "notyet" || d.do === "unpaid" ? "NULL" : "told_on"},paid_on=?,total=?,lines=?,k=?,updated_at=? WHERE id=? AND k=?${free ? ` AND NOT ${taken(1)}` : ""} RETURNING *`).bind(status, paid_on ?? null, sum(lines), JSON.stringify(lines), k, now, row.id, row.k, ...(free ? [free] : [])),
     env.DB.prepare("UPDATE contacts SET fee_due=ROUND(COALESCE(fee_due,0)+?,2),fee_paid=ROUND(COALESCE(fee_paid,0)+?,2),updated_at=? WHERE id=? AND (?!=0 OR ?!=0) AND EXISTS(SELECT 1 FROM invoices WHERE id=? AND k=?)").bind(due, got, now, row.contact_id, due, got, row.id, k)
   ]);
   if (r.results[0]) return json({ ok: true, invoice: shape(r.results[0]) });
   return free ? json({ error: "That clean already has its fee on an invoice." }, 409) : stale();
+}
+
+/* ---------- sending it, and the host's side ---------- */
+/* Our own bank details, saved only when Adrian taps Send, and shown only to a host who has an invoice to pay. Settings are left out of the backups. */
+async function bankOf(env) { try { return JSON.parse(await env.DB.prepare("SELECT v FROM settings WHERE k='bank'").first("v")) || null; } catch { return null; } }
+function cleanBank(b) {
+  const c = (v, n) => String((b || {})[v] ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, n), s = c("s", 20).replace(/\D/g, ""), a = c("a", 20).replace(/\D/g, ""), link = c("link", 300);
+  if (!c("n", 80) || s.length !== 6 || a.length !== 8) return null;
+  return { n: c("n", 80), s: s.replace(/(..)(..)(..)/, "$1-$2-$3"), a, addr: c("addr", 200), link: /^https:\/\/[^\s"'<>]+$/.test(link) ? link : "" };
+}
+const pounds = n => "£" + (n % 1 ? n.toFixed(2) : n), dayText = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+function letter(env, v, b) {
+  const l = v.lines.filter(x => !x.state).sort((x, y) => (x.date < y.date ? -1 : 1)), one = l.length === 1, first = String(v.bill_to || "").split(/[\s@]/)[0];
+  return [`Hi${first ? " " + first : ""},`, "", one ? `Your clean at ${l[0].place} on ${dayText(l[0].date)} has a cleaner. Our booking fee is ${pounds(v.total)}.` : `Your ${l.length} cleans have a cleaner. Our booking fees come to ${pounds(v.total)}:`,
+    ...(one ? [] : l.map(x => `- ${dayText(x.date)}, ${x.place}: ${pounds(x.fee)}`)), "", ...(b.link ? ["Pay online: " + b.link, "", "Or by bank transfer:"] : ["Pay by bank transfer:"]), "Name: " + b.n, "Sort code: " + b.s, "Account: " + b.a, "Reference: " + v.no, "",
+    `Paid it? Tap "I've paid" in your app and we'll check: ${env.SITE_URL}/app`, "", "This is our fee only. You pay your cleaner separately, on the day. If a clean doesn't happen, we refund its fee or move it to another clean, whichever you prefer.", "",
+    `Invoice ${v.no}, ${dayText(v.sent_on)} ${v.sent_on.slice(0, 4)}`, "Adrian Standage, trading as Changeover Crew", ...(b.addr ? [b.addr] : [])].join("\n");
+}
+export async function sendInvoice(env, d) {
+  const b = cleanBank(d.bank); if (!b) return json({ error: "Check your bank details: a name, a 6-digit sort code and an 8-digit account number." }, 400);
+  const r = await env.DB.prepare("SELECT i.*,h.email FROM invoices i JOIN users h ON h.id=i.host_id WHERE i.id=?").bind(Number(d.id) || 0).first();
+  if (!r) return json({ error: "That host isn't on the app any more. Share the invoice instead." }, 404);
+  if (r.k !== d.k || r.status !== "sent") return json({ error: "That invoice has changed since you opened it. Have another look." }, 409);
+  const v = shape(r), now = new Date().toISOString(), old = r.mailed_on || "";
+  // Claimed before it goes, so two taps never send two emails. Sending again is fine after a minute.
+  const mine = await env.DB.prepare("UPDATE invoices SET mailed_on=? WHERE id=? AND k=? AND COALESCE(mailed_on,'')<?").bind(now, r.id, r.k, new Date(Date.now() - 6e4).toISOString()).run();
+  if (!mine.meta.changes) return json({ error: "It's just been sent." }, 409);
+  await env.DB.prepare("INSERT INTO settings(k,v) VALUES('bank',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(JSON.stringify(b)).run();
+  const ok = await mail(env, r.email, `Your Changeover Crew invoice ${v.no}: ${pounds(v.total)}`, letter(env, v, b));
+  if (!ok) { await env.DB.prepare("UPDATE invoices SET mailed_on=? WHERE id=? AND mailed_on=?").bind(old, r.id, now).run(); return json({ error: "The email didn't go. Share the PDF instead, or try again." }, 502); }
+  await notifyUser(env, r.host_id, `Your booking fee: ${pounds(v.total)}`, `Invoice ${v.no}. Tap to see it and pay.`, "home");
+  return json({ ok: true, invoice: shape(await env.DB.prepare("SELECT * FROM invoices WHERE id=?").bind(r.id).first()) });
+}
+/* What a host sees: what's to pay, what's paid, and how to pay it. */
+export async function hostInvoices(env, uid) {
+  const l = (await env.DB.prepare("SELECT id,status,total,lines,sent_on,paid_on,mailed_on,told_on FROM invoices WHERE host_id=? AND status IN ('sent','paid','refunded') ORDER BY id DESC LIMIT 60").bind(uid).all()).results.map(shape);
+  const pay = l.some(v => v.status === "sent" && v.mailed_on) ? await bankOf(env) : null;
+  return { list: l.map(v => ({ id: v.id, no: v.no, status: v.status, total: v.total, sent_on: v.sent_on, paid_on: v.paid_on, told: !!v.told_on, open: !!v.mailed_on, lines: v.lines.filter(x => x.state !== "off").map(x => ({ date: x.date, place: x.place, fee: x.fee, back: x.state === "refunded" })) })), pay: pay && { n: pay.n, s: pay.s, a: pay.a, link: pay.link } };
+}
+/* The host says they've paid. It only tells Adrian to look at the bank: he marks it paid. */
+export async function hostSaysPaid(env, u, d) {
+  const r = await env.DB.prepare("UPDATE invoices SET told_on=? WHERE id=? AND host_id=? AND status='sent' AND told_on IS NULL RETURNING *").bind(new Date().toISOString(), Number(d.id) || 0, u.id).first();
+  if (r) { const v = shape(r); await mail(env, env.ADMIN_EMAIL, `${u.name || u.email} says they've paid ${pounds(v.total)}`, `Invoice ${v.no}. Check it's in the bank, then mark it paid:\n${env.SITE_URL}/admin`); }
+  return json({ ok: true });
 }

@@ -4,7 +4,7 @@ import { findCleans } from "./find.js";
 import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
 import { crewMe, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
 import { canWork, NEED } from "./rtw.js";
-import { listInvoices, shapeAll, strandedJobs } from "./invoices.js";
+import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, EXPIRED } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
@@ -283,13 +283,14 @@ export async function handleApp(env, req, url) {
     }
     const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
     const jobs = await env.DB.prepare("SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date").bind(u.id, ahead(-400)).all();
-    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results, fees: await feesOf(env, u.email) });
+    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results, fees: await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
   }
   if (p === "/api/app/lang") { const d = await body(); if (LANGS.includes(d.lang)) await env.DB.prepare("UPDATE users SET lang=? WHERE id=?").bind(d.lang, u.id).run(); return json({ ok: true }); }
   if (p === "/api/app/logout") return json({ ok: true }, 200, { "set-cookie": "cc_u=; Path=/; Max-Age=0; HttpOnly; Secure" });
   if (p === "/api/app/profile") { const d = await body(); await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(clip(d.name, 120), u.id).run(); return json({ ok: true }); }
 
   if (u.role === "host") {
+    if (p === "/api/app/invoice/paid") return hostSaysPaid(env, u, await body());
     const mine = id => env.DB.prepare("SELECT * FROM properties WHERE id=? AND user_id=? AND gone=0").bind(num(id), u.id).first();
     if (p === "/api/app/property") {
       const d = await body(), time = clock(clip(d.checkout_time, 5)) || "11:00";
