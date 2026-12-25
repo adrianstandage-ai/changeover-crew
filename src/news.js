@@ -110,8 +110,8 @@ export async function newsAdmin(env, p, req, url, body) {
     const d = await body(), text = clip(d.body, 1500), u = await env.DB.prepare("SELECT id,email,lang FROM users WHERE id=? AND off=0").bind(Number(d.user_id) || 0).first();
     if (!text) return json({ error: "Write a few words first" }, 400); if (!u) return json({ error: "They don't have the app" }, 404);
     await env.DB.batch([env.DB.prepare("INSERT INTO crew_msgs(user_id,body,at,us,seen) VALUES(?,?,?,1,0)").bind(u.id, text, new Date().toISOString()), env.DB.prepare("UPDATE crew_msgs SET seen=1 WHERE user_id=? AND us=0").bind(u.id)]);
-    const sent = await mail(env, u.email, "A message from Adrian, Changeover Crew", `${text}\n\n${OPEN[u.lang] || OPEN.en}${app}`);
-    await notifyUsers(env, [{ id: u.id, title: "Message from Adrian", body: text.slice(0, 120), tab: "msgs" }]);
+    const sent = await mail(env, u.email, u.lang === "ro" ? "Mesaj de la Adrian, Changeover Crew" : "A message from Adrian, Changeover Crew", `${text}\n\n${OPEN[u.lang] || OPEN.en}${app}`);
+    await notifyUsers(env, [{ id: u.id, title: u.lang === "ro" ? "Mesaj de la Adrian" : "Message from Adrian", body: text.slice(0, 120), tab: "msgs" }]);
     return json({ ok: true, sent });
   }
   if (p === "/api/admin/app/msg/seen") { await env.DB.prepare("UPDATE crew_msgs SET seen=1 WHERE user_id=? AND us=0").bind(Number((await body()).user_id) || 0).run(); return json({ ok: true }); }
