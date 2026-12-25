@@ -34,3 +34,10 @@ test("today's live database upgrades without losing anything, even with doubled-
   assert.ok(rs.every(r => r.status === 200), "people already signed in stay signed in");
   assert.deepEqual(S.all("SELECT status FROM jobs ORDER BY id").map(j => j.status), ["cancelled", "accepted", "requested", "requested"]);
 });
+test("the 8:00 email leaves follow-ups and new people to the back office, but still speaks up about the rest", async () => {
+  const run = async (vars, incomplete) => { const S = await app({ vars }); await S.req("/api/enquiry", { body: { kind: "host", name: "Zoe", email: "z@example.test", details: "2 bed" } }); if (incomplete) S.db.prepare("INSERT INTO users(email,role,name,created_at) VALUES('t@example.test','team','Tess','2026-01-01')").run(); S.mails.length = 0; await S.cron("0 8 * * *"); return S; };
+  const quiet = await run({ MORNING_EMAIL: "extras" }); assert.equal(quiet.mails.length, 0); assert.equal(quiet.files.size, 1, "the backup still runs");
+  const some = (await run({ MORNING_EMAIL: "extras" }, true)).mails; assert.equal(some.length, 1); assert.match(some[0].body, /Tess/); assert.doesNotMatch(some[0].body, /marked New|Follow up today/);
+  assert.match((await run({ MORNING_EMAIL: "extras", BACKUPS: undefined })).mails[0].body, /backup did NOT save/);
+  assert.match((await run({})).mails[0].body, /1 still marked New/, "with no setting it sends everything, as before");
+});
