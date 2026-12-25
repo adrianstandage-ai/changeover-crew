@@ -2,7 +2,7 @@
    To change the database: add to TABLES or COLUMNS, then raise SCHEMA by one. */
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
-const SCHEMA = "7";
+const SCHEMA = "8";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -29,6 +29,7 @@ const COLUMNS = {
   contacts: ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT", "rtw TEXT", "rtw_date TEXT", "rtw_how TEXT", "rtw_until TEXT", "rtw_by TEXT", "area TEXT"],
   profiles: ["user_id INTEGER"],
   jobs: ["price REAL"],
+  invoices: ["mailed_on TEXT", "told_on TEXT"], // when we emailed it, and when the host said they'd paid
   crew_msgs: ["us INTEGER DEFAULT 0", "seen INTEGER DEFAULT 0"], // us = Adrian wrote it; seen = the other side has read it
   properties: ["gone INTEGER DEFAULT 0"], // 1 = the host deleted it; kept so finished cleans still have a name
   users: ["off INTEGER DEFAULT 0", "sv INTEGER DEFAULT 0"], // off = access removed; raising sv ends every login they have
