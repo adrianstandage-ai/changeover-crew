@@ -131,7 +131,7 @@ const more = st => (st.also && st.also.length ? ` (and ${st.also.length} more ${
 const line = (T, { j, st }) => st.late > 0 ? `${st.no}${more(st)}. The clean ${j.left < 0 ? "was" : "is"} ${near(j.date, T)}, and this is ${st.late === 1 ? "a day" : st.late + " days"} late. ${st.why}` : `${st.t}${st.t.includes(j.place) ? "" : ", " + j.place}${more(st)}. By ${near(st.due, T)}, for the clean on ${say(j.date)}.`;
 /* The routine half, for the one morning email: what's late but not urgent yet, and what's due in the next week. Repeats daily until it's done. */
 export async function routine(env, now) {
-  const plan = await planFor(env, now), l = open(plan).filter(o => !stage(o)), T = plan.today, mine = (await listTodos(env).all()).results.map(t => ({ ...t, n: gap(t.due, T), dot: /[.?!]$/.test(t.title) ? "" : "." })), why = t => (t.note ? " " + t.note : "");
+  const plan = await planFor(env, now), l = open(plan).filter(o => !stage(o)), T = plan.today, mine = (await listTodos(env).all()).results.map(t => ({ ...t, n: gap(t.due, T), dot: /[.?!]$/.test(t.title) ? "" : "." })), why = t => (t.note && !/^wa:/.test(t.go) ? " " + t.note : "");
   const late = mine.filter(t => t.n < 0).map(t => `${t.title}${t.dot} You were going to do this ${t.n === -1 ? "yesterday" : "by " + say(t.due)}, and it still isn't done. Why?${why(t)}`), soon = mine.filter(t => t.n >= 0 && t.n < 7).map(t => `${t.title}${t.dot} ${t.n ? "By " + near(t.due, T) : "Today"}.${why(t)}`);
   return { late: late.concat(l.filter(o => o.st.late > 0).sort((a, b) => a.j.left - b.j.left).map(o => line(plan.today, o))), soon: soon.concat(l.filter(o => !o.st.late && gap(o.st.due, plan.today) < 7).map(o => line(plan.today, o))) };
 }

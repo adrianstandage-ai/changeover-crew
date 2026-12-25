@@ -1,7 +1,7 @@
 /* The story of every clean, and the messages people get about it.
    `news` fills itself: database triggers below write a line whenever a clean is booked, offered, confirmed, moved, cancelled or done.
    A 'told' line is one message we sent: who to, about which day, and whether the email was accepted (ok). It holds no wording or address. */
-import { json, clip } from "./worker.js";
+import { json, clip, firstName } from "./worker.js";
 import { notifyUsers } from "./push.js";
 import { mail, SAY } from "./app.js";
 import { jobLink } from "./joblink.js";
@@ -112,6 +112,18 @@ export async function queuedTests(env) {
     await env.DB.prepare("INSERT INTO settings(k,v) VALUES('msgs_tested',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(JSON.stringify({ at: new Date().toISOString(), out })).run();
     return ks.length;
   } catch (e) { console.error("Test not sent:", e && e.name); return 0; }
+}
+/* One message Adrian asked for, to people he named, at a set time. It waits in settings as `note_once`: {at, ids, subject, text}, with {first} for their name.
+   Deleting that line stops it. It's taken off the list before anything is sent, so it can never go twice, and it's dropped if it's more than three hours late. */
+export async function noteOnce(env, now = Date.now()) {
+  try {
+    const v = await env.DB.prepare("DELETE FROM settings WHERE k='note_once' AND json_extract(v,'$.at')<=? RETURNING v").bind(new Date(now).toISOString()).first("v"); if (!v) return 0;
+    const n = JSON.parse(v), out = { at: new Date(now).toISOString(), sent: [], bad: [], late: now - Date.parse(n.at) > 3 * 3600e3 };
+    if (!out.late) for (const c of (await env.DB.prepare("SELECT id,name,email FROM contacts WHERE id IN (SELECT value FROM json_each(?)) AND status!='lost' AND email LIKE '%@%' ORDER BY id LIMIT 20").bind(JSON.stringify(n.ids)).all()).results)
+      (await mail(env, c.email.trim(), n.subject, n.text.replaceAll("{first}", firstName(c.name))) ? out.sent : out.bad).push(c.id);
+    await env.DB.prepare("INSERT INTO settings(k,v) VALUES('note_sent',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(JSON.stringify(out)).run();
+    return out.sent.length;
+  } catch (e) { console.error("Note not sent:", e && e.name); return 0; }
 }
 /* These have always gone out and stay on: without them a cleaner could turn up to a clean that isn't theirs. */
 const ALWAYS = [["team", "A new clean is offered", "When you pick a cleaner"], ["team", "A clean moved, please confirm", "When the booking's dates change"], ["team", "A clean was cancelled", "When it stops being theirs"], ["host", "Cleaner confirmed, phone buzz", "When a cleaner says yes"], ["host", "Clean finished, phone buzz", "When a cleaner marks it done"], ["both", "You sent a message", "When you reply in the app"]];

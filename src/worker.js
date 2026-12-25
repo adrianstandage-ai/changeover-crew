@@ -7,7 +7,7 @@ import { adminHtml } from "./admin.js";
 import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
 import { publicAreas } from "./areas.js";
-import { evening, morning, queuedTests, round } from "./news.js";
+import { evening, morning, noteOnce, queuedTests, round } from "./news.js";
 import { docApi, docFile, docNo, MAX_DOC } from "./docs.js";
 import { jobApi } from "./joblink.js";
 import { practiceApi } from "./practice.js";
@@ -144,7 +144,7 @@ export default {
 };
 async function timed(event, env) {
     if (event.cron === "*/30 * * * *") {
-      await queuedTests(env);
+      await queuedTests(env); await noteOnce(env);
       if (!evening(event.scheduledTime || Date.now())) { if (morning(event.scheduledTime || Date.now())) await askRound(env, event.scheduledTime || Date.now()); if (halfTen(event.scheduledTime || Date.now()) && await readyRound(env, event.scheduledTime || Date.now())) return; if (thursday(event.scheduledTime || Date.now()) && await weekRound(env, event.scheduledTime || Date.now())) return; await syncAll(env); return; } // a visit that sends the weekly question leaves the calendars for the next one
       await round(env); await nag(env); return;
     }

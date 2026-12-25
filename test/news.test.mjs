@@ -82,3 +82,12 @@ test("a queued test goes to Adrian once, the same way a cleaner's email does", a
   assert.deepEqual(sent.map(m => m.to[0]), ["boss@example.test", "boss@example.test"]); assert.ok(sent.every(m => /^Changeover Crew.*<.+>$/.test(m.from) && /^Test: /.test(m.subject)));
   assert.deepEqual(JSON.parse(S.one("SELECT v FROM settings WHERE k='msgs_tested'").v).out, { c_day: true, c_wait: true }); assert.equal(S.one("SELECT COUNT(*) n FROM settings WHERE k='msgs'").n, 0);
 });
+test("a one-off note goes once, at its time, to the people named and nobody else", async () => {
+  const S = await app({ vars: { RESEND_API_KEY: "k" } }); await S.req("/api/health"); await S.cron(); const real = globalThis.fetch, sent = [];
+  for (const [n, e, s] of [["Maria Pop", "maria@example.test", "new"], ["Dan", "", "new"], ["Ela", "ela@example.test", "new"], ["Gone", "gone@example.test", "lost"]]) S.db.prepare("INSERT INTO contacts(kind,name,email,status) VALUES('cleaner',?,?,?)").run(n, e, s);
+  const id = n => S.one(`SELECT id FROM contacts WHERE name='${n}'`).id, put = ms => S.db.prepare("INSERT INTO settings(k,v) VALUES('note_once',?)").run(JSON.stringify({ at: new Date(Date.now() + ms).toISOString(), ids: [id("Maria Pop"), id("Dan"), id("Gone")], subject: "Quick one", text: "Hi {first}," }));
+  globalThis.fetch = async (u, o) => (String(u).includes("resend") ? (sent.push(JSON.parse(o.body)), new Response("{}")) : real(u, o));
+  put(3600e3); await S.cron(); assert.equal(sent.length, 0); S.db.prepare("DELETE FROM settings WHERE k='note_once'").run();
+  put(-1000); await S.cron(); await S.cron(); assert.deepEqual(sent.map(m => [m.to[0], m.text]), [["maria@example.test", "Hi Maria,"]]); assert.equal(S.one("SELECT COUNT(*) n FROM outbox WHERE subject='Quick one' AND ok=1").n, 1);
+  put(-4 * 3600e3); await S.cron(); globalThis.fetch = real; assert.equal(sent.length, 1); assert.equal(JSON.parse(S.one("SELECT v FROM settings WHERE k='note_sent'").v).late, true);
+});
