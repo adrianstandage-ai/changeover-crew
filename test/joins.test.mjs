@@ -1,5 +1,6 @@
 /* The joins between the website, the app and the admin: who someone is when they sign in, who sees whom, and what a cancelled clean does to a bill. */
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { app, day, ics, pair } from "./harness.mjs";
 
@@ -61,4 +62,9 @@ test("website reminders come from the back office, and the admin still opens wit
   const S = await app(), admin = await S.admin(), get = async () => (await S.req("/api/admin/app", { cookie: admin })), ok = { crew: 1, due: "2026-12-25", link: "https://back-office.adrianstandage.workers.dev/#c1" };
   assert.deepEqual((await get()).j.sites, []); S.websites = async () => [ok, { crew: 2, due: "", link: "https://evil.test/" }]; assert.deepEqual((await get()).j.sites, [ok]);
   for (const bad of [async () => { throw new Error("down"); }, () => new Promise(() => {}), async () => null]) { S.websites = bad; const r = await get(); assert.equal(r.status, 200); assert.deepEqual(r.j.sites, []); }
+});
+test("who sent a new cleaner is asked on the form, saved, and Adrian sees it", async () => {
+  const form = readFileSync(new URL("../public/join.html", import.meta.url), "utf8"), flow = readFileSync(new URL("../public/flow.js", import.meta.url), "utf8"), adm = readFileSync(new URL("../public/admin.js", import.meta.url), "utf8"); assert.match(form, /name="refby"/); assert.match(flow, /'refby'/); assert.match(adm, /\["Sent by",p\.refby\]/);
+  const S = await app(), b = { name: "Maria Test", phone: "07700900301", email: "maria@example.test", area: "RG21", consent: true, refby: "Holly Example" }; assert.equal((await S.req("/api/join", { body: b })).status, 200);
+  const r = (await S.req("/api/admin/list", { cookie: await S.admin() })).j.rows.find(x => x.email === b.email); assert.equal(r.pf.refby, "Holly Example"); assert.match(r.details, /referred by Holly Example/); assert.ok(S.mails.some(m => m.to === "boss@example.test" && /referred by Holly Example/.test(m.body)));
 });

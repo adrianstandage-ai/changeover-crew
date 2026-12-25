@@ -1,5 +1,6 @@
 /* Italian text for the website. Keys are the exact English strings. Draft: to be checked by a native speaker. */
 window.CC_IT={
+"Did someone send you? (optional)": "Ti ha mandato qualcuno? (facoltativo)","Their name": "Il suo nome",
 "Right to work checked first": "Prima controlliamo il diritto al lavoro",
 "One person to message": "Una sola persona a cui scrivere",
 "Guests out.": "Gli ospiti escono.",
