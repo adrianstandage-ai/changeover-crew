@@ -7,7 +7,7 @@ import { adminHtml } from "./admin.js";
 import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
 import { publicAreas } from "./areas.js";
-import { evening, round } from "./news.js";
+import { evening, queuedTests, round } from "./news.js";
 import { areaPage, sitemap } from "./areapage.js";
 import { complain, routine, tick } from "./plan.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
@@ -133,6 +133,7 @@ export default {
   async scheduled(event, env) {
     await ensure(env);
     if (event.cron === "*/30 * * * *") {
+      await queuedTests(env);
       if (!evening(event.scheduledTime || Date.now())) { await syncAll(env); return; }
       await round(env); await nag(env); return;
     }

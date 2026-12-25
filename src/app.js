@@ -31,8 +31,8 @@ const HOUR = 3600e3, MAX_PROPS = 50;
 /* Sends one email and says whether it was accepted.
    Ade's own emails always go through Cloudflare (free, his address is verified there), so his alerts and logins never depend on Resend.
    Everyone else needs the RESEND_API_KEY secret. Without it Cloudflare is tried, which only reaches other people on Workers Paid. */
-export async function mail(env, to, subject, text) {
-  const viaResend = env.RESEND_API_KEY && String(to).toLowerCase() !== String(env.ADMIN_EMAIL).toLowerCase();
+export async function mail(env, to, subject, text, likeTheirs) { // likeTheirs: send it the way a customer's goes, even to Ade
+  const viaResend = env.RESEND_API_KEY && (likeTheirs || String(to).toLowerCase() !== String(env.ADMIN_EMAIL).toLowerCase());
   try {
     if (!viaResend) { await sendMail(env, to, subject, text); return true; }
     const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },

@@ -91,6 +91,17 @@ export async function round(env, t = Date.now()) {
 
 /* ---------- the admin ---------- */
 const SAMPLE = { pname: "Seaview Flat", date: "2027-01-16", checkout_time: "11:00", next_checkin: "same day" };
+/* A test only ever goes to Adrian, and takes the same road as the real one, so it proves who it comes from. */
+const tryOut = (env, k) => { const w = words(k, SAMPLE, "en"); return mail(env, env.ADMIN_EMAIL, "Test: " + w.title, w.text, true); };
+/* Tests asked for from outside the admin: settings row `msgs_test`, a list of messages. Taken once, on the next half hour. */
+export async function queuedTests(env) {
+  try {
+    const v = await env.DB.prepare("DELETE FROM settings WHERE k='msgs_test' RETURNING v").first("v"); if (!v) return 0;
+    const ks = JSON.parse(v).filter(k => Object.hasOwn(MSGS, k)).slice(0, 3), out = {}; for (const k of ks) out[k] = await tryOut(env, k);
+    await env.DB.prepare("INSERT INTO settings(k,v) VALUES('msgs_tested',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(JSON.stringify({ at: new Date().toISOString(), out })).run();
+    return ks.length;
+  } catch (e) { console.error("Test not sent:", e && e.name); return 0; }
+}
 /* These have always gone out and stay on: without them a cleaner could turn up to a clean that isn't theirs. */
 const ALWAYS = [["team", "A new clean is offered", "When you pick a cleaner"], ["team", "A clean moved, please confirm", "When the booking's dates change"], ["team", "A clean was cancelled", "When it stops being theirs"], ["host", "Cleaner confirmed, phone buzz", "When a cleaner says yes"], ["host", "Clean finished, phone buzz", "When a cleaner marks it done"], ["both", "You sent a message", "When you reply in the app"]];
 export async function newsAdmin(env, p, req, url, body) {
@@ -101,7 +112,7 @@ export async function newsAdmin(env, p, req, url, body) {
   }
   if (p === "/api/admin/app/msgs") {
     const d = await body(), k = Object.hasOwn(MSGS, d.k) ? d.k : ""; if (!k) return json({ error: "No such message" }, 400);
-    if (d.test) { const w = words(k, SAMPLE, "en"); return json({ ok: await mail(env, env.ADMIN_EMAIL, "Test: " + w.title, w.text) }); } // only ever to Adrian
+    if (d.test) return json({ ok: await tryOut(env, k) });
     await env.DB.prepare("INSERT INTO settings(k,v) VALUES('msgs',json_object(?,json(?))) ON CONFLICT(k) DO UPDATE SET v=json_set(v,'$.'||?,json(?))").bind(k, d.on ? "true" : "false", k, d.on ? "true" : "false").run();
     return json({ ok: true, on: !!d.on });
   }
