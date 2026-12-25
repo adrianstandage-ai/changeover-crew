@@ -2,7 +2,8 @@
    Auth: emailed link per user, cookie cc_u = uid.exp.sig. Emails to non-admin people need RESEND_API_KEY (else only the owner gets email). */
 import { findCleans } from "./find.js";
 import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
-import { crewMe, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
+import { newsAdmin, tell, tellAbout, told } from "./news.js";
+import { crewMe, crewTalk, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
 import { areaAdmin } from "./areas.js";
 import { canWork, NEED } from "./rtw.js";
 import { listInvoices, shapeAll, strandedJobs } from "./invoices.js";
@@ -85,7 +86,8 @@ async function tellTeams(env, list) {
   for (const u of us) {
     const mine = list.filter(x => x.team_id === u.id), w = x => NEWS[x.kind][u.lang] || NEWS[x.kind].en;
     const open = u.lang === "ro" ? "Deschide aplicația: " : u.lang === "it" ? "Apri l'app: " : "Open the app: ";
-    await mail(env, u.email, w(mine[0])[0], mine.map(x => `${w(x)[1]}: ${x.pname}, ${x.date}.`).join("\n") + `\n\n${open}${env.SITE_URL}/app`);
+    const ok = await mail(env, u.email, w(mine[0])[0], mine.map(x => `${w(x)[1]}: ${x.pname}, ${x.date}.`).join("\n") + `\n\n${open}${env.SITE_URL}/app`);
+    await told(env, mine[0].kind, mine.map(x => ({ job_id: x.job_id || x.id, who: u.id, date: x.date, ok })));
     alerts.push({ id: u.id, title: w(mine[0])[0], body: mine.length > 1 ? mine.length + " cleans" : `${mine[0].pname}, ${mine[0].date}`, tab: "cal" });
   }
   await notifyUsers(env, alerts);
@@ -144,12 +146,12 @@ function compare(env, p, cal, jobs, sql, out) {
     const gone = String(j.notes || "").includes("[gone]");
     if (j.status === "done" || (j.status === "cancelled" && !gone)) continue; // finished, or the host cancelled it on purpose
     const moved = j.date !== e.end, status = j.status === "cancelled" ? "requested" : j.status === "accepted" && moved ? "offered" : j.status;
-    if (moved && j.team_id && j.status !== "cancelled") { out.teams.push({ team_id: j.team_id, kind: "moved", pname: p.name, date: e.end }); out.admin.push(`${p.name}: moved from ${j.date} to ${e.end}. The cleaner has been asked to confirm the new day.`); }
+    if (moved && j.team_id && j.status !== "cancelled") { out.teams.push({ id: j.id, team_id: j.team_id, kind: "moved", pname: p.name, date: e.end }); out.admin.push(`${p.name}: moved from ${j.date} to ${e.end}. The cleaner has been asked to confirm the new day.`); }
     if (moved || gone || status !== j.status || next !== (j.next_checkin || "")) line("UPDATE jobs SET date=?, next_checkin=?, status=?, team_id=CASE WHEN ?='requested' THEN NULL ELSE team_id END, notes=?, updated_at=? WHERE id=? AND status=?", e.end, next, status, status, ungone(j.notes), now, j.id, j.status);
   }
   for (const j of open) if (!seen.has(j.ical_uid) && !String(j.notes || "").includes("[gone]")) {
     line("UPDATE jobs SET notes=?, status=CASE WHEN status IN ('requested','offered') THEN 'cancelled' ELSE status END, updated_at=? WHERE id=?", (String(j.notes || "") + " " + GONE).trim(), now, j.id);
-    if (j.status === "offered") out.teams.push({ team_id: j.team_id, kind: "off", pname: p.name, date: j.date });
+    if (j.status === "offered") out.teams.push({ id: j.id, team_id: j.team_id, kind: "off", pname: p.name, date: j.date });
     if (j.status === "accepted") out.admin.push(`${p.name}, ${j.date}: the booking has gone from the calendar but a cleaner is confirmed. Check with the host, then take the cleaner off in Jobs if it isn't needed.`);
   }
   note(`OK, ${upcoming.length} bookings read` + (added ? `, ${added} new cleans` : ""));
@@ -180,7 +182,7 @@ export async function syncAll(env) {
 export async function removeAccess(env, uid) {
   const u = await env.DB.prepare("SELECT id,email,role FROM users WHERE id=?").bind(uid).first(); if (!u) return null;
   const now = new Date().toISOString(), D = env.DB;
-  const told = u.role === "host" ? (await D.prepare("SELECT j.team_id,j.date,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND j.status IN ('offered','accepted') AND j.date>=?").bind(uid, today()).all()).results : [];
+  const told = u.role === "host" ? (await D.prepare("SELECT j.id,j.team_id,j.date,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND j.status IN ('offered','accepted') AND j.date>=?").bind(uid, today()).all()).results : [];
   await D.batch([
     D.prepare("UPDATE users SET off=1, sv=sv+1 WHERE id=?").bind(uid),
     D.prepare("UPDATE jobs SET team_id=NULL, status='requested', updated_at=? WHERE team_id=? AND status IN ('offered','accepted')").bind(now, uid),
@@ -280,12 +282,19 @@ export async function handleApp(env, req, url) {
       if (!pr.id) { await linkProfile(env, u.id, u.email); pr = await profileOf(env, u.id); }
       // Address only once it's theirs. Notes can hold a door code, so they go again the day after the clean.
       const jr = jobs.results.map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); return { ...j, address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
-      return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id) });
+      return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id) });
     }
     const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
     const jobs = await env.DB.prepare("SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date").bind(u.id, ahead(-400)).all();
-    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results, fees: await feesOf(env, u.email) });
+    // When each step happened. Never who: a host doesn't see a cleaner's name here.
+    const log = await env.DB.prepare("SELECT n.job_id,n.kind,MAX(n.at) at FROM news n JOIN jobs j ON j.id=n.job_id WHERE j.host_id=? AND j.date>=? AND n.kind IN ('booked','offered','yes','done','moved') GROUP BY n.job_id,n.kind").bind(u.id, ahead(-30)).all();
+    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), fees: await feesOf(env, u.email) });
   }
+  if (p === "/api/app/msg" || p === "/api/app/team/msg") { // the second is what the app called it before
+    const d = await body(); if (await over(env, "msg:" + u.id, 20, HOUR)) return json({ error: "That's a lot of messages. Please try again later." }, 429);
+    const ok = await crewMsg(env, u.id, d.body); if (ok) await notifyAdmin(env, `Message from ${who}`, clip(d.body, 1500) + "\n\nReply in the app: " + env.SITE_URL + "/admin/crew"); return json({ ok, msgs: await crewTalk(env, u.id) });
+  }
+  if (p === "/api/app/msg/seen") { await env.DB.prepare("UPDATE crew_msgs SET seen=1 WHERE user_id=? AND us=1").bind(u.id).run(); return json({ ok: true }); }
   if (p === "/api/app/lang") { const d = await body(); if (LANGS.includes(d.lang)) await env.DB.prepare("UPDATE users SET lang=? WHERE id=?").bind(d.lang, u.id).run(); return json({ ok: true }); }
   if (p === "/api/app/logout") return json({ ok: true }, 200, { "set-cookie": "cc_u=; Path=/; Max-Age=0; HttpOnly; Secure" });
   if (p === "/api/app/profile") { const d = await body(); await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(clip(d.name, 120), u.id).run(); return json({ ok: true }); }
@@ -298,9 +307,10 @@ export async function handleApp(env, req, url) {
       if (!f[0]) return json({ error: "Please name the property." }, 400);
       let id = num(d.id);
       if (d.id) {
-        if (!(await mine(id))) return json({ error: "not found" }, 404);
+        const was = await mine(id); if (!was) return json({ error: "not found" }, 404);
         await env.DB.batch([env.DB.prepare("UPDATE properties SET name=?,address=?,city=?,country=?,ical_url=?,checkout_time=?,notes=? WHERE id=? AND user_id=?").bind(...f, id, u.id),
           env.DB.prepare("UPDATE jobs SET checkout_time=? WHERE property_id=? AND source='ical' AND date>=? AND status IN ('requested','offered','accepted')").bind(time, id, today())]);
+        if (was.checkout_time !== time || (was.notes || "") !== f[6] || (was.address || "") !== f[1] || (was.city || "") !== f[2]) await tellAbout(env, "c_change", (await env.DB.prepare("SELECT id FROM jobs WHERE property_id=? AND status='accepted' AND date>=? ORDER BY date LIMIT 6").bind(id, today()).all()).results.map(j => j.id));
       } else {
         const r = await env.DB.prepare("INSERT INTO properties(user_id,name,address,city,country,ical_url,checkout_time,notes,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM properties WHERE user_id=? AND gone=0)<?").bind(u.id, ...f, now, u.id, MAX_PROPS).run();
         if (!r.meta.changes) return json({ error: "That's the most properties one login can have. Please message us to add more." }, 400);
@@ -311,7 +321,7 @@ export async function handleApp(env, req, url) {
     }
     if (p === "/api/app/property/delete") {
       const prop = await mine((await body()).id); if (!prop) return json({ error: "not found" }, 404);
-      const left = await env.DB.prepare("UPDATE jobs SET status='cancelled', updated_at=? WHERE property_id=? AND status IN ('requested','offered','accepted') RETURNING team_id,date").bind(now, prop.id).all();
+      const left = await env.DB.prepare("UPDATE jobs SET status='cancelled', updated_at=? WHERE property_id=? AND status IN ('requested','offered','accepted') RETURNING id,team_id,date").bind(now, prop.id).all();
       await env.DB.prepare("UPDATE properties SET gone=1, ical_url='', notes='' WHERE id=?").bind(prop.id).run(); // finished cleans keep their place name
       const told = left.results.filter(j => j.team_id && j.date >= today()).map(j => ({ ...j, kind: "off", pname: prop.name }));
       await tellTeams(env, told);
@@ -334,6 +344,7 @@ export async function handleApp(env, req, url) {
       const got = await bookCleans(env, u, prop, dates, d, now), n = got.length;
       if (!n) return json({ error: dates.length > 1 ? "There is already a clean booked there on all of those days." : "There is already a clean booked there that day." }, 400);
       await notifyAdmin(env, n > 1 ? `${n} cleans requested: ${prop.name}, from ${got[0]}` : `New clean requested: ${prop.name}, ${got[0]}`, `${who} asked for ${n > 1 ? n + " cleans" : "a clean"} at ${prop.name} (${prop.city || ""}) on ${got.join(", ")}.${last && last.name && d.same ? ` They'd like ${last.name} again.` : ""}`);
+      await tell(env, "h_booked", [{ id: (await env.DB.prepare("SELECT id FROM jobs WHERE property_id=? AND host_id=? AND date=? AND status='requested' ORDER BY id DESC LIMIT 1").bind(prop.id, u.id, got[0]).first("id")), who: u.id, email: u.email, lang: u.lang, pname: prop.name, date: got[0], more: n - 1 }]);
       return json({ ok: true, booked: got, taken: dates.filter(x => !got.includes(x)) });
     }
     if (p === "/api/app/job/cancel") {
@@ -358,7 +369,8 @@ export async function handleApp(env, req, url) {
       const j = await env.DB.prepare(`UPDATE jobs SET status=?, ${d.accept ? "" : "team_id=NULL, "}updated_at=? WHERE id=? AND team_id=? AND status='offered' RETURNING host_id,date,property_id`).bind(d.accept ? "accepted" : "requested", now, num(d.id), u.id).first();
       if (!j) return json({ error: "That clean is no longer on offer.", code: "stale" }, 400);
       const pname = await env.DB.prepare("SELECT name FROM properties WHERE id=?").bind(j.property_id).first("name");
-      if (d.accept) await notifyUser(env, j.host_id, "Cleaner confirmed", `${pname}, ${j.date}`, "cal");
+      if (d.accept) { await notifyUser(env, j.host_id, "Cleaner confirmed", `${pname}, ${j.date}`, "cal"); await tellAbout(env, "h_yes", [num(d.id)]); }
+      else await env.DB.prepare("UPDATE news SET kind='declined' WHERE id=(SELECT MAX(id) FROM news WHERE job_id=? AND kind='off' AND who=?)").bind(num(d.id), u.id).run();
       await notifyAdmin(env, `${who} ${d.accept ? "accepted" : "declined"} a clean`, `${pname}, ${j.date}.`);
       return json({ ok: true });
     }
@@ -372,15 +384,11 @@ export async function handleApp(env, req, url) {
       return json({ ok: true, complete: profileComplete(pr) });
     }
     if (p === "/api/app/team/notice-reply") { const ok = await crewReply(env, u.id, await body()); if (ok) await notifyAdmin(env, `${who} replied to a notice`, "See Crew home: " + env.SITE_URL + "/admin/crew"); return json({ ok }); }
-    if (p === "/api/app/team/msg") {
-      const d = await body(); if (await over(env, "msg:" + u.id, 20, HOUR)) return json({ error: "That's a lot of messages. Please try again later." }, 429);
-      const ok = await crewMsg(env, u.id, d.body); if (ok) await notifyAdmin(env, `Message from ${who}`, clip(d.body, 1500) + "\n\n" + env.SITE_URL + "/admin/crew"); return json({ ok });
-    }
     if (p === "/api/app/team/done") {
-      const j = await env.DB.prepare("UPDATE jobs SET status='done', updated_at=? WHERE id=? AND team_id=? AND status='accepted' AND date<=? RETURNING host_id,date,property_id").bind(now, num((await body()).id), u.id, ahead(1)).first();
+      const j = await env.DB.prepare("UPDATE jobs SET status='done', updated_at=? WHERE id=? AND team_id=? AND status='accepted' AND date<=? RETURNING id,host_id,date,property_id").bind(now, num((await body()).id), u.id, ahead(1)).first();
       if (!j) return json({ error: "That clean can't be marked as done." }, 400);
       const pname = await env.DB.prepare("SELECT name FROM properties WHERE id=?").bind(j.property_id).first("name");
-      await notifyUser(env, j.host_id, "Clean finished", `${pname}, ${j.date}`, "cal");
+      await notifyUser(env, j.host_id, "Clean finished", `${pname}, ${j.date}`, "cal"); await tellAbout(env, "h_done", [j.id]);
       await notifyAdmin(env, `Clean done: ${pname}, ${j.date}`, `${who} marked the clean at ${pname} as done. The invoice can go out.`);
       return json({ ok: true });
     }
@@ -396,7 +404,7 @@ export async function appAdmin(env, req, url) {
   if (!p.startsWith("/api/admin/app")) return null;
   const body = async () => { try { return await req.json(); } catch { return {}; } };
   if (p === "/api/admin/app") {
-    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded] = await D.batch([
+    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, news] = await D.batch([
       D.prepare("SELECT id,email,role,name,lang FROM users WHERE off=0 ORDER BY id"),
       D.prepare("SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? ORDER BY j.date LIMIT 2000").bind(ahead(-60)),
       D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
@@ -404,11 +412,13 @@ export async function appAdmin(env, req, url) {
       D.prepare("SELECT contact_id,kind,amount,at FROM money ORDER BY at DESC,id DESC LIMIT 1000"),
       cameIn(D), cameIn(D, london(), true),
       D.prepare("SELECT * FROM areas ORDER BY CASE stage WHEN 'open' THEN 0 WHEN 'on' THEN 1 ELSE 2 END, id"),
-      listInvoices(env), strandedJobs(env)
+      listInvoices(env), strandedJobs(env),
+      D.prepare("SELECT n.id,n.job_id,n.at,n.kind,n.who,n.note,n.day,n.ok,p.name pname,j.date,u.name wname FROM news n JOIN jobs j ON j.id=n.job_id JOIN properties p ON p.id=j.property_id LEFT JOIN users u ON u.id=n.who ORDER BY n.id DESC LIMIT 80")
     ]);
-    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id) });
+    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), news: news.results });
   }
   { const r = await areaAdmin(env, p, body); if (r) return r; }
+  { const r = await newsAdmin(env, p, req, url, body); if (r) return r; }
   if (p === "/api/admin/app/cleans") return findCleans(env, url);
   if (p === "/api/admin/app/user") {
     const d = await body(); const email = clip(d.email, 200).toLowerCase();
@@ -429,8 +439,8 @@ export async function appAdmin(env, req, url) {
     if (to && !(await canWork(env, to, j.date))) return json({ error: NEED, code: "rtw" }, 400);
     const done = await env.DB.prepare("UPDATE jobs SET team_id=?, status=?, updated_at=? WHERE id=? AND status IN ('requested','offered','accepted')").bind(to || null, to ? "offered" : "requested", now, j.id).run();
     if (!done.meta.changes) return json({ error: "That clean is finished or cancelled." }, 400);
-    const news = []; if (j.team_id && j.team_id !== to) news.push({ team_id: j.team_id, kind: "off", pname: j.pname, date: j.date });
-    if (to) news.push({ team_id: to, kind: "offered", pname: j.pname, date: j.date });
+    const news = []; if (j.team_id && j.team_id !== to) news.push({ id: j.id, team_id: j.team_id, kind: "off", pname: j.pname, date: j.date });
+    if (to) news.push({ id: j.id, team_id: to, kind: "offered", pname: j.pname, date: j.date });
     await tellTeams(env, news);
     const off = to && await env.DB.prepare("SELECT 1 x FROM team_off WHERE user_id=? AND date=?").bind(to, j.date).first();
     return json({ ok: true, warning: off ? "That team marked this day off." : undefined });
