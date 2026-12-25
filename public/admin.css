@@ -95,3 +95,4 @@
 .rg{margin:4px 0 22px;padding:18px 18px 18px 40px;background:#f1ece1;border-radius:18px;font-size:17px;line-height:1.45}.rg li+li{margin-top:10px}.rg li::marker{font-weight:700;color:#a03c1c}
 .ch input:disabled{cursor:not-allowed}.ch input:disabled+span{opacity:.62}
 .ac.wr{flex-wrap:wrap}.ac.wr>*{flex:1 1 auto}
+.ivl{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1.5px solid rgba(16,40,42,.1)}.ivl .ck{flex:1;min-width:0;align-items:center;background:none;border:0;padding:0;gap:12px}.ivl b{display:block}.ivl .ck>span,.ivl .bd{min-width:0;overflow-wrap:anywhere;line-height:1.35}.ivl .bd{flex:1}.ivl .bd span{color:#4b6466}.ivl .b2{flex:none}

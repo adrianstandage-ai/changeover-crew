@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { app, day, ics, pair, PROFILE } from "./harness.mjs";
 const CAL = "https://cal.example.test/a.ics";
 const book = async (S, p, n = 3, more = {}) => { const r = await S.req("/api/app/job", { cookie: p.host, body: { property_id: p.prop, date: day(n), notes: "Key under pot", ...more } }); return { r, id: S.one("SELECT MAX(id) i FROM jobs").i }; };
@@ -231,4 +232,55 @@ test("the Teams page only shows checked cleaners, and never the check itself", a
   const S = await app(), p = await pair(S); await S.req("/api/admin/save", { cookie: p.admin, body: { id: p.cid, pub: 1, was: { pub: 0 } } });
   const on = await S.req("/api/teams"); assert.equal(on.j.teams.length, 1); assert.ok(!/rtw/.test(on.text));
   await clear(S, p); assert.equal((await S.req("/api/teams")).j.teams.length, 0);
+});
+
+/* ---------- invoices ---------- */
+const bill = (S, p, jobs, more) => S.req("/api/admin/invoice", { cookie: p.admin, body: { jobs, ...more } });
+const act = (S, p, v, what, more) => S.req("/api/admin/invoice/set", { cookie: p.admin, body: { id: v.id, k: v.k, do: what, ...more } });
+const owes = S => S.one("SELECT fee_due d,fee_paid g FROM contacts WHERE kind='host' AND email='host@example.test'");
+async function booked(S, p, ...ns) { const out = []; for (const n of ns) { const { id } = await book(S, p, n); await offer(S, p, id); await respond(S, p, id); out.push(id); } return out; }
+test("the server and the admin screen work out the same fee", async () => {
+  const src = readFileSync(new URL("../public/admin.js", import.meta.url), "utf8"), split = new Function(src.match(/var FEEP=\d+,MINFEE=\d+/)[0] + ";" + src.match(/function split\([\s\S]*?min:ten<MINFEE\}\}/)[0] + "return split")();
+  const { feeFor } = await import("../src/invoices.js");
+  for (let p = 100; p < 40000; p += 37) assert.equal(feeFor(p / 100), split(p / 100).fee, "price " + p / 100);
+});
+test("several cleans go on one invoice, and the fee is counted once", async () => {
+  const S = await app(), p = await pair(S), [a, b, c] = await booked(S, p, 3, 5, 7);
+  const all = [a, b, c].map(id => ({ id, price: 63 })), r = await bill(S, p, all);
+  assert.equal(r.j.invoice.total, 21); assert.equal(r.j.invoice.no, "CC-1001"); assert.equal(r.j.invoice.lines.length, 3); assert.equal(owes(S).d, 21);
+  assert.equal((await bill(S, p, [{ id: a, price: 63 }])).status, 409, "never billed twice"); assert.equal(owes(S).d, 21);
+  assert.equal((await S.req("/api/admin/app", { cookie: p.admin })).j.invoices[0].total, 21);
+  const two = await Promise.all([1, 2].map(() => act(S, p, r.j.invoice, "paid"))); assert.deepEqual(two.map(x => x.status).sort(), [200, 409], "two taps count once"); assert.equal(owes(S).g, 21);
+});
+test("two taps on make the invoice at once make one", async () => {
+  const S = await app(), p = await pair(S), [a] = await booked(S, p, 3), r = await Promise.all([1, 2].map(() => bill(S, p, [{ id: a, price: 50 }])));
+  assert.deepEqual(r.map(x => x.status).sort(), [200, 409]); assert.equal(owes(S).d, 5); assert.equal(S.one("SELECT COUNT(*) n FROM contacts WHERE kind='host'").n, 1);
+});
+test("paid, refunded and moved keep the money right", async () => {
+  const S = await app(), p = await pair(S), [a, b, c] = await booked(S, p, 3, 5, 9);
+  let v = (await bill(S, p, [a, b].map(id => ({ id, price: 63 })))).j.invoice;
+  assert.equal((await act(S, p, v, "refund", { job: a })).status, 400, "nothing to refund before it's paid");
+  v = (await act(S, p, v, "paid")).j.invoice; assert.equal(v.status, "paid"); assert.ok(v.paid_on);
+  v = (await act(S, p, v, "move", { job: a, to: c })).j.invoice; assert.equal(v.lines[0].job, c); assert.equal(v.lines[0].was.job, a); assert.deepEqual({ ...owes(S) }, { d: 14, g: 14 });
+  assert.equal((await act(S, p, v, "move", { job: b, to: c })).status, 409, "one fee for one clean");
+  v = (await act(S, p, v, "refund", { job: b })).j.invoice; assert.equal(v.status, "paid"); assert.equal(v.total, 7); assert.deepEqual({ ...owes(S) }, { d: 7, g: 7 });
+  v = (await act(S, p, v, "refund", { job: c })).j.invoice; assert.equal(v.status, "refunded"); assert.deepEqual({ ...owes(S) }, { d: 0, g: 0 });
+  assert.equal((await bill(S, p, [{ id: a, price: 63 }])).j.ok, true, "a refunded or moved clean can be billed again");
+});
+test("a paid tap can be undone, and an unpaid invoice can be called off", async () => {
+  const S = await app(), p = await pair(S), [a] = await booked(S, p, 3); let v = (await bill(S, p, [{ id: a, price: 20 }])).j.invoice; assert.equal(v.total, 3);
+  v = (await act(S, p, v, "paid")).j.invoice; v = (await act(S, p, v, "unpaid")).j.invoice; assert.equal(v.status, "sent"); assert.deepEqual({ ...owes(S) }, { d: 3, g: 0 });
+  v = (await act(S, p, v, "cancel")).j.invoice; assert.equal(v.status, "cancelled"); assert.equal(owes(S).d, 0);
+});
+test("a clean cancelled after it was billed is flagged, a launch offer clean costs nothing, and hosts can't reach any of it", async () => {
+  const S = await app(), p = await pair(S), [a, b] = await booked(S, p, 3, 5); await bill(S, p, [{ id: a, price: 63 }]);
+  const f = (await bill(S, p, [{ id: b }], { free: true })).j.invoice; assert.equal(f.status, "free"); assert.equal(owes(S).d, 7);
+  await S.req("/api/app/job/cancel", { cookie: p.host, body: { id: a } }); assert.deepEqual((await S.req("/api/admin/app", { cookie: p.admin })).j.stranded, [a]);
+  assert.equal((await S.req("/api/admin/invoice", { cookie: p.host, body: { jobs: [{ id: a, price: 1 }] } })).status, 401);
+  const { id } = await book(S, p, 8); assert.equal((await bill(S, p, [{ id, price: 63 }])).status, 400, "not before a cleaner has said yes");
+});
+test("deleting a host keeps the invoice amounts and drops their name and place", async () => {
+  const S = await app(), p = await pair(S), [a] = await booked(S, p, 3), v = (await bill(S, p, [{ id: a, price: 63 }])).j.invoice;
+  await S.req("/api/admin/delete", { cookie: p.admin, body: { id: v.contact_id } });
+  const r = S.one("SELECT * FROM invoices"); assert.equal(r.bill_to, ""); assert.equal(r.total, 7); assert.ok(!/Seaview/.test(r.lines)); assert.equal(JSON.parse(r.lines)[0].fee, 7);
 });
