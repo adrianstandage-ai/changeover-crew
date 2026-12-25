@@ -2,7 +2,8 @@
    To change the database: add to TABLES or COLUMNS, then raise SCHEMA by one. */
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
-const SCHEMA = "13";
+import { LATE } from "./full.js";
+const SCHEMA = "14";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -30,7 +31,7 @@ const COLUMNS = {
   contacts: ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT", "rtw TEXT", "rtw_date TEXT", "rtw_how TEXT", "rtw_until TEXT", "rtw_by TEXT", "area TEXT", "bill_addr TEXT",
     "route TEXT", "pay_when TEXT", "ins TEXT"], // how we charge a host, when they pay, and a cleaner's insurance: see src/full.js
   profiles: ["user_id INTEGER"],
-  jobs: ["price REAL", "route TEXT", "crew_paid TEXT", "hold TEXT"], // route as it was when offered; the day we paid the cleaner; why their money is waiting
+  jobs: ["price REAL", "route TEXT", "crew_paid TEXT", "hold TEXT", "late TEXT"], // route as it was when offered; the day we paid the cleaner; why their money is waiting; cancelled too late, see src/full.js
   invoices: ["mailed_on TEXT", "told_on TEXT", "bill_addr TEXT", "route TEXT", "due TEXT"],
   quotes: ["route TEXT", "pay TEXT", "often TEXT", "what TEXT", "liked_on TEXT"],
   // invoices: when we emailed it, when the host said they'd paid, and their address as it was on the day
@@ -74,7 +75,7 @@ async function setup(env) {
   const names = Object.keys(COLUMNS), have = await run(names.map(t => `PRAGMA table_info(${t})`)), add = [];
   names.forEach((t, i) => { const got = have[i].results.map(c => c.name); COLUMNS[t].forEach(c => { if (!got.includes(c.split(" ")[0])) add.push(`ALTER TABLE ${t} ADD COLUMN ${c}`); }); });
   if (add.length) await run(add);
-  await run([TWINS, ...INDEXES, ...MONEY, ...STORY, SEED, `INSERT INTO settings(k,v) VALUES('schema','${SCHEMA}') ON CONFLICT(k) DO UPDATE SET v=excluded.v`]);
+  await run([TWINS, ...INDEXES, ...MONEY, ...STORY, ...LATE, SEED, `INSERT INTO settings(k,v) VALUES('schema','${SCHEMA}') ON CONFLICT(k) DO UPDATE SET v=excluded.v`]);
 }
 let ready;
 /* If two visitors arrive during an upgrade one of them can lose the race, so try once more. A failure is never remembered. */

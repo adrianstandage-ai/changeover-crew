@@ -8,7 +8,7 @@ import { areaAdmin } from "./areas.js";
 import { canWork, NEED } from "./rtw.js";
 import { listQuotes, TERMS } from "./quotes.js";
 import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
-import { FIX_ROUTE, JOB_ROUTE, ROUTE, agreed, cleanerTerms, customerTerms, big, coverOf, coverQuery, coverRow, gapsFor, isOn } from "./full.js";
+import { FIX_ROUTE, JOB_ROUTE, ROUTE, agreed, cleanerTerms, customerTerms, big, coverOf, coverQuery, coverRow, gapsFor, isOn, OWED } from "./full.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, stay } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
@@ -86,14 +86,16 @@ const NEWS = {
   moved: { en: ["Clean moved, please confirm", "The date changed. Please say yes or no to the new day"], ro: ["Curățenie mutată, te rugăm să confirmi", "Data s-a schimbat. Spune da sau nu pentru ziua nouă"], it: ["Pulizia spostata, conferma", "La data è cambiata. Rispondi sì o no per il nuovo giorno"] },
   off: { en: ["Clean cancelled", "This clean is no longer yours, so please don't go"], ro: ["Curățenie anulată", "Această curățenie nu mai este a ta, te rugăm să nu mergi"], it: ["Pulizia annullata", "Questa pulizia non è più tua, non andare"] }
 };
+const STILL = { en: "They cancelled late, so we still pay you for this one, unless you find other work for that time.", ro: "Au anulat târziu, așa că te plătim oricum pentru aceasta, dacă nu găsești altă lucrare pentru acel interval.", it: "Hanno annullato tardi, quindi ti paghiamo comunque questa, a meno che tu non trovi un altro lavoro per quell'orario." };
 /* List of {team_id, kind, pname, date}. One email each, plus a buzz on their phone. */
 async function tellTeams(env, list) {
   list = list.filter(x => x.team_id); if (!list.length) return;
+  const off = list.filter(x => x.kind === "off").map(x => x.id).filter(Boolean), late = new Set(off.length ? (await env.DB.prepare(`SELECT j.id FROM jobs j WHERE j.id IN (SELECT value FROM json_each(?)) AND j.status='cancelled' AND ${OWED}`).bind(JSON.stringify(off)).all()).results.map(j => j.id) : []);
   const us = (await env.DB.prepare("SELECT id,email,lang FROM users WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...new Set(list.map(x => x.team_id))])).all()).results, alerts = [];
   for (const u of us) {
     const mine = list.filter(x => x.team_id === u.id), w = x => NEWS[x.kind][u.lang] || NEWS[x.kind].en;
     const open = u.lang === "ro" ? "Deschide aplicația: " : u.lang === "it" ? "Apri l'app: " : "Open the app: ";
-    const ok = await mail(env, u.email, w(mine[0])[0], mine.map(x => `${w(x)[1]}: ${x.pname}, ${x.date}.`).join("\n") + `\n\n${open}${env.SITE_URL}/app`);
+    const ok = await mail(env, u.email, w(mine[0])[0], mine.map(x => `${w(x)[1]}: ${x.pname}, ${x.date}.${x.kind === "off" && late.has(x.id) ? " " + (STILL[u.lang] || STILL.en) : ""}`).join("\n") + `\n\n${open}${env.SITE_URL}/app`);
     await told(env, mine[0].kind, mine.map(x => ({ job_id: x.job_id || x.id, who: u.id, date: x.date, ok })));
     alerts.push({ id: u.id, title: w(mine[0])[0], body: mine.length > 1 ? mine.length + " cleans" : `${mine[0].pname}, ${mine[0].date}`, tab: "cal" });
   }
@@ -254,16 +256,16 @@ async function meetings(env, where, uid) {
 /* Everything the app shows one person. */
 async function me(env, u) {
   if (u.role === "team") {
-    const jobs = await env.DB.prepare(`SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,CASE WHEN j.route='full' THEN 1 ELSE 0 END "full",CASE WHEN j.route='full' THEN COALESCE(j.crew_paid,'') ELSE '' END crew_paid,p.name pname,p.address,p.city,p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND j.status!='cancelled' ORDER BY j.date`).bind(u.id, ahead(-400)).all();
+    const jobs = await env.DB.prepare(`SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,CASE WHEN j.route='full' THEN 1 ELSE 0 END "full",CASE WHEN j.route='full' THEN COALESCE(j.crew_paid,'') ELSE '' END crew_paid,p.name pname,p.address,p.city,p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND (j.status!='cancelled' OR ${OWED}) ORDER BY j.date`).bind(u.id, ahead(-400)).all();
     const meet = await meetings(env, "j.team_id=?", u.id);
     const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, ahead(-1)).all();
     let pr = await profileOf(env, u.id);
     if (!pr.id) { await linkProfile(env, u.id, u.email); pr = await profileOf(env, u.id); }
     // Address only once it's theirs. Notes can hold a door code, so they go again the day after the clean.
-    const jr = jobs.results.map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); const m = meet.get(j.id); return { ...j, ...(m && { fee: m.fee, host: m.met ? { name: firstOf(m.hname), phone: m.hphone || "" } : null }), address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
+    const jr = jobs.results.filter(j => j.status !== "cancelled").map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); const m = meet.get(j.id); return { ...j, ...(m && { fee: m.fee, host: m.met ? { name: firstOf(m.hname), phone: m.hphone || "" } : null }), address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
     // A full-price clean on offer needs the agreement between them and us, unless they've already said yes to it.
     const cv = jr.some(j => j.full && j.status === "offered") ? await coverOf(env) : null, sub = cv && isOn(cv) && u.sterms !== agreed(cv) ? { v: agreed(cv), list: cleanerTerms(big(cv.lim)) } : null;
-    return json({ sub, user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id) });
+    return json({ sub, user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, late: jobs.results.filter(j => j.status === "cancelled").map(j => ({ id: j.id, date: j.date, pname: j.pname, price: j.price, crew_paid: j.crew_paid })), off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id) });
   }
   const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
   const jobs = await env.DB.prepare(`SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname,CASE WHEN ${JOB_ROUTE}='full' THEN 1 ELSE 0 END "full" FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date`).bind(u.id, ahead(-400)).all();
@@ -388,9 +390,9 @@ export async function handleApp(env, req, url) {
     if (p === "/api/app/job/cancel") {
       const j = await env.DB.prepare("UPDATE jobs SET status='cancelled', updated_at=? WHERE id=? AND host_id=? AND status IN ('requested','offered','accepted') RETURNING id,team_id,date,property_id").bind(now, num((await body()).id), u.id).first();
       if (!j) return json({ error: "That clean is already finished or cancelled." }, 400);
-      const pname = await env.DB.prepare("SELECT name FROM properties WHERE id=?").bind(j.property_id).first("name");
+      const { pname, late } = await env.DB.prepare(`SELECT p.name pname,${OWED} late FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.id=?`).bind(j.id).first();
       await tellTeams(env, [{ ...j, kind: "off", pname }]);
-      await notifyAdmin(env, `Clean cancelled by host: ${pname}, ${j.date}`, `${who} cancelled the clean at ${pname} on ${j.date}.${j.team_id ? " The cleaner has been told." : ""}`);
+      await notifyAdmin(env, `Clean cancelled by host: ${pname}, ${j.date}`, `${who} cancelled the clean at ${pname} on ${j.date}.${j.team_id ? " The cleaner has been told." : ""}${late ? `\n\nThat's less than 48 hours' notice, so it's still charged and you still pay the cleaner. If the cleaner found other work, or they had an emergency, change it in the admin: ${env.SITE_URL}/admin` : ""}`);
       return json({ ok: true });
     }
   }
@@ -456,7 +458,7 @@ export async function appAdmin(env, req, url) {
   if (p === "/api/admin/app") {
     const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, quotes, news, cover] = await D.batch([
       D.prepare("SELECT id,email,role,name,lang,terms,terms_on,fterms,fterms_on,sterms,sterms_on FROM users WHERE off=0 ORDER BY id"),
-      D.prepare(`SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname, ${JOB_ROUTE} rt FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? OR (j.route='full' AND j.status='done' AND COALESCE(j.crew_paid,'')='') ORDER BY j.date LIMIT 2000`).bind(ahead(-60)),
+      D.prepare(`SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname, ${JOB_ROUTE} rt FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? OR (j.route='full' AND (j.status='done' OR ${OWED}) AND COALESCE(j.crew_paid,'')='') ORDER BY j.date LIMIT 2000`).bind(ahead(-60)),
       D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
       D.prepare("SELECT id,user_id,name,address,city,country,checkout_time,notes,last_sync,sync_note,CASE WHEN COALESCE(ical_url,'')='' THEN 0 ELSE 1 END cal FROM properties WHERE gone=0 ORDER BY name LIMIT 2000"),
       D.prepare("SELECT contact_id,kind,amount,at FROM money ORDER BY at DESC,id DESC LIMIT 1000"),
