@@ -421,7 +421,7 @@ window.CC_RO={
 "Yes, I have one": "Da, am",
 "I am applying": "Sunt în curs de obținere",
 "Date issued (if you have one)": "Data emiterii (dacă îl ai)",
-"Last step: two people we can ask": "Ultimul pas: două persoane pe care le putem întreba",
+"Did someone send you? (optional)":"Te-a trimis cineva? (opțional)","Their name":"Numele persoanei","Last step: two people we can ask": "Ultimul pas: două persoane pe care le putem întreba",
 "Past clients, and a host if possible.": "Foști clienți, dacă se poate și o gazdă.",
 "Reference 1": "Referința 1",
 "Reference 2": "Referința 2",
