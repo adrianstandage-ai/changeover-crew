@@ -5,6 +5,7 @@ import { json, clip } from "./worker.js";
 import { notifyUsers } from "./push.js";
 import { mail } from "./app.js";
 import { letterFor, SAMPLE_ASK } from "./need.js";
+import { weekLetter, sampleWeek } from "./week.js";
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const on = (name, when, kind, who = "NEW.team_id", note = "''") => `CREATE TRIGGER IF NOT EXISTS news_${name} AFTER ${when} BEGIN INSERT INTO news(job_id,at,kind,who,note,day) VALUES(NEW.id,${NOW},'${kind}',${who},${note},NEW.date); END`;
@@ -24,7 +25,8 @@ export const STORY = [
 const app = "https://changeovercrew.co.uk/app";
 const day = (d, l = "en") => new Date(d + "T12:00:00Z").toLocaleDateString({ ro: "ro-RO", it: "it-IT" }[l] || "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 export const MSGS = {
-  c_need: { to: "team", name: "What we still need from you", when: "The morning after they join, and once more a week later. Only if something's missing", whole: letterFor },
+  c_need: { to: "team", name: "What we still need from you", when: "The morning after they join, and once more a week later. Only if something's missing", whole: letterFor, sample: () => SAMPLE_ASK },
+  c_week: { to: "team", name: "Same days next week?", when: "Thursday at 11am. Only to cleaners who are ready to work and haven't answered yet", whole: weekLetter, sample: sampleWeek },
   h_booked: { to: "host", name: "We've got your booking", when: "Straight after a host books",
     en: j => [`We've got your booking: ${j.pname}`, `Thanks, your clean at ${j.pname} on ${day(j.date)}${j.more ? ` and ${j.more} more` : ""} is in.\n\nWe're finding your cleaner now. We'll tell you as soon as one says yes.`] },
   h_yes: { to: "host", name: "Your cleaner is confirmed", when: "When a cleaner says yes", push: false, // their phone already buzzes for this
@@ -49,7 +51,7 @@ export const MSGS = {
     it: j => [`Nuovi dettagli: ${j.pname}`, `L'host ha cambiato i dettagli per ${j.pname}, la tua pulizia di ${day(j.date, "it")}. Gli ospiti escono entro le ${j.checkout_time || "11:00"}.\n\nRileggi le note nell'app.`] }
 };
 const OPEN = { en: "Open the app: ", ro: "Deschide aplicația: ", it: "Apri l'app: " };
-const words = (k, j, lang) => { if (MSGS[k].whole) return MSGS[k].whole(SAMPLE_ASK, lang); const [title, text] = (MSGS[k][lang] || MSGS[k].en)(j), l = MSGS[k][lang] ? lang : "en"; return { title, text: text + `\n\n${OPEN[l]}${app}\n\nChangeover Crew`, short: text.split("\n")[0] }; };
+const words = (k, j, lang) => { if (MSGS[k].whole) return MSGS[k].whole(MSGS[k].sample(), lang); const [title, text] = (MSGS[k][lang] || MSGS[k].en)(j), l = MSGS[k][lang] ? lang : "en"; return { title, text: text + `\n\n${OPEN[l]}${app}\n\nChangeover Crew`, short: text.split("\n")[0] }; };
 const switches = async env => { try { return JSON.parse(await env.DB.prepare("SELECT v FROM settings WHERE k='msgs'").first("v") || "{}"); } catch { return {}; } };
 
 export const isOn = async (env, k) => !!(await switches(env))[k];
@@ -98,7 +100,7 @@ export async function round(env, t = Date.now()) {
 /* ---------- the admin ---------- */
 const SAMPLE = { pname: "Seaview Flat", date: "2027-01-16", checkout_time: "11:00", next_checkin: "same day" };
 /* A test only ever goes to Adrian, and takes the same road as the real one, so it proves who it comes from. */
-const tryOut = (env, k) => { const w = words(k, SAMPLE, "en"); return mail(env, env.ADMIN_EMAIL, "Test: " + w.title, w.text, { like: true }); };
+const tryOut = (env, k) => { const w = words(k, SAMPLE, "en"); return mail(env, env.ADMIN_EMAIL, "Test: " + w.title, w.text, { like: true, html: w.html }); };
 /* Tests asked for from outside the admin: settings row `msgs_test`, a list of messages. Taken once, on the next half hour. */
 export async function queuedTests(env) {
   try {

@@ -5,6 +5,7 @@ import { json, sign, same, limited, clip, firstName } from "./worker.js";
 import { plusDays } from "./rtw.js";
 import { mail } from "./app.js";
 import { isOn } from "./news.js";
+import { weekAsk } from "./week.js";
 
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 const full = v => v !== "" && v !== null && v !== undefined && !(typeof v === "object" && !Object.keys(v).length);
@@ -45,19 +46,19 @@ export function letterFor(x, lang = "en", wa = false) {
 }
 export const SAMPLE_ASK = { first: "Maria", need: ["insp", "hourly", "kit", "refs"], refs: 0, link: "https://changeovercrew.co.uk/finish?c=example" };
 
-const PEOPLE = `SELECT c.id,c.name,c.email,c.phone,c.kit,c.hourly,c.chk_ins,c.chk_ref,c.ins,c.rtw,c.created_at,(SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd,u.id uid,u.lang,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) ud,
+export const PEOPLE = `SELECT c.id,c.name,c.email,c.phone,c.kit,c.hourly,c.chk_ins,c.chk_ref,c.ins,c.rtw,c.rtw_date,c.rtw_how,c.rtw_until,c.created_at,(SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd,u.id uid,u.lang,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) ud,
   (SELECT COUNT(*) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked,(SELECT MAX(at) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked_on
   FROM contacts c LEFT JOIN users u ON u.role='team' AND u.off=0 AND u.email=lower(trim(c.email)) WHERE c.kind='cleaner' AND c.status!='lost'`;
 const key = async (env, id) => (await sign(env, "fin" + id)).slice(0, 24);
 /* Someone on the app keeps their answers there, so those win over what they first wrote on the join form. */
-async function whole(env, c) {
+export async function whole(env, c) {
   const p = parse(c.pd), ud = parse(c.ud); for (const k in ud) if (full(ud[k])) p[k] = ud[k];
   const lang = c.lang === "ro" || (!c.lang && /rom[aâ]n/i.test(p.langs || "") && !/engl/i.test(p.langs || "")) ? "ro" : "en";
   return { ...c, p, lang, first: firstName(c.name || p.name || ""), need: needsOf(c, p), refs: refs(p), link: `${env.SITE_URL}/finish?c=${c.id}-${await key(env, c.id)}` };
 }
 /* For the admin: what's missing for everyone, and the message ready to send. By contact id. */
 export async function needList(env) {
-  const o = {}; for (const c of (await env.DB.prepare(PEOPLE + " ORDER BY c.id DESC LIMIT 500").all()).results) { const x = await whole(env, c); o[c.id] = { need: x.need, insq: x.p.insq || "", asked: x.asked, asked_on: x.asked_on || "", ...(x.need.length ? { mail: letterFor(x, x.lang), wa: letterFor(x, x.lang, true).text } : {}) }; }
+  const o = {}, off = (await env.DB.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(plusDays(0)).all()).results; for (const c of (await env.DB.prepare(PEOPLE + " ORDER BY c.id DESC LIMIT 500").all()).results) { const x = await whole(env, c); o[c.id] = { need: x.need, insq: x.p.insq || "", asked: x.asked, asked_on: x.asked_on || "", wk: await weekAsk(env, x, off.filter(d => d.user_id === x.uid).map(d => d.date)), ...(x.need.length ? { mail: letterFor(x, x.lang), wa: letterFor(x, x.lang, true).text } : {}) }; }
   return o;
 }
 /* Claimed in the sent list first, so two runs or a double tap can't email someone twice. */

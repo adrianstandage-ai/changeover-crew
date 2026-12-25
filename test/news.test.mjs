@@ -31,7 +31,7 @@ test("a host sees when each step happened, never who the cleaner is", async () =
 });
 test("every new message is off, so real people get nothing new until Adrian says so", async () => {
   const { S, p, book, offer, yes, to, go, kinds } = await start(), list = (await S.req("/api/admin/app/msgs", { cookie: p.admin })).j.list;
-  assert.equal(list.length, 9); assert.ok(list.every(m => m.on === false && m.title && m.text));
+  assert.equal(list.length, 10); assert.ok(list.every(m => m.on === false && m.title && m.text));
   const a = await book(day(1)), b = await book(day(2)); await offer(a); await yes(a); await offer(b); S.db.exec("UPDATE jobs SET updated_at='2020-01-01T00:00:00.000Z'");
   await S.req("/api/app/property", { cookie: p.host, body: { id: p.prop, name: "Seaview", notes: "New code 9" } }); await go(NIGHT());
   assert.deepEqual(to("host").map(m => m.subject), []); assert.deepEqual(to("clean").map(m => m.subject), ["New clean offered", "New clean offered"]);

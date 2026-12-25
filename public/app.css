@@ -108,3 +108,8 @@ button.cd.earn{display:block;width:100%;text-align:left;cursor:pointer;font-size
 .cci-s{list-style:none;counter-reset:s;display:grid;gap:14px;margin:0 0 6px;padding:0;text-align:left}.cci-s li{counter-increment:s;display:flex;gap:14px;align-items:center;font-size:18px;line-height:1.4}.cci-s li:before{content:counter(s);flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;font:700 19px Figtree,sans-serif}.cci-s .i{width:24px;height:24px;vertical-align:-5px;color:#0a6cd6}
 @media(prefers-reduced-motion:reduce){.cci-p img{animation:none}}
 .uwd{display:grid;gap:8px;margin-top:12px}.uwd div{display:flex;gap:14px;padding:11px 14px;border-radius:14px;background:#f4eee2;color:var(--soft);font-size:17px}.uwd b{width:46px;color:var(--ink)}.uwd .y{background:var(--okbg);color:var(--ok)}
+/* The cleaner's home and days */
+.ask{border:2px solid #f5b8a2}.ask .k{font-size:17px;font-weight:700;color:#a03c1c;margin-bottom:6px}.ask h3{font-size:25px;text-wrap:balance}
+.ok1{display:flex;gap:16px;align-items:center}.ok1 h3{font-size:22px}.ok1 .m{margin-top:4px}.gap{height:10px}.okl{display:flex;gap:9px;align-items:center;font-weight:700;color:var(--ok);font-size:17px}.sub1{margin:-6px 2px 14px;font-size:17px;color:var(--soft)}
+.b2.wl1{color:var(--ink);text-decoration:none;justify-content:center;gap:9px}.cj{background:#f8f2e7;border-radius:18px;padding:16px;margin:16px 0 18px;font-size:17px}.cj b{display:block;font-size:19px}
+.cd h3 small{font:600 17px Figtree,sans-serif;color:var(--soft);margin-left:6px}

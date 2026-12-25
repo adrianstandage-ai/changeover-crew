@@ -12,6 +12,7 @@ import { canWork, checksOf, NEED } from "./rtw.js";
 import { listQuotes, TERMS } from "./quotes.js";
 import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
 import { FIX_ROUTE, JOB_ROUTE, ROUTE, agreed, cleanerTerms, customerTerms, big, coverOf, coverQuery, coverRow, gapsFor, isOn, OWED } from "./full.js";
+import { dayChanged, monday, weekApp, weeksOf } from "./week.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, stay } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
@@ -34,17 +35,17 @@ const HOUR = 3600e3, MAX_PROPS = 50;
    Ade's own emails always go through Cloudflare (free, his address is verified there), so his alerts and logins never depend on Resend.
    Everyone else needs the RESEND_API_KEY secret. Without it Cloudflare is tried, which only reaches other people on Workers Paid. */
 /* like: send it the way a customer's goes, even to Ade. kind and unlisted: see src/outbox.js. */
-export async function mail(env, to, subject, text, { like, kind, unlisted } = {}) {
-  const ok = await post(env, to, subject, text, like);
+export async function mail(env, to, subject, text, { like, kind, unlisted, html } = {}) {
+  const ok = await post(env, to, subject, text, like, html);
   if (!unlisted && String(to).toLowerCase() !== String(env.ADMIN_EMAIL).toLowerCase()) noted(to, subject, ok, kind);
   return ok;
 }
-async function post(env, to, subject, text, like) {
+async function post(env, to, subject, text, like, html) {
   const viaResend = env.RESEND_API_KEY && (like || String(to).toLowerCase() !== String(env.ADMIN_EMAIL).toLowerCase());
   try {
     if (!viaResend) { await sendMail(env, to, subject, text); return true; }
     const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
-      body: JSON.stringify({ from: `${env.SITE_NAME} <${env.FROM_EMAIL}>`, to: [to], subject, text }) });
+      body: JSON.stringify({ from: `${env.SITE_NAME} <${env.FROM_EMAIL}>`, to: [to], subject, text, ...(html && { html }) }) });
     if (r.ok) return true;
     const why = await r.json().catch(() => ({}));
     console.error("Email not sent by Resend:", r.status, why.name || ""); // no addresses in the logs
@@ -226,7 +227,7 @@ export async function erasePerson(env, id) {
       ...["profiles", "team_off", "crew_msgs", "notice_rsp"].map(t => D.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id)), D.prepare("DELETE FROM users WHERE id=?").bind(u.id)
     ]);
   }
-  await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM outbox WHERE contact_id=? OR (?!='' AND email=?)").bind(id, c.email || "", c.email || ""), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), ...(c.email ? [D.prepare("DELETE FROM quotes WHERE lower(email)=?").bind(c.email)] : []), D.prepare("UPDATE invoices SET bill_to='',bill_addr='',lines=(SELECT json_group_array(json_remove(l.value,'$.place','$.was.place')) FROM json_each(invoices.lines) l) WHERE contact_id=?").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
+  await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM weeks WHERE contact_id=?").bind(id), D.prepare("DELETE FROM outbox WHERE contact_id=? OR (?!='' AND email=?)").bind(id, c.email || "", c.email || ""), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), ...(c.email ? [D.prepare("DELETE FROM quotes WHERE lower(email)=?").bind(c.email)] : []), D.prepare("UPDATE invoices SET bill_to='',bill_addr='',lines=(SELECT json_group_array(json_remove(l.value,'$.place','$.was.place')) FROM json_each(invoices.lines) l) WHERE contact_id=?").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
 }
 
 /* Every clean a host asks for is made here: once, or on up to 12 days at a time. One row per day, always "requested".
@@ -275,7 +276,7 @@ async function me(env, u) {
     const jr = jobs.results.filter(j => j.status !== "cancelled").map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); const m = meet.get(j.id); return { ...j, ...(m && { fee: m.fee, host: m.met ? { name: firstOf(m.hname), phone: m.hphone || "" } : null }), address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
     // A full-price clean on offer needs the agreement between them and us, unless they've already said yes to it.
     const cv = jr.some(j => j.full && j.status === "offered") ? await coverOf(env) : null, sub = cv && isOn(cv) && u.sterms !== agreed(cv) ? { v: agreed(cv), list: cleanerTerms(big(cv.lim)) } : null;
-    return json({ sub, user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, late: jobs.results.filter(j => j.status === "cancelled").map(j => ({ id: j.id, date: j.date, pname: j.pname, price: j.price, crew_paid: j.crew_paid })), off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), checks: await checksOf(env, u.id), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id) });
+    return json({ sub, user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, late: jobs.results.filter(j => j.status === "cancelled").map(j => ({ id: j.id, date: j.date, pname: j.pname, price: j.price, crew_paid: j.crew_paid })), off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), checks: await checksOf(env, u.id), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id), weeks: await weeksOf(env, u.email) });
   }
   const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
   const jobs = await env.DB.prepare(`SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,j.price,p.name pname,CASE WHEN ${JOB_ROUTE}='full' THEN 1 ELSE 0 END "full" FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date`).bind(u.id, ahead(-400)).all();
@@ -455,7 +456,8 @@ export async function handleApp(env, req, url) {
       return json({ ok: true });
     }
     if (p === "/api/app/team/off") { const d = await body(); if (!isDate(d.date)) return json({ error: "date" }, 400);
-      if (d.on) await env.DB.prepare("INSERT OR IGNORE INTO team_off(user_id,date) VALUES(?,?)").bind(u.id, d.date).run(); else await env.DB.prepare("DELETE FROM team_off WHERE user_id=? AND date=?").bind(u.id, d.date).run(); return json({ ok: true }); }
+      await env.DB.batch([env.DB.prepare(d.on ? "INSERT OR IGNORE INTO team_off(user_id,date) VALUES(?,?)" : "DELETE FROM team_off WHERE user_id=? AND date=?").bind(u.id, d.date), dayChanged(env, u.id, d.date, !!d.on)]); return json({ ok: true }); }
+    if (p === "/api/app/team/week") return weekApp(env, u.id, await body());
   }
   return json({ error: "not found" }, 404);
 }
@@ -466,7 +468,7 @@ export async function appAdmin(env, req, url) {
   if (!p.startsWith("/api/admin/app")) return null;
   const body = async () => { try { return await req.json(); } catch { return {}; } };
   if (p === "/api/admin/app") {
-    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, quotes, news, cover, sent, todos] = await D.batch([
+    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, quotes, news, cover, sent, todos, weeks, weekOn] = await D.batch([
       D.prepare("SELECT id,email,role,name,lang,terms,terms_on,fterms,fterms_on,sterms,sterms_on FROM users WHERE off=0 ORDER BY id"),
       D.prepare(`SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname, ${JOB_ROUTE} rt FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? OR (j.route='full' AND (j.status='done' OR ${OWED}) AND COALESCE(j.crew_paid,'')='') ORDER BY j.date LIMIT 2000`).bind(ahead(-60)),
       D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
@@ -475,10 +477,11 @@ export async function appAdmin(env, req, url) {
       cameIn(D), cameIn(D, london(), true),
       D.prepare("SELECT * FROM areas ORDER BY CASE stage WHEN 'open' THEN 0 WHEN 'on' THEN 1 ELSE 2 END, id"),
       listInvoices(env), strandedJobs(env), listQuotes(env),
-      D.prepare("SELECT n.id,n.job_id,n.at,n.kind,n.who,n.note,n.day,n.ok,p.name pname,j.date,u.name wname FROM news n JOIN jobs j ON j.id=n.job_id JOIN properties p ON p.id=j.property_id LEFT JOIN users u ON u.id=n.who ORDER BY n.id DESC LIMIT 80"), coverQuery(env), sentCount(env), listTodos(env)
+      D.prepare("SELECT n.id,n.job_id,n.at,n.kind,n.who,n.note,n.day,n.ok,p.name pname,j.date,u.name wname FROM news n JOIN jobs j ON j.id=n.job_id JOIN properties p ON p.id=j.property_id LEFT JOIN users u ON u.id=n.who ORDER BY n.id DESC LIMIT 80"), coverQuery(env), sentCount(env), listTodos(env),
+      D.prepare("SELECT contact_id id,week,days,same,by,at FROM weeks WHERE week>=? LIMIT 2000").bind(monday(london())), D.prepare("SELECT json_extract(v,'$.c_week') v FROM settings WHERE k='msgs'")
     ]);
     const cv = coverRow(cover), lim = cv.lim ? big(cv.lim) : "£ (your insurance limit goes here)", soon = jobs.results.filter(j => j.rt === "full" && j.date >= today() && ["requested", "offered", "accepted"].includes(j.status)).slice(0, 300);
-    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results, sent: sent.results[0], todos: todos.results,
+    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results, sent: sent.results[0], todos: todos.results, weekOn: !!weekOn.results[0]?.v, weeks: weeks.results.map(w => ({ ...w, days: JSON.parse(w.days) })),
       cover: { ...cv, ready: isOn(cv), v: agreed(cv) }, gaps: await gapsFor(env, soon), plan: await planFor(env), full: { customer: customerTerms(lim, ""), cleaner: cleanerTerms(lim) } });
   }
   { const r = await areaAdmin(env, p, body); if (r) return r; }

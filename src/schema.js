@@ -3,7 +3,7 @@
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
 import { LATE } from "./full.js";
-const SCHEMA = "16";
+const SCHEMA = "17";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -28,7 +28,8 @@ const TABLES = [
   `news(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, at TEXT, kind TEXT, who INTEGER, note TEXT, day TEXT, ok INTEGER)`, // what happened to each clean, see src/news.js
   `ticks(job_id INTEGER, k TEXT, fp TEXT, at TEXT, PRIMARY KEY(job_id,k,fp))`, // steps ticked off by hand, and which reminders have been emailed, see src/plan.js
   `outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, email TEXT, contact_id INTEGER, kind TEXT, subject TEXT, ok INTEGER)`, // every email to a host or cleaner, see src/outbox.js
-  `todos(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, note TEXT, due TEXT, go TEXT, made_at TEXT, done_at TEXT)` // things Adrian has to do, see src/todo.js
+  `todos(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, note TEXT, due TEXT, go TEXT, made_at TEXT, done_at TEXT)`, // things Adrian has to do, see src/todo.js
+  `weeks(contact_id INTEGER, week TEXT, days TEXT, same INTEGER, by TEXT, at TEXT, PRIMARY KEY(contact_id,week))` // the days a cleaner says they're free one week (its Monday), see src/week.js
 ];
 const COLUMNS = {
   contacts: ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT", "rtw TEXT", "rtw_date TEXT", "rtw_how TEXT", "rtw_until TEXT", "rtw_by TEXT", "area TEXT", "bill_addr TEXT",
