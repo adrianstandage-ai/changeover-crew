@@ -30,3 +30,5 @@
   X-Robots-Tag: noindex, nofollow
 /finish*
   X-Robots-Tag: noindex, nofollow
+/week*
+  X-Robots-Tag: noindex, nofollow

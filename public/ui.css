@@ -47,3 +47,8 @@
 .ck input:checked+i{border-color:var(--ok);background:#1c8a5b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/20px no-repeat}
 .ck a{position:relative;z-index:1;font-weight:700}
 @media(max-width:350px){.tiles,.duo{grid-template-columns:1fr}.tile>span{min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;padding-right:52px}}
+/* Seven day buttons: green = free, orange = working */
+.wd{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:16px 0}.wd button{border:0;border-radius:18px;padding:10px 0;min-width:0;min-height:96px;background:#f0e8da;color:#5b5b55;cursor:pointer;font:700 15px/1.2 Figtree,sans-serif;display:grid;justify-items:center;align-content:center;gap:3px}
+.wd em{font-style:normal}.wd b{font:700 23px/1.15 "Bricolage Grotesque",system-ui,sans-serif}.wd .i{width:22px;height:22px}.wd .y{background:linear-gradient(180deg,#2a9d73,#17744f);color:#fff}.wd .b{background:#fdebe3;color:#a03c1c}.wd button:disabled{cursor:default}.wd:not(.ro) button:disabled:not(.b){opacity:.5}
+.wd.sm{gap:4px;margin:12px 0}.wd.sm span{border-radius:12px;padding:7px 0;background:#f0e8da;color:#5b5b55;font:700 14px/1.2 Figtree,sans-serif;display:grid;justify-items:center;gap:2px;min-width:0}.wd.sm .y{background:var(--okbg);color:var(--ok)}.wd.sm .b{background:#fdebe3;color:#a03c1c}.wd.sm .i{width:19px;height:19px}
+@media(max-width:350px){.wd{gap:3px}.wd button{font-size:13px}.wd b{font-size:20px}}

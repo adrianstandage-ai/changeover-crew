@@ -9,6 +9,7 @@ import { backup } from "./backup.js";
 import { publicAreas } from "./areas.js";
 import { evening, morning, queuedTests, round } from "./news.js";
 import { askNow, askRound, finishApi, needList } from "./need.js";
+import { thursday, weekAdmin, weekApi, weekRound } from "./week.js";
 import { saveTodo } from "./todo.js";
 import { KEEP_SENT, saveNoted } from "./outbox.js";
 import { areaPage, sitemap } from "./areapage.js";
@@ -139,13 +140,13 @@ export default {
 async function timed(event, env) {
     if (event.cron === "*/30 * * * *") {
       await queuedTests(env);
-      if (!evening(event.scheduledTime || Date.now())) { if (morning(event.scheduledTime || Date.now())) await askRound(env, event.scheduledTime || Date.now()); await syncAll(env); return; }
+      if (!evening(event.scheduledTime || Date.now())) { if (morning(event.scheduledTime || Date.now())) await askRound(env, event.scheduledTime || Date.now()); if (thursday(event.scheduledTime || Date.now()) && await weekRound(env, event.scheduledTime || Date.now())) return; await syncAll(env); return; } // a visit that sends the weekly question leaves the calendars for the next one
       await round(env); await nag(env); return;
     }
     await nag(env);
     const today = new Date().toISOString().slice(0, 10);
     let saved = true; try { await backup(env); } catch (e) { saved = false; console.error("Backup failed:", e && e.message); }
-    try { await env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString()).run(); } catch (e) { console.error("Sent list not tidied:", e && e.name); }
+    try { await env.DB.batch([env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString()), env.DB.prepare("DELETE FROM weeks WHERE week<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString().slice(0, 10))]); } catch (e) { console.error("Sent list not tidied:", e && e.name); }
     // "extras": the back office's 7:45 email lists who to follow up and who's new, so this one only goes for what that can't see.
     const all = env.MORNING_EMAIL !== "extras";
     const r = await env.DB.prepare("SELECT kind,name,place,follow_up FROM contacts WHERE follow_up!='' AND follow_up<=? AND status NOT IN ('won','lost') ORDER BY follow_up").bind(today).all();
@@ -269,6 +270,7 @@ async function route(req, env, url, p) {
     }
 
     if (p === "/api/finish" && (req.method === "GET" || req.method === "POST")) return finishApi(env, req, url);
+    if (p === "/api/week" && (req.method === "GET" || req.method === "POST")) return weekApi(env, req, url);
 
     // admin login by emailed link
     if (p === "/api/admin/login" && req.method === "POST") {
@@ -331,6 +333,7 @@ async function route(req, env, url, p) {
     }
     if (p === "/api/admin/todo" && req.method === "POST") return saveTodo(env, await req.json());
     if (p === "/api/admin/ask" && req.method === "POST") return askNow(env, await req.json());
+    if (p === "/api/admin/week" && req.method === "POST") return weekAdmin(env, await req.json());
     if (p === "/api/admin/rtw" && req.method === "POST") return saveCheck(env, await req.json());
     if (p === "/api/admin/route" && req.method === "POST") return saveRoute(env, await req.json());
     if (p === "/api/admin/cover" && req.method === "POST") return saveCover(env, await req.json());
