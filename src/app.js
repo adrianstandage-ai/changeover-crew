@@ -3,6 +3,7 @@
 import { findCleans } from "./find.js";
 import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
 import { crewMe, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
+import { areaAdmin } from "./areas.js";
 import { canWork, NEED } from "./rtw.js";
 import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, EXPIRED } from "./worker.js";
@@ -14,9 +15,9 @@ const london = (t = Date.now()) => new Date(t).toLocaleDateString("en-CA", { tim
 /* When a London day starts, as the database writes times. In summer that is 11pm UTC the night before. */
 export const dayStart = d => { const t = Date.parse(d + "T00:00:00Z"); return new Date(t - (london(t - 36e5) === d ? 36e5 : 0)).toISOString(); };
 /* What came in this month and since 6 April, added up in the database so a long history can't leave anything out. Pounds only. */
-export const cameIn = (D, day = london()) => {
-  const y = Number(day.slice(0, 4)) - (day.slice(5) < "04-06" ? 1 : 0), m = dayStart(day.slice(0, 8) + "01"), t = dayStart(y + "-04-06");
-  return D.prepare("SELECT ROUND(COALESCE(SUM(CASE WHEN m.at>=? THEN m.amount END),0),2) month, ROUND(COALESCE(SUM(CASE WHEN m.at>=? THEN m.amount END),0),2) year FROM money m LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.kind='paid' AND m.at>=? AND COALESCE(c.currency,'') IN ('','GBP')").bind(m, t, m < t ? m : t);
+export const cameIn = (D, day = london(), each = false) => {
+  const y = Number(day.slice(0, 4)) - (day.slice(5) < "04-06" ? 1 : 0), m = dayStart(day.slice(0, 8) + "01"), t = dayStart(y + "-04-06"), sum = "ROUND(COALESCE(SUM(CASE WHEN m.at>=? THEN m.amount END),0),2)";
+  return D.prepare(`SELECT ${each ? "m.contact_id id, " : ""}${sum} month, ${sum} year FROM money m LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.kind='paid' AND m.at>=? AND COALESCE(c.currency,'') IN ('','GBP')${each ? " GROUP BY m.contact_id" : ""}`).bind(m, t, m < t ? m : t);
 };
 const isDate = s => { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return false; const d = new Date(s + "T00:00:00Z"); return !isNaN(d) && d.toISOString().slice(0, 10) === s; };
 const clock = s => (/^([01]\d|2[0-3]):[0-5]\d$/.test(s || "") ? s : "");
@@ -396,16 +397,19 @@ export async function appAdmin(env, req, url) {
   if (!p.startsWith("/api/admin/app")) return null;
   const body = async () => { try { return await req.json(); } catch { return {}; } };
   if (p === "/api/admin/app") {
-    const D = env.DB, [users, jobs, off, props, money, came, invoices, stranded] = await D.batch([
+    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded] = await D.batch([
       D.prepare("SELECT id,email,role,name,lang FROM users WHERE off=0 ORDER BY id"),
       D.prepare("SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? ORDER BY j.date LIMIT 2000").bind(ahead(-60)),
       D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
       D.prepare("SELECT id,user_id,name,address,city,country,checkout_time,notes,last_sync,sync_note,CASE WHEN COALESCE(ical_url,'')='' THEN 0 ELSE 1 END cal FROM properties WHERE gone=0 ORDER BY name LIMIT 2000"),
       D.prepare("SELECT contact_id,kind,amount,at FROM money ORDER BY at DESC,id DESC LIMIT 1000"),
-      cameIn(D), listInvoices(env), strandedJobs(env)
+      cameIn(D), cameIn(D, london(), true),
+      D.prepare("SELECT * FROM areas ORDER BY CASE stage WHEN 'open' THEN 0 WHEN 'on' THEN 1 ELSE 2 END, id"),
+      listInvoices(env), strandedJobs(env)
     ]);
-    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id) });
+    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id) });
   }
+  { const r = await areaAdmin(env, p, body); if (r) return r; }
   if (p === "/api/admin/app/cleans") return findCleans(env, url);
   if (p === "/api/admin/app/user") {
     const d = await body(); const email = clip(d.email, 200).toLowerCase();
