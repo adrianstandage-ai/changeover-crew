@@ -133,12 +133,14 @@ function where(x){return[x.place,x.country&&!/^(uk|united kingdom)$/i.test(x.cou
 /* ---- the crew and the hosts, at a glance ---- */
 function monY(s){return D8(s).toLocaleDateString("en-GB",{month:"short",year:"numeric"})}
 /* Each check is [y yes, q ask or see it, n no] and a word or two. */
-function insState(x){var i=insure(x),y=x.p.ins;return i?i.until>=today()?["y","To "+monY(i.until)]:["n","Ran out"]:x.c&&x.c.chk_ins==="verified"?["y","Seen"]:y==="yes"?["q","Says yes"]:y==="no"?["n","None"]:["q","Not asked"]}
+function insState(x){var i=insure(x),y=x.p.ins;return i?i.until>=today()?["y","To "+monY(i.until)]:["n","Ran out"]:x.c&&x.c.chk_ins==="verified"?["y","Seen"]:y==="yes"?["q","Says yes"]:y==="soon"?["q","Getting it"]:y==="no"?["n","None"]:["q","Not asked"]}
 function rtwState(x){var c=x.c||{};return rtw(x)?["y",c.rtw_until?"To "+monY(c.rtw_until):"Checked"]:["n",c.rtw==="yes"?"Ended":"To check"]}
 function ynq(v,y){return v==="yes"?["y",y||"Yes"]:v==="no"?["n","No"]:["q","Not asked"]}
 function chk(s){return tag(s[0],{y:"check",n:"x",q:"circle-question-mark"}[s[0]],s[1])}
 function tri(l){return'<div class="tri">'+l.map(function(o){return'<div'+(o[1]?"":' class="no"')+'><b'+(String(o[1]||"").length>6?' class="s"':"")+'>'+E(o[1]||"?")+'</b><span>'+o[0]+'</span></div>'}).join("")+'</div>'}
-function facts(x){var p=x.p,v=x.c&&x.c.chk_ref==="verified";return tri([["1 bed",gbp(p.rate1)],["2 bed",gbp(p.rate2)],["an hour",hourly(x)]])+(!p.rate1&&!p.rate2&&price(p)?'<p class="wl">They wrote: '+E(price(p))+'</p>':"")
+/* Some people write a sentence instead of a price: the box shows the amount and their words go underneath. */
+function short(v){v=gbp(v)||"";var m=v.length>7&&v.match(/£?\s*(\d+(?:\.\d+)?)/);return m?"£"+m[1]:v}
+function facts(x){var p=x.p,own=[["1 bed",p.rate1],["2 bed",p.rate2]].filter(function(r){return String(r[1]||"").length>7}).map(function(r){return r[0]+": "+r[1]}),v=x.c&&x.c.chk_ref==="verified";return tri([["1 bed",short(p.rate1)],["2 bed",short(p.rate2)],["an hour",hourly(x).replace(" to £","-")]])+(!p.rate1&&!p.rate2&&p.rate?own=[p.rate]:0,own.length?'<p class="wl">They wrote: '+E(own.join(", "))+'</p>':"")
  +'<div class="cks">'+[["Insurance",insState(x)],["Right to work",rtwState(x)],["DBS",p.dbs==="applying"?["q","On its way"]:ynq(p.dbs)],["References",v?["y","Checked"]:refs(p)?["q","To ring"]:["q","Not given"]],["Own kit",ynq(x.kit)],["The app",!x.u?["n","Not on it"]:x.info.complete?["y","Set up"]:["q","Half done"]]].map(function(o){return'<div class="'+o[1][0]+'"><b>'+o[0]+'</b><span>'+I({y:"check",n:"x",q:"circle-question-mark"}[o[1][0]])+E(o[1][1])+'</span></div>'}).join("")+'</div>'}
 function price1(x){var v=num(x.p.rate1||x.p.rate);return v==null?num(x.p.rate2):v}
 function cCard(x){var m=notReady(x),lost=x.status==="lost";return'<button class="cd p gl" data-a="open" data-k="'+x.key+'"><div class="top">'+ini(x)+'<div class="bd"><b>'+E(x.name)+'</b><span>'+E(where(x)||"No town yet")+'</span></div><span class="st '+(lost?"lost":m.length?"wait":"won")+'">'+(lost?ST.lost:m.length?"Not ready":"Ready")+'</span></div>'+facts(x)+'</button>'}
