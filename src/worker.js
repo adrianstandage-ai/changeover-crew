@@ -6,6 +6,7 @@ import { adminHtml } from "./admin.js";
 import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
 import { publicAreas } from "./areas.js";
+import { evening, round } from "./news.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
 import { makeInvoice, changeInvoice } from "./invoices.js";
 import { handleApp, syncAll, appAdmin, profileComplete, erasePerson, mail, SKILLS } from "./app.js";
@@ -121,7 +122,7 @@ export default {
   // daily nudge: anyone with a follow-up date today or earlier who isn't won/lost
   async scheduled(event, env) {
     await ensure(env);
-    if (event.cron === "*/30 * * * *") { await syncAll(env); return; }
+    if (event.cron === "*/30 * * * *") { await (evening(event.scheduledTime || Date.now()) ? round(env) : syncAll(env)); return; }
     const today = new Date().toISOString().slice(0, 10);
     let saved = true; try { await backup(env); } catch (e) { saved = false; console.error("Backup failed:", e && e.message); }
     const r = await env.DB.prepare("SELECT kind,name,place,follow_up FROM contacts WHERE follow_up!='' AND follow_up<=? AND status NOT IN ('won','lost') ORDER BY follow_up").bind(today).all();
@@ -136,7 +137,7 @@ export default {
   }
 };
 
-const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew"];
+const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/msgs"];
 async function route(req, env, url, p) {
     await ensure(env);
     if (req.method !== "GET" && req.method !== "HEAD") {

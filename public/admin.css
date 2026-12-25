@@ -106,3 +106,6 @@
 .bk2{display:inline-flex;gap:8px;align-items:center;border:0;background:none;color:#fff;font:700 17px Figtree,sans-serif;min-height:48px;padding:0;cursor:pointer}.bk2 .i{width:22px;height:22px}
 .tk{list-style:none}.tk li>*{display:flex;gap:13px;align-items:center;width:100%;min-height:58px;padding:8px 0;border:0;background:none;text-align:left;font:600 17px/1.4 Figtree,sans-serif;color:var(--ink)}.tk button{cursor:pointer}.tk li+li{border-top:1px solid #eee6d8}.tk i{flex:none;width:32px;height:32px;border-radius:50%;border:2px solid #d3cbb9;display:grid;place-items:center}.tk i .i{width:20px;height:20px;opacity:0}.tk .y i{background:#2a9d72;border-color:#2a9d72;color:#fff}.tk .y i .i{opacity:1}
 .cd.p>h3 small{font:600 16px Figtree,sans-serif;color:var(--soft)}.cd.p>.rw.f{box-shadow:none;border:0;border-top:1px solid #eee6d8;border-radius:0;padding:12px 0;margin:0}.cd.p>h3+.rw.f{margin-top:12px}
+/* the story of a clean */
+.sty{list-style:none}.sty li{display:flex;gap:13px;align-items:center;padding:11px 0}.sty li+li{border-top:1px solid #eee6d8}.sty .ic{flex:none;width:44px;height:44px;border-radius:14px}.sty b,.sty span{display:block}.sty span{color:var(--soft);font-size:16px}.tm{flex:none;font-size:15px;color:var(--soft)}
+.b2.g.ar{background:#fff}

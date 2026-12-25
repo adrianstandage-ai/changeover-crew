@@ -19,11 +19,14 @@ export async function crewMsg(env, uid, text) {
   return true;
 }
 
+/* One person's messages with Adrian, oldest first. */
+export const crewTalk = async (env, uid) => (await env.DB.prepare("SELECT id,body,at,us,seen FROM crew_msgs WHERE user_id=? ORDER BY id DESC LIMIT 60").bind(uid).all()).results.reverse();
+
 export async function crewAdminData(env) {
   const notices = (await env.DB.prepare("SELECT * FROM notices ORDER BY id DESC LIMIT 15").all()).results;
   const rsp = (await env.DB.prepare("SELECT r.notice_id, r.yes, u.name, u.email FROM notice_rsp r JOIN users u ON u.id=r.user_id WHERE r.notice_id IN (SELECT id FROM notices ORDER BY id DESC LIMIT 15)").all()).results;
   for (const n of notices) { const said = y => rsp.filter(r => r.notice_id === n.id && !!r.yes === y).map(r => r.name || r.email); n.yes = said(true); n.no = said(false); }
-  const msgs = (await env.DB.prepare("SELECT m.id,m.body,m.at,u.name,u.email FROM crew_msgs m JOIN users u ON u.id=m.user_id ORDER BY m.id DESC LIMIT 30").all()).results;
+  const msgs = (await env.DB.prepare("SELECT m.id,m.user_id,m.body,m.at,m.us,m.seen,u.name,u.email,u.role FROM crew_msgs m JOIN users u ON u.id=m.user_id ORDER BY m.id DESC LIMIT 400").all()).results;
   const jobs = (await env.DB.prepare("SELECT j.id,j.date,j.status,j.price,p.name pname,u.name tname,u.email temail FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users u ON u.id=j.team_id WHERE j.team_id IS NOT NULL AND j.status IN ('accepted','done') ORDER BY j.date DESC LIMIT 40").all()).results;
   return { notices, msgs, jobs };
 }

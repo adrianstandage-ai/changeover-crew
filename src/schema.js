@@ -1,7 +1,8 @@
 /* Every table, in one place. Runs its full check only when SCHEMA goes up, so a normal visit costs one small read.
    To change the database: add to TABLES or COLUMNS, then raise SCHEMA by one. */
 import { SEED } from "./areas.js";
-const SCHEMA = "5";
+import { STORY } from "./news.js";
+const SCHEMA = "7";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -21,12 +22,14 @@ const TABLES = [
   `ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, item TEXT, status TEXT, note TEXT, updated_at TEXT)`,
   `money(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, kind TEXT, amount REAL, at TEXT)`, // kind 'fee' = we asked for it, 'paid' = it came in
   `invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, host_id INTEGER, bill_to TEXT, status TEXT NOT NULL DEFAULT 'sent', total REAL, lines TEXT, sent_on TEXT, paid_on TEXT, k TEXT, created_at TEXT, updated_at TEXT)`, // see src/invoices.js
-  `areas(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, codes TEXT, towns TEXT, stage TEXT DEFAULT 'next', want_c INTEGER DEFAULT 5, want_h INTEGER DEFAULT 3, done TEXT DEFAULT '[]', created_at TEXT, opened_at TEXT)`
+  `areas(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, codes TEXT, towns TEXT, stage TEXT DEFAULT 'next', want_c INTEGER DEFAULT 5, want_h INTEGER DEFAULT 3, done TEXT DEFAULT '[]', created_at TEXT, opened_at TEXT)`,
+  `news(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, at TEXT, kind TEXT, who INTEGER, note TEXT, day TEXT, ok INTEGER)` // what happened to each clean, see src/news.js
 ];
 const COLUMNS = {
   contacts: ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT", "rtw TEXT", "rtw_date TEXT", "rtw_how TEXT", "rtw_until TEXT", "rtw_by TEXT", "area TEXT"],
   profiles: ["user_id INTEGER"],
   jobs: ["price REAL"],
+  crew_msgs: ["us INTEGER DEFAULT 0", "seen INTEGER DEFAULT 0"], // us = Adrian wrote it; seen = the other side has read it
   properties: ["gone INTEGER DEFAULT 0"], // 1 = the host deleted it; kept so finished cleans still have a name
   users: ["off INTEGER DEFAULT 0", "sv INTEGER DEFAULT 0"], // off = access removed; raising sv ends every login they have
   app_tokens: ["code TEXT", "tries INTEGER DEFAULT 0"]
@@ -45,7 +48,9 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS push_user ON push_subs(user_id)",
   "CREATE INDEX IF NOT EXISTS rl_k ON rl(k,ts)",
   "CREATE INDEX IF NOT EXISTS inv_who ON invoices(contact_id)",
-  "CREATE INDEX IF NOT EXISTS money_who ON money(contact_id,at)"
+  "CREATE INDEX IF NOT EXISTS money_who ON money(contact_id,at)",
+  "CREATE INDEX IF NOT EXISTS news_job ON news(job_id,id)",
+  "CREATE INDEX IF NOT EXISTS msgs_user ON crew_msgs(user_id,id)"
 ];
 /* The money history writes itself: whenever a person's fee or paid total changes, here or in the back office, the difference is kept with its date.
    A correction shows as a minus. Rows stay when a person is erased, as amounts with no name. */
@@ -63,7 +68,7 @@ async function setup(env) {
   const names = Object.keys(COLUMNS), have = await run(names.map(t => `PRAGMA table_info(${t})`)), add = [];
   names.forEach((t, i) => { const got = have[i].results.map(c => c.name); COLUMNS[t].forEach(c => { if (!got.includes(c.split(" ")[0])) add.push(`ALTER TABLE ${t} ADD COLUMN ${c}`); }); });
   if (add.length) await run(add);
-  await run([TWINS, ...INDEXES, ...MONEY, SEED, `INSERT INTO settings(k,v) VALUES('schema','${SCHEMA}') ON CONFLICT(k) DO UPDATE SET v=excluded.v`]);
+  await run([TWINS, ...INDEXES, ...MONEY, ...STORY, SEED, `INSERT INTO settings(k,v) VALUES('schema','${SCHEMA}') ON CONFLICT(k) DO UPDATE SET v=excluded.v`]);
 }
 let ready;
 /* If two visitors arrive during an upgrade one of them can lose the race, so try once more. A failure is never remembered. */
