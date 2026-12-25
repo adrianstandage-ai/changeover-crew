@@ -70,6 +70,9 @@ async function signedIn(env, email) {
   await env.DB.prepare("DELETE FROM app_tokens WHERE email=?").bind(email).run();
   return env.DB.prepare("SELECT * FROM users WHERE email=? AND off=0").bind(email).first();
 }
+/* Someone who joined as a cleaner signs in as a cleaner, never as a host. Only when nothing says they're a host: no host record, no places. */
+const CLEANER = "EXISTS(SELECT 1 FROM contacts WHERE kind='cleaner' AND lower(trim(email))=users.email) AND NOT EXISTS(SELECT 1 FROM contacts WHERE kind='host' AND lower(trim(email))=users.email)";
+const rightSide = (env, email) => env.DB.prepare(`UPDATE users SET role='team',name=COALESCE(NULLIF(name,''),(SELECT name FROM contacts WHERE kind='cleaner' AND lower(trim(email))=users.email ORDER BY id DESC LIMIT 1)) WHERE email=? AND role='host' AND ${CLEANER} AND NOT EXISTS(SELECT 1 FROM properties WHERE user_id=users.id)`).bind(email);
 /* A cleaner who filled in the join form keeps those answers in the app. Matched on the email they sign in with. */
 const linkProfile = (env, uid, email) => env.DB.prepare("UPDATE profiles SET user_id=? WHERE id=(SELECT p.id FROM profiles p JOIN contacts c ON c.id=p.contact_id WHERE c.kind='cleaner' AND lower(c.email)=? AND p.user_id IS NULL ORDER BY p.id DESC LIMIT 1) AND NOT EXISTS(SELECT 1 FROM profiles WHERE user_id=?)").bind(uid, email, uid).run();
 const profileOf = async (env, uid) => { const r = await env.DB.prepare("SELECT id,data FROM profiles WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(uid).first(); let d = null; try { d = r ? JSON.parse(r.data) : null; } catch { /* unreadable */ } return { id: r && r.id, d }; };
@@ -129,6 +132,7 @@ async function readCalendar(env, link) {
   return { events: parseIcal(txt).filter(e => all || !blocked(e.summary)) };
 }
 
+const MOVED = `UPDATE invoices SET lines=(SELECT json_group_array(CASE WHEN json_extract(l.value,'$.job')=? AND COALESCE(json_extract(l.value,'$.state'),'')='' THEN json_set(l.value,'$.date',?) ELSE json(l.value) END) FROM json_each(invoices.lines) l),updated_at=? WHERE host_id=? AND EXISTS(SELECT 1 FROM json_each(invoices.lines) l WHERE json_extract(l.value,'$.job')=?)`;
 /* Works out what changed for one property. Adds database lines to `sql` and news to `out`. */
 function compare(env, p, cal, jobs, sql, out) {
   const now = new Date().toISOString(), tdy = today(), line = (q, ...a) => sql.push(env.DB.prepare(q).bind(...a));
@@ -149,6 +153,7 @@ function compare(env, p, cal, jobs, sql, out) {
     const moved = j.date !== e.end, status = j.status === "cancelled" ? "requested" : j.status === "accepted" && moved ? "offered" : j.status;
     if (moved && j.team_id && j.status !== "cancelled") { out.teams.push({ id: j.id, team_id: j.team_id, kind: "moved", pname: p.name, date: e.end }); out.admin.push(`${p.name}: moved from ${j.date} to ${e.end}. The cleaner has been asked to confirm the new day.`); }
     if (moved || gone || status !== j.status || next !== (j.next_checkin || "")) line("UPDATE jobs SET date=?, next_checkin=?, status=?, team_id=CASE WHEN ?='requested' THEN NULL ELSE team_id END, notes=?, updated_at=? WHERE id=? AND status=?", e.end, next, status, status, ungone(j.notes), now, j.id, j.status);
+    if (moved) sql.push(env.DB.prepare(MOVED).bind(j.id, e.end, now, p.user_id, j.id)); // its invoice shows the new day too
   }
   for (const j of open) if (!seen.has(j.ical_uid) && !String(j.notes || "").includes("[gone]")) {
     line("UPDATE jobs SET notes=?, status=CASE WHEN status IN ('requested','offered') THEN 'cancelled' ELSE status END, updated_at=? WHERE id=?", (String(j.notes || "") + " " + GONE).trim(), now, j.id);
@@ -227,6 +232,19 @@ async function feesOf(env, email) {
   return { owed: a.results[0].owed || 0, log: b.results };
 }
 
+/* The host and the cleaner meet here: each sees the other's first name and number, so the cleaner can send their own invoice.
+   Only once the cleaner has said yes, the host has agreed our terms, and our fee for that clean is paid (or there isn't one). It goes again the week after.
+   fee: paid, free, due (invoiced, not paid yet) or "" (not invoiced yet). */
+const firstOf = n => String(n || "").trim().split(/[\s@]+/)[0].slice(0, 40);
+async function meetings(env, where, uid) {
+  const r = await env.DB.prepare(`SELECT j.id,h.name hname,t.name tname,h.terms,
+    (SELECT i.status FROM invoices i,json_each(i.lines) l WHERE i.host_id=j.host_id AND i.status IN ('sent','paid','free') AND COALESCE(json_extract(l.value,'$.state'),'')='' AND json_extract(l.value,'$.job')=j.id LIMIT 1) inv,
+    (SELECT c.phone FROM contacts c WHERE c.kind='host' AND lower(trim(c.email))=h.email AND COALESCE(c.phone,'')!='' ORDER BY c.id DESC LIMIT 1) hphone,
+    COALESCE((SELECT c.phone FROM contacts c WHERE c.kind='cleaner' AND lower(trim(c.email))=t.email AND COALESCE(c.phone,'')!='' ORDER BY c.id DESC LIMIT 1),(SELECT json_extract(p.data,'$.phone') FROM profiles p WHERE p.user_id=t.id AND json_valid(p.data) ORDER BY p.id DESC LIMIT 1)) tphone
+    FROM jobs j JOIN users h ON h.id=j.host_id JOIN users t ON t.id=j.team_id WHERE ${where} AND j.status IN ('accepted','done') AND j.date>=?`).bind(uid, ahead(-7)).all();
+  return new Map(r.results.map(x => { const fee = { sent: "due", paid: "paid", free: "free" }[x.inv] || ""; return [x.id, { ...x, fee, met: !!x.terms && (fee === "paid" || fee === "free") }]; }));
+}
+
 /* ---------- public app API ---------- */
 export async function handleApp(env, req, url) {
   const p = url.pathname;
@@ -237,7 +255,7 @@ export async function handleApp(env, req, url) {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Please enter a valid email." }, 400);
     const lang = LANGS.includes(d.lang) ? d.lang : "en";
     if (await over(env, "alogm:" + email, 5, HOUR)) return json({ error: "We have already sent you a few links. Please check your inbox and spam, or try again in an hour." }, 429);
-    await env.DB.prepare("INSERT INTO users(email,role,lang,created_at) VALUES(?,'host',?,?) ON CONFLICT(email) DO NOTHING").bind(email, lang, new Date().toISOString()).run();
+    await env.DB.batch([env.DB.prepare("INSERT INTO users(email,role,lang,created_at) VALUES(?,'host',?,?) ON CONFLICT(email) DO NOTHING").bind(email, lang, new Date().toISOString()), rightSide(env, email)]);
     const u = await env.DB.prepare("SELECT lang,off FROM users WHERE email=?").bind(email).first();
     if (u.off) return json({ ok: true, sent: true }); // access was removed; say nothing different
     const t = hex(24), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
@@ -278,18 +296,20 @@ export async function handleApp(env, req, url) {
   if (p === "/api/app/me") {
     if (u.role === "team") {
       const jobs = await env.DB.prepare("SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,p.name pname,p.address,p.city,p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND j.status!='cancelled' ORDER BY j.date").bind(u.id, ahead(-400)).all();
+      const meet = await meetings(env, "j.team_id=?", u.id);
       const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, ahead(-1)).all();
       let pr = await profileOf(env, u.id);
       if (!pr.id) { await linkProfile(env, u.id, u.email); pr = await profileOf(env, u.id); }
       // Address only once it's theirs. Notes can hold a door code, so they go again the day after the clean.
-      const jr = jobs.results.map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); return { ...j, address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
+      const jr = jobs.results.map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); const m = meet.get(j.id); return { ...j, ...(m && { fee: m.fee, host: m.met ? { name: firstOf(m.hname), phone: m.hphone || "" } : null }), address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
       return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id) });
     }
     const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
     const jobs = await env.DB.prepare("SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date").bind(u.id, ahead(-400)).all();
-    // When each step happened. Never who: a host doesn't see a cleaner's name here.
+    const meet = await meetings(env, "j.host_id=?", u.id);
+    // When each step happened. Never who: a cleaner is only named by meetings(), once the clean is really booked.
     const log = await env.DB.prepare("SELECT n.job_id,n.kind,MAX(n.at) at FROM news n JOIN jobs j ON j.id=n.job_id WHERE j.host_id=? AND j.date>=? AND n.kind IN ('booked','offered','yes','done','moved') GROUP BY n.job_id,n.kind").bind(u.id, ahead(-30)).all();
-    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
+    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, ...(m => m && { fee: m.fee, who: m.met ? { name: firstOf(m.tname), phone: m.tphone || "" } : null })(meet.get(j.id)), log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
   }
   if (p === "/api/app/msg" || p === "/api/app/team/msg") { // the second is what the app called it before
     const d = await body(); if (await over(env, "msg:" + u.id, 20, HOUR)) return json({ error: "That's a lot of messages. Please try again later." }, 429);

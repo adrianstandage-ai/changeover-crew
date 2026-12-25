@@ -262,7 +262,7 @@ test("paid, refunded and moved keep the money right", async () => {
   assert.equal((await act(S, p, v, "refund", { job: a })).status, 400, "nothing to refund before it's paid");
   v = (await act(S, p, v, "paid")).j.invoice; assert.equal(v.status, "paid"); assert.ok(v.paid_on);
   v = (await act(S, p, v, "move", { job: a, to: c })).j.invoice; assert.equal(v.lines[0].job, c); assert.equal(v.lines[0].was.job, a); assert.deepEqual({ ...owes(S) }, { d: 14, g: 14 });
-  assert.equal((await act(S, p, v, "move", { job: b, to: c })).status, 409, "one fee for one clean");
+  assert.equal(S.one("SELECT price FROM jobs WHERE id=?", c).price, 63, "the price goes with it"); assert.equal((await act(S, p, v, "move", { job: b, to: c })).status, 409, "one fee for one clean");
   v = (await act(S, p, v, "refund", { job: b })).j.invoice; assert.equal(v.status, "paid"); assert.equal(v.total, 7); assert.deepEqual({ ...owes(S) }, { d: 7, g: 7 });
   v = (await act(S, p, v, "refund", { job: c })).j.invoice; assert.equal(v.status, "refunded"); assert.deepEqual({ ...owes(S) }, { d: 0, g: 0 });
   assert.equal((await bill(S, p, [{ id: a, price: 63 }])).j.ok, true, "a refunded or moved clean can be billed again");

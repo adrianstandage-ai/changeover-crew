@@ -2,8 +2,10 @@
 import { notifyUsers } from "./push.js";
 import { clip } from "./worker.js";
 
+/* Anyone can fill in the join form, so the board is for people Adrian has taken on: past "new", checked, or given a clean. */
+const TAKEN_ON = "(NOT EXISTS(SELECT 1 FROM contacts c WHERE c.kind='cleaner' AND lower(trim(c.email))=users.email) OR EXISTS(SELECT 1 FROM contacts c WHERE c.kind='cleaner' AND lower(trim(c.email))=users.email AND (c.status NOT IN ('new','lost') OR c.rtw='yes')) OR EXISTS(SELECT 1 FROM jobs WHERE team_id=users.id))";
 export async function crewMe(env, uid) {
-  const n = await env.DB.prepare("SELECT n.id,n.kind,n.title,n.body,n.at,(SELECT yes FROM notice_rsp WHERE notice_id=n.id AND user_id=?) mine FROM notices n ORDER BY n.id DESC LIMIT 8").bind(uid).all();
+  const n = await env.DB.prepare(`SELECT n.id,n.kind,n.title,n.body,n.at,(SELECT yes FROM notice_rsp WHERE notice_id=n.id AND user_id=?) mine FROM notices n WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND ${TAKEN_ON}) ORDER BY n.id DESC LIMIT 8`).bind(uid, uid).all();
   const ms = new Date().toISOString().slice(0, 7) + "-01";
   const a = await env.DB.prepare("SELECT COUNT(*) n, COALESCE(SUM(price),0) s, COALESCE(SUM(CASE WHEN date>=? THEN price END),0) ms, SUM(CASE WHEN date>=? THEN 1 ELSE 0 END) mn FROM jobs WHERE team_id=? AND status='done'").bind(ms, ms, uid).first();
   return { notices: n.results, earn: { done: a.n || 0, total: a.s || 0, month: a.ms || 0, monthDone: a.mn || 0 } };
@@ -35,7 +37,7 @@ export async function crewPost(env, d) {
   const title = clip(d.title, 120), body = clip(d.body, 1500);
   if (!title) return false;
   await env.DB.prepare("INSERT INTO notices(kind,title,body,at) VALUES(?,?,?,?)").bind(kind, title, body, new Date().toISOString()).run();
-  const t = await env.DB.prepare("SELECT id FROM users WHERE role='team' AND off=0").all();
+  const t = await env.DB.prepare(`SELECT id FROM users WHERE role='team' AND off=0 AND ${TAKEN_ON}`).all();
   const head = kind === "thanks" ? "A thank-you from Adrian" : kind === "cover" ? "Can you cover? Tap to reply" : "News from the Crew";
   await notifyUsers(env, t.results.map(u => ({ id: u.id, title: head, body: title, tab: "home" })));
   return true;
