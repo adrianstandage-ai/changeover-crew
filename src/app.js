@@ -6,6 +6,7 @@ import { newsAdmin, tell, tellAbout, told } from "./news.js";
 import { crewMe, crewTalk, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
 import { areaAdmin } from "./areas.js";
 import { canWork, NEED } from "./rtw.js";
+import { listQuotes, TERMS } from "./quotes.js";
 import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, EXPIRED } from "./worker.js";
 
@@ -205,12 +206,12 @@ export async function erasePerson(env, id) {
       ...["profiles", "team_off", "crew_msgs", "notice_rsp"].map(t => D.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id)), D.prepare("DELETE FROM users WHERE id=?").bind(u.id)
     ]);
   }
-  await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), D.prepare("UPDATE invoices SET bill_to='',lines=(SELECT json_group_array(json_remove(l.value,'$.place','$.was.place')) FROM json_each(invoices.lines) l) WHERE contact_id=?").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
+  await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), ...(c.email ? [D.prepare("DELETE FROM quotes WHERE lower(email)=?").bind(c.email)] : []), D.prepare("UPDATE invoices SET bill_to='',lines=(SELECT json_group_array(json_remove(l.value,'$.place','$.was.place')) FROM json_each(invoices.lines) l) WHERE contact_id=?").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
 }
 
 /* Every clean a host asks for is made here: once, or on up to 12 days at a time. One row per day, always "requested".
    A day that already has a clean at that place is left alone. Gives back the days that were booked. */
-async function bookCleans(env, u, prop, dates, d, now) {
+export async function bookCleans(env, u, prop, dates, d, now) {
   const time = clock(clip(d.checkout_time, 5)) || prop.checkout_time || "11:00", notes = clip(d.notes, 1000);
   const r = await env.DB.batch(dates.map(day => env.DB.prepare("INSERT INTO jobs(property_id,host_id,date,checkout_time,status,source,notes,created_at,updated_at) SELECT ?,?,?,?,'requested','manual',?,?,? WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE property_id=? AND date=? AND status IN ('requested','offered','accepted'))").bind(prop.id, u.id, day, time, notes, now, now, prop.id, day)));
   return dates.filter((_, i) => r[i].meta.changes);
@@ -288,7 +289,7 @@ export async function handleApp(env, req, url) {
     const jobs = await env.DB.prepare("SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date").bind(u.id, ahead(-400)).all();
     // When each step happened. Never who: a host doesn't see a cleaner's name here.
     const log = await env.DB.prepare("SELECT n.job_id,n.kind,MAX(n.at) at FROM news n JOIN jobs j ON j.id=n.job_id WHERE j.host_id=? AND j.date>=? AND n.kind IN ('booked','offered','yes','done','moved') GROUP BY n.job_id,n.kind").bind(u.id, ahead(-30)).all();
-    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), fees: await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
+    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
   }
   if (p === "/api/app/msg" || p === "/api/app/team/msg") { // the second is what the app called it before
     const d = await body(); if (await over(env, "msg:" + u.id, 20, HOUR)) return json({ error: "That's a lot of messages. Please try again later." }, 429);
@@ -343,6 +344,7 @@ export async function handleApp(env, req, url) {
       const last = d.again ? await env.DB.prepare("SELECT j.date,t.name FROM jobs j LEFT JOIN users t ON t.id=j.team_id WHERE j.id=? AND j.host_id=?").bind(num(d.again), u.id).first() : null;
       if (last && last.name && d.same) d.notes = [`Same cleaner as ${new Date(last.date).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}, please.`, clip(d.notes, 900)].filter(Boolean).join("\n");
       const got = await bookCleans(env, u, prop, dates, d, now), n = got.length;
+      if (n && String(d.terms) === TERMS) await env.DB.prepare("UPDATE users SET terms=?,terms_on=? WHERE id=?").bind(TERMS, now, u.id).run();
       if (!n) return json({ error: dates.length > 1 ? "There is already a clean booked there on all of those days." : "There is already a clean booked there that day." }, 400);
       await notifyAdmin(env, n > 1 ? `${n} cleans requested: ${prop.name}, from ${got[0]}` : `New clean requested: ${prop.name}, ${got[0]}`, `${who} asked for ${n > 1 ? n + " cleans" : "a clean"} at ${prop.name} (${prop.city || ""}) on ${got.join(", ")}.${last && last.name && d.same ? ` They'd like ${last.name} again.` : ""}`);
       await tell(env, "h_booked", [{ id: (await env.DB.prepare("SELECT id FROM jobs WHERE property_id=? AND host_id=? AND date=? AND status='requested' ORDER BY id DESC LIMIT 1").bind(prop.id, u.id, got[0]).first("id")), who: u.id, email: u.email, lang: u.lang, pname: prop.name, date: got[0], more: n - 1 }]);
@@ -405,18 +407,18 @@ export async function appAdmin(env, req, url) {
   if (!p.startsWith("/api/admin/app")) return null;
   const body = async () => { try { return await req.json(); } catch { return {}; } };
   if (p === "/api/admin/app") {
-    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, news] = await D.batch([
-      D.prepare("SELECT id,email,role,name,lang FROM users WHERE off=0 ORDER BY id"),
+    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, quotes, news] = await D.batch([
+      D.prepare("SELECT id,email,role,name,lang,terms,terms_on FROM users WHERE off=0 ORDER BY id"),
       D.prepare("SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? ORDER BY j.date LIMIT 2000").bind(ahead(-60)),
       D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
       D.prepare("SELECT id,user_id,name,address,city,country,checkout_time,notes,last_sync,sync_note,CASE WHEN COALESCE(ical_url,'')='' THEN 0 ELSE 1 END cal FROM properties WHERE gone=0 ORDER BY name LIMIT 2000"),
       D.prepare("SELECT contact_id,kind,amount,at FROM money ORDER BY at DESC,id DESC LIMIT 1000"),
       cameIn(D), cameIn(D, london(), true),
       D.prepare("SELECT * FROM areas ORDER BY CASE stage WHEN 'open' THEN 0 WHEN 'on' THEN 1 ELSE 2 END, id"),
-      listInvoices(env), strandedJobs(env),
+      listInvoices(env), strandedJobs(env), listQuotes(env),
       D.prepare("SELECT n.id,n.job_id,n.at,n.kind,n.who,n.note,n.day,n.ok,p.name pname,j.date,u.name wname FROM news n JOIN jobs j ON j.id=n.job_id JOIN properties p ON p.id=j.property_id LEFT JOIN users u ON u.id=n.who ORDER BY n.id DESC LIMIT 80")
     ]);
-    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), news: news.results });
+    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results });
   }
   { const r = await areaAdmin(env, p, body); if (r) return r; }
   { const r = await newsAdmin(env, p, req, url, body); if (r) return r; }

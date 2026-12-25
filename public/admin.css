@@ -109,3 +109,4 @@
 /* the story of a clean */
 .sty{list-style:none}.sty li{display:flex;gap:13px;align-items:center;padding:11px 0}.sty li+li{border-top:1px solid #eee6d8}.sty .ic{flex:none;width:44px;height:44px;border-radius:14px}.sty b,.sty span{display:block}.sty span{color:var(--soft);font-size:16px}.tm{flex:none;font-size:15px;color:var(--soft)}
 .b2.g.ar{background:#fff}
+.cd .ivl:last-child{border:0;padding-bottom:0}
