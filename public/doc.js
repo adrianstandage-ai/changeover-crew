@@ -106,13 +106,13 @@
     wordmark(c, P, 118, 50, "#fff"); type(c, 40, 600, BODY); say(c, "Quote", W - P, 116, "#fff", "right");
     type(c, 104, 800, HEAD, -4); say(c, "Your cleaning,", P, 600, "#fff"); say(c, "one price.", P, 698, "#fff");
     y = 1000; var all = short(d.total); type(c, 250, 800, HEAD, -7); say(c, all, P - 10, y, INK);
-    var end = P + c.measureText(all).width + 26; if (end < 700) { type(c, 46, 700, BODY); say(c, "a clean, all in", end, y - 66, INK); type(c, 42, 400, BODY); say(c, "about " + hoursText(d.hours), end, y - 10, SOFT); }
-    y += 84; type(c, 40, 400, BODY); y = para(c, "One invoice from Changeover Crew. We arrange the cleaner, check their right to work and insurance, and you deal with us.", P, y, full, 54, INK) + 18;
+    var end = P + c.measureText(all).width + 26; if (end < 700) { type(c, 46, 700, BODY); say(c, "a clean", end, y - 66, INK); type(c, 42, 400, BODY); say(c, "about " + hoursText(d.hours), end, y - 10, SOFT); }
+    y += 84; type(c, 40, 400, BODY); y = para(c, "One invoice from Changeover Crew. We arrange the cleaner and check their right to work and insurance. Any questions or problems, you come to us.", P, y, full, 54, INK) + 18;
     type(c, 36, 600, BODY); var n = function (s) { return s ? wrap(c, s, full - 262).length : 0; };
-    y = facts(c, y, P, full, [["For", d.to], ["Where", d.where, n(d.where)], ["Days", d.days, n(d.days)], ["Hoped-for start", d.first], ["What's cleaned", d.what, n(d.what)], ["Paying", d.pay], ["Quoted on", d.date]]) + 60;
+    y = facts(c, y, P, full, [["For", d.to], ["Where", d.where, n(d.where)], ["Days", d.days, n(d.days)], [d.ready ? "First clean" : "Hoped-for start", d.first], ["What's cleaned", d.what, n(d.what)], ["Paying", d.pay], ["Quoted on", d.date]]) + 60;
     var top = y; c.fillStyle = INK; c.fillRect(0, top, W, 1200); y += 104;
     type(c, 68, 800, HEAD, -2); say(c, "Happy with that?", P, y, "#fff"); y += 74;
-    type(c, 39, 400, BODY); y = para(c, "Open the link we sent and tell us. Start date agreed once paperwork is in place.", P, y, full, 52, "rgba(255,255,255,.84)") + 30;
+    type(c, 39, 400, BODY); y = para(c, d.ready ? "Say yes with the link we sent, or just reply. Then we line up your cleaner." : "Open the link we sent and tell us. We're still setting up our own insurance and agreement. We'll agree your start date once both are in place.", P, y, full, 52, "rgba(255,255,255,.84)") + 30;
     type(c, 40, 700, BODY); say(c, "hello@changeovercrew.co.uk", P, y, "#fff");
     type(c, 32, 400, BODY); say(c, "Adrian Standage, trading as Changeover Crew. Not VAT registered.", P, y + 54, "rgba(255,255,255,.68)");
     return y + 116;
@@ -121,8 +121,8 @@
   function invoice(c, d, img) {
     var M = 44, X = M + 60, w = W - M * 2, iw = w - 120, b = d.bank || {}, L = d.cleans, one = L.length === 1, F = d.full, k = F ? "total" : "fee", each = same(L, k);
     var days = one ? "" : (each ? L.length + " x " + short(L[0][k]) + ": " : "") + L.map(function (x) { return x.short + (each ? "" : " " + short(x[k])); }).join(", ") + ".";
-    var note = F ? "We're not VAT registered, so no VAT is charged. Something not right? Tell us within 48 hours of the clean and we'll put it right." : "This is our fee only. You pay your cleaner " + (same(L, "price") ? money(L[0].price) + (one ? "" : " a clean") : "their price") + " separately, on the day. If a clean doesn't happen, we refund its fee or move it to another clean, whichever you prefer.";
-    type(c, 37, 400, BODY); var more = days ? lines(c, days, iw) * 48 + 22 : 0;
+    var note = F ? "We're not VAT registered, so no VAT is charged. Something not right? Tell us within 48 hours of the clean and we'll put it right, or refund a fair part of the price if we can't." : "This is our fee only. You pay your cleaner " + (same(L, "price") ? money(L[0].price) + (one ? "" : " a clean") : "their price") + " separately, on the day. If a clean doesn't happen, we refund its fee or move it to another clean, whichever you prefer.";
+    type(c, 37, 400, BODY); var more = days ? lines(c, days, iw) * 48 + 22 : 0; if (F) more += (lines(c, note, iw) - 3) * 48;
     type(c, 36, 600, BODY); var at = d.addr ? wrap(c, d.addr, iw - 262).length : 0; if (at) more += 56 + at * 46;
     type(c, 31, 400, BODY); var own = b.addr ? lines(c, b.addr, iw) : 0;
     var stub = 1450 + more, pay = d.paid ? [["Paid on", d.paid], ["Amount", money(d.fee)], ["Reference", d.ref]] : [["Account name", b.n], ["Sort code", b.s], ["Account number", b.a], ["Reference", d.ref]];

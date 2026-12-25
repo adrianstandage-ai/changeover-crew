@@ -22,7 +22,7 @@ export const big = n => "£" + Number(n || 0).toLocaleString("en-GB");
 /* DRAFTS. Adrian reads them in the admin and switches them on. Nobody can agree to either before that. Change the words, raise V. */
 export const customerTerms = (lim, pay) => [
   "Your agreement is with Adrian Standage, trading as Changeover Crew. We're responsible for the cleaning.",
-  "We use self-employed cleaners. We check their right to work and see their insurance before they start. We may send a different cleaner with the same checks.",
+  "We use self-employed cleaners. We check their right to work and see their insurance before they start. We may send a different cleaner, who will have passed the same checks.",
   "The price, days and what gets cleaned are in your quote. We agree any changes in writing.",
   (PAY_LINE[pay] || PAY_LINE[""]) + " If a payment is 14 days late, we may pause the cleans.",
   "Tell us within 48 hours if something isn't right, with photos if you can. We'll come back and put it right at no cost. If we can't, we'll refund a fair part of that clean's price. This doesn't take away your legal rights.",
@@ -41,7 +41,7 @@ export const cleanerTerms = lim => [
   "If a customer reports a real problem with your work within 48 hours, you put it right free of charge, or we take a fair amount off that clean's price.",
   "You're responsible for damage, injury or loss caused by you or anyone you send, including what we have to pay a customer because of it.",
   "Report any accident, damage or lost key to us the same day. Don't admit fault or agree money with the customer.",
-  "We pay you weekly by bank transfer, for cleans finished at least 48 hours before. We pay for good work even if the customer pays us late.",
+  "We pay you weekly by bank transfer. Each payment covers cleans finished at least 48 hours earlier. We pay for good work even if the customer pays us late.",
   "You look after your own tax. You deal with us, not the customer, about price and payment.",
   "Either of us can end this at any time. For jobs you've already accepted, please give 48 hours' notice."
 ];
