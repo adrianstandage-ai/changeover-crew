@@ -2,7 +2,7 @@
    To change the database: add to TABLES or COLUMNS, then raise SCHEMA by one. */
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
-const SCHEMA = "12";
+const SCHEMA = "13";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -27,13 +27,16 @@ const TABLES = [
   `news(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, at TEXT, kind TEXT, who INTEGER, note TEXT, day TEXT, ok INTEGER)` // what happened to each clean, see src/news.js
 ];
 const COLUMNS = {
-  contacts: ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT", "rtw TEXT", "rtw_date TEXT", "rtw_how TEXT", "rtw_until TEXT", "rtw_by TEXT", "area TEXT", "bill_addr TEXT"],
+  contacts: ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT", "rtw TEXT", "rtw_date TEXT", "rtw_how TEXT", "rtw_until TEXT", "rtw_by TEXT", "area TEXT", "bill_addr TEXT",
+    "route TEXT", "pay_when TEXT", "ins TEXT"], // how we charge a host, when they pay, and a cleaner's insurance: see src/full.js
   profiles: ["user_id INTEGER"],
-  jobs: ["price REAL"],
-  invoices: ["mailed_on TEXT", "told_on TEXT", "bill_addr TEXT"], // when we emailed it, when the host said they'd paid, and their address as it was on the day
+  jobs: ["price REAL", "route TEXT", "crew_paid TEXT", "hold TEXT"], // route as it was when offered; the day we paid the cleaner; why their money is waiting
+  invoices: ["mailed_on TEXT", "told_on TEXT", "bill_addr TEXT", "route TEXT", "due TEXT"],
+  quotes: ["route TEXT", "pay TEXT", "often TEXT", "what TEXT", "liked_on TEXT"],
+  // invoices: when we emailed it, when the host said they'd paid, and their address as it was on the day
   crew_msgs: ["us INTEGER DEFAULT 0", "seen INTEGER DEFAULT 0"], // us = Adrian wrote it; seen = the other side has read it
   properties: ["gone INTEGER DEFAULT 0"], // 1 = the host deleted it; kept so finished cleans still have a name
-  users: ["off INTEGER DEFAULT 0", "sv INTEGER DEFAULT 0", "terms TEXT", "terms_on TEXT"], // off = access removed; raising sv ends every login they have
+  users: ["off INTEGER DEFAULT 0", "sv INTEGER DEFAULT 0", "terms TEXT", "terms_on TEXT", "fterms TEXT", "fterms_on TEXT", "sterms TEXT", "sterms_on TEXT"], // fterms, sterms = the full-price agreements (customer, cleaner). off = access removed; raising sv ends every login they have
   app_tokens: ["code TEXT", "tries INTEGER DEFAULT 0"],
   tokens: ["code TEXT", "tries INTEGER DEFAULT 0", "n TEXT"] // n = the browser that asked: the code only works there
 };

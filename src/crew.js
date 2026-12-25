@@ -45,6 +45,7 @@ export async function crewPost(env, d) {
 export async function crewPrice(env, d) {
   const v = d.price === "" || d.price == null ? null : Number(d.price);
   if (v !== null && !(v >= 0 && v < 10000)) return false;
-  await env.DB.prepare("UPDATE jobs SET price=? WHERE id=?").bind(v, Number(d.job_id) || 0).run();
-  return true;
+  // On a full-price invoice the cleaner's price and our share are already worked out, so it stays put.
+  const r = await env.DB.prepare("UPDATE jobs SET price=? WHERE id=? AND COALESCE(crew_paid,'')='' AND NOT EXISTS(SELECT 1 FROM invoices i,json_each(i.lines) l WHERE i.route='full' AND COALESCE(json_extract(l.value,'$.state'),'')='' AND json_extract(l.value,'$.job')=jobs.id) RETURNING id").bind(v, Number(d.job_id) || 0).first();
+  return !!r;
 }
