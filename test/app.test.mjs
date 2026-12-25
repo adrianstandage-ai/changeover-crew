@@ -284,3 +284,22 @@ test("deleting a host keeps the invoice amounts and drops their name and place",
   await S.req("/api/admin/delete", { cookie: p.admin, body: { id: v.contact_id } });
   const r = S.one("SELECT * FROM invoices"); assert.equal(r.bill_to, ""); assert.equal(r.total, 7); assert.ok(!/Seaview/.test(r.lines)); assert.equal(JSON.parse(r.lines)[0].fee, 7);
 });
+const BANK = { n: "Test Trader", s: "00 00 00", a: "12345678", addr: "1 Test Street", link: "https://pay.example.test/x" };
+const sendIt = (S, p, v, bank = BANK) => S.req("/api/admin/invoice/send", { cookie: p.admin, body: { id: v.id, k: v.k, bank } });
+test("sending an invoice emails the host once, and they can see how to pay it", async () => {
+  const S = await app(), p = await pair(S), [a, b] = await booked(S, p, 3, 5), v = (await bill(S, p, [a, b].map(id => ({ id, price: 63 })))).j.invoice, me = async () => (await S.req("/api/app/me", { cookie: p.host })).j.invoices;
+  assert.equal((await me()).pay, null, "no bank details before it's sent"); assert.equal((await sendIt(S, p, v, { ...BANK, a: "123" })).status, 400);
+  const n = S.mails.length, two = await Promise.all([sendIt(S, p, v), sendIt(S, p, v)]); assert.deepEqual(two.map(r => r.status).sort(), [200, 409]); assert.equal(S.mails.length, n + 1);
+  const m = S.mails.at(-1); assert.match(m.subject, /CC-1001: £14/); assert.match(m.body, /Sort code: 00-00-00/); assert.match(m.body, /https:\/\/pay\.example\.test\/x/); assert.ok(!/Test Cleaner/.test(m.body), "the cleaner isn't named");
+  const i = await me(); assert.equal(i.list[0].total, 14); assert.equal(i.pay.s, "00-00-00"); assert.equal(i.pay.addr, undefined);
+  const other = await S.signin("other@example.test"), o = (await S.req("/api/app/me", { cookie: other })).j.invoices; assert.equal(o.list.length, 0); assert.equal(o.pay, null);
+  await S.req("/api/app/invoice/paid", { cookie: other, body: { id: v.id } }); assert.equal(S.one("SELECT told_on t FROM invoices").t, null, "only the host it's for");
+  assert.ok(!/12345678/.test((await S.req("/api/app/me", { cookie: p.team })).text), "cleaners never see it");
+});
+test("a host saying they've paid tells Adrian once, and only Adrian marks it paid", async () => {
+  const S = await app(), p = await pair(S), [a] = await booked(S, p, 3); let v = (await bill(S, p, [{ id: a, price: 63 }])).j.invoice; await sendIt(S, p, v);
+  const n = S.mails.length; for (let i = 0; i < 2; i++) await S.req("/api/app/invoice/paid", { cookie: p.host, body: { id: v.id } });
+  assert.equal(S.mails.length, n + 1); assert.match(S.mails.at(-1).subject, /says they've paid £7/); assert.equal(S.one("SELECT status s FROM invoices").s, "sent");
+  v = (await act(S, p, v, "notyet")).j.invoice; assert.equal(v.told_on, null); v = (await act(S, p, v, "paid")).j.invoice; assert.equal(v.status, "paid");
+  assert.equal((await sendIt(S, p, v)).status, 409, "a paid invoice can't be sent again as unpaid");
+});

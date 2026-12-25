@@ -6,7 +6,7 @@ import { newsAdmin, tell, tellAbout, told } from "./news.js";
 import { crewMe, crewTalk, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
 import { areaAdmin } from "./areas.js";
 import { canWork, NEED } from "./rtw.js";
-import { listInvoices, shapeAll, strandedJobs } from "./invoices.js";
+import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, EXPIRED } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
@@ -288,7 +288,7 @@ export async function handleApp(env, req, url) {
     const jobs = await env.DB.prepare("SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date").bind(u.id, ahead(-400)).all();
     // When each step happened. Never who: a host doesn't see a cleaner's name here.
     const log = await env.DB.prepare("SELECT n.job_id,n.kind,MAX(n.at) at FROM news n JOIN jobs j ON j.id=n.job_id WHERE j.host_id=? AND j.date>=? AND n.kind IN ('booked','offered','yes','done','moved') GROUP BY n.job_id,n.kind").bind(u.id, ahead(-30)).all();
-    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), fees: await feesOf(env, u.email) });
+    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), fees: await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
   }
   if (p === "/api/app/msg" || p === "/api/app/team/msg") { // the second is what the app called it before
     const d = await body(); if (await over(env, "msg:" + u.id, 20, HOUR)) return json({ error: "That's a lot of messages. Please try again later." }, 429);
@@ -300,6 +300,7 @@ export async function handleApp(env, req, url) {
   if (p === "/api/app/profile") { const d = await body(); await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(clip(d.name, 120), u.id).run(); return json({ ok: true }); }
 
   if (u.role === "host") {
+    if (p === "/api/app/invoice/paid") return hostSaysPaid(env, u, await body());
     const mine = id => env.DB.prepare("SELECT * FROM properties WHERE id=? AND user_id=? AND gone=0").bind(num(id), u.id).first();
     if (p === "/api/app/property") {
       const d = await body(), time = clock(clip(d.checkout_time, 5)) || "11:00";

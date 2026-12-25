@@ -9,7 +9,7 @@ import { publicAreas } from "./areas.js";
 import { evening, round } from "./news.js";
 import { areaPage, sitemap } from "./areapage.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
-import { makeInvoice, changeInvoice } from "./invoices.js";
+import { makeInvoice, changeInvoice, sendInvoice } from "./invoices.js";
 import { handleApp, syncAll, appAdmin, profileComplete, erasePerson, mail, SKILLS } from "./app.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -286,6 +286,7 @@ async function route(req, env, url, p) {
     }
     if (p === "/api/admin/rtw" && req.method === "POST") return saveCheck(env, await req.json());
     if (p === "/api/admin/invoice" && req.method === "POST") return makeInvoice(env, await req.json());
+    if (p === "/api/admin/invoice/send" && req.method === "POST") return sendInvoice(env, await req.json());
     if (p === "/api/admin/invoice/set" && req.method === "POST") return changeInvoice(env, await req.json());
     if (p === "/api/admin/save" && req.method === "POST") return savePerson(env, await req.json());
     if (p === "/api/admin/delete") { await erasePerson(env, Number((await req.json()).id) || 0); return json({ ok: true }); }
