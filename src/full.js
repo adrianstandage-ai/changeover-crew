@@ -6,7 +6,7 @@
    On this route the work is our responsibility, so a clean can't be offered until gapsFor() finds nothing missing. */
 import { json, clip } from "./worker.js";
 
-const V = "2", isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || ""), today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+const V = "3", isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || ""), today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const LIVE = "COALESCE(json_extract(l.value,'$.state'),'')=''";
 /* SQL: a customer's route, from the users row `h`. */
 export const ROUTE = "COALESCE((SELECT c.route FROM contacts c WHERE c.kind='host' AND lower(trim(c.email))=h.email AND COALESCE(c.route,'')!='' LIMIT 1),'')";
@@ -24,10 +24,11 @@ export const LATE = [
   `CREATE TRIGGER IF NOT EXISTS late_on AFTER UPDATE OF status ON jobs WHEN NEW.status='cancelled' AND OLD.status='accepted' AND NEW.route='full' AND ${START}-julianday('now')<2 BEGIN UPDATE jobs SET late='ask' WHERE id=NEW.id; END`,
   "CREATE TRIGGER IF NOT EXISTS late_back AFTER UPDATE OF status ON jobs WHEN OLD.status='cancelled' AND NEW.status<>'cancelled' AND COALESCE(OLD.late,'')<>'' BEGIN UPDATE jobs SET late='' WHERE id=NEW.id; END"
 ];
-export async function setLate(env, d) {
+export async function setLate(env, d, tell) { // tell = tellTeams, handed in because app.js already loads this file
   if (!["keep", "crew", "off"].includes(d.late)) return json({ error: "Pick one first." }, 400);
-  const r = await env.DB.prepare("UPDATE jobs SET late=?,updated_at=? WHERE id=? AND status='cancelled' AND COALESCE(late,'')!='' AND COALESCE(crew_paid,'')=''").bind(d.late, new Date().toISOString(), Number(d.id) || 0).run();
-  return r.meta.changes ? json({ ok: true }) : json({ error: "That clean has changed. Refresh and try again." }, 409);
+  const r = await env.DB.prepare("UPDATE jobs SET late=?,updated_at=? WHERE id=? AND status='cancelled' AND COALESCE(late,'')!='' AND late!=? AND COALESCE(crew_paid,'')='' RETURNING id,team_id,date,(SELECT name FROM properties WHERE id=property_id) pname").bind(d.late, new Date().toISOString(), Number(d.id) || 0, d.late).first();
+  if (r && d.late === "off") await tell(env, [{ ...r, kind: "unpaid" }]); // we told them they'd be paid, so tell them that's changed
+  return r ? json({ ok: true }) : json({ error: "That clean has changed. Refresh and try again." }, 409);
 }
 export const PAYS = ["", "two", "after"]; // four weeks ahead, two weeks ahead, after each month
 const PAY_LINE = { "": "You pay four weeks ahead. Each invoice is due in 7 days and before the first clean it covers.", two: "You pay two weeks ahead. Each invoice is due in 7 days and before the first clean it covers.", after: "We invoice you after each month. Each invoice is due in 14 days." };
@@ -43,7 +44,7 @@ export const customerTerms = (lim, pay) => [
   "Tell us within 48 hours if something isn't right, with photos if you can. We'll come back and put it right at no cost. If we can't, we'll refund a fair part of that clean's price. This doesn't take away your legal rights.",
   `If something is damaged, tell us as soon as you can and keep it for us to see. Our responsibility for damage is limited to ${lim} for any one event. We never limit our responsibility for death or injury caused by carelessness, or for fraud.`,
   "You tell us about hazards, alarms and anything fragile, and provide a safe place to work.",
-  "Cancel a single clean with 48 hours' notice and we'll move it or refund it. With less than 48 hours' notice, that clean is still charged, because your cleaner has kept the time free. If they find other work for that time, or you had to close for an emergency, we'll move it or refund it. If we cancel, you choose: we move it or refund it. Either of us can end the agreement with four weeks' notice. We refund cleans you've paid for that won't happen.",
+  "Cancel a single clean with at least 48 hours' notice and we'll move it or refund it, whichever you prefer. With less than 48 hours' notice, that clean is still charged, because your cleaner has kept the time free. If they find other work for that time, or you had to close for an emergency, we'll move it or refund it. If we cancel, you choose: we move it or refund it. Either of us can end the agreement with four weeks' notice, and we refund any cleans you've paid for after the end date.",
   "If you want to employ or book our cleaner directly within 6 months of their last clean, talk to us first.",
   "The law of England and Wales applies."
 ];
@@ -59,7 +60,7 @@ export const cleanerTerms = lim => [
   "We pay you weekly by bank transfer. Each payment covers cleans finished at least 48 hours earlier. We pay for good work even if the customer pays us late.",
   "You look after your own tax. You deal with us, not the customer, about price and payment.",
   "Either of us can end this at any time. For jobs you've already accepted, please give 48 hours' notice.",
-  "If we or the customer cancel a clean with less than 48 hours' notice, we still pay you your price for it, unless you find other work for that time or the customer had to close for an emergency. With 48 hours' notice or more, or if you cancel, there's nothing to pay for that clean."
+  "If we or the customer cancel a clean with less than 48 hours' notice, we still pay you your price for it, unless you find other work for that time or the customer had to close for an emergency. If we or the customer cancel with 48 hours' notice or more, or if you cancel, we don't pay you for that clean."
 ];
 
 /* ---------- our own cover, and whether the route is switched on ---------- */
