@@ -68,3 +68,4 @@ test("who sent a new cleaner is asked on the form, saved, and Adrian sees it", a
   const S = await app(), b = { name: "Maria Test", phone: "07700900301", email: "maria@example.test", area: "RG21", consent: true, refby: "Holly Example" }; assert.equal((await S.req("/api/join", { body: b })).status, 200);
   const r = (await S.req("/api/admin/list", { cookie: await S.admin() })).j.rows.find(x => x.email === b.email); assert.equal(r.pf.refby, "Holly Example"); assert.match(r.details, /referred by Holly Example/); assert.ok(S.mails.some(m => m.to === "boss@example.test" && /referred by Holly Example/.test(m.body)));
 });
+test("the Romanian join link", async () => { const S = await app(), r = await S.req("/join-ro"); assert.deepEqual([r.status, r.headers.get("location")], [302, "/join?lang=ro"]); });

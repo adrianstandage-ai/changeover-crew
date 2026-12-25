@@ -27,6 +27,7 @@ function check(s){var bad=null;s.querySelectorAll('.q').forEach(function(q){clea
   if(m){err(q,m);bad=bad||q}});
  if(bad){bad.scrollIntoView({block:'center',behavior:'smooth'});var i=bad.querySelector('input:not([type=radio]):not([type=checkbox])');if(i)i.focus({preventScroll:true})}return!bad}
 function next(){if(!check(S[cur]))return;history.pushState({s:cur+1},'');show(cur+1)}
+addEventListener('cc-lang',function(){if(sent)return;$('sname').textContent=T(S[cur].dataset.t);if(kind==='host')brief()});
 nx.onclick=next;bk.onclick=function(){if(history.state&&history.state.s)history.back();else show(cur-1,true)};
 addEventListener('popstate',function(e){if(sent)return;var n=(e.state&&e.state.s)||0;show(n,n<cur)});
 f.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.tagName==='INPUT'&&cur<S.length-1){e.preventDefault();e.target.blur();next()}});
