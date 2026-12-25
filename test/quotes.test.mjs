@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { app, day, pair } from "./harness.mjs";
 
 const make = (S, p, more) => S.req("/api/admin/quote", { cookie: p.admin, body: { to: "Priya Nair", place: "Hollybank Cottage", day: day(4), hrs: 3, price: 63, team_id: p.tid, ...more } });
-const ME = { name: "Priya Nair", email: "Priya@example.test", phone: "07000000001", place: "Hollybank Cottage", address: "1 Test Lane, Hook", postcode: "rg27 9aa", out: "10:00", terms: "2" };
+const ME = { name: "Priya Nair", email: "Priya@example.test", phone: "07000000001", place: "Hollybank Cottage", address: "1 Test Lane, Hook", postcode: "rg27 9aa", out: "10:00", terms: "3" };
 const say = (S, t, more) => S.req("/api/quote/yes", { body: { t, ...ME, ...more } });
 const n = (S, t) => S.one("SELECT COUNT(*) n FROM " + t).n;
 
@@ -17,7 +17,7 @@ test("a host opens the link, says yes once, and everything is booked", async () 
   assert.equal((await say(S, t, { terms: "" })).j.at, "terms"); assert.equal((await say(S, t, { postcode: "nope" })).j.at, "postcode"); assert.equal(n(S, "jobs"), jobs);
   const two = await Promise.all([say(S, t), say(S, t)]); assert.deepEqual(two.map(r => r.status).sort(), [200, 409]); assert.equal(n(S, "jobs"), jobs + 1);
   const j = S.one("SELECT * FROM jobs ORDER BY id DESC LIMIT 1"), u = S.one("SELECT * FROM users WHERE email='priya@example.test'"), pr = S.one("SELECT * FROM properties WHERE user_id=?", u.id);
-  assert.equal(j.host_id, u.id); assert.equal(j.price, 63); assert.equal(j.status, "requested"); assert.equal(j.checkout_time, "10:00"); assert.equal(u.terms, "2"); assert.ok(u.terms_on); assert.match(pr.address, /Hook, RG27 9AA/);
+  assert.equal(j.host_id, u.id); assert.equal(j.price, 63); assert.equal(j.status, "requested"); assert.equal(j.checkout_time, "10:00"); assert.equal(u.terms, "3"); assert.ok(u.terms_on); assert.match(pr.address, /Hook, RG27 9AA/);
   assert.equal(S.one("SELECT COUNT(*) n FROM contacts WHERE email='priya@example.test'").n, 1); assert.equal(S.one("SELECT job_id j FROM quotes").j, j.id);
   const m = S.mails.slice(-2); assert.match(m[0].body, /You can cancel your agreement/); assert.match(m[1].subject, /Priya Nair said yes: £70/);
   await S.req("/api/admin/app/assign", { cookie: p.admin, body: { job_id: j.id, team_id: p.tid } }); await S.req("/api/app/team/respond", { cookie: p.team, body: { id: j.id, accept: true } });
@@ -49,6 +49,6 @@ test("if booking fails half way the host can try again, and deleting them clears
   await S.req("/api/admin/delete", { cookie: p.admin, body: { id: S.one("SELECT id FROM contacts WHERE email='priya@example.test'").id } }); assert.equal(n(S, "quotes"), 0);
 });
 test("booking in the app records which terms the host agreed to", async () => {
-  const S = await app(), p = await pair(S), v = (await S.req("/api/app/me", { cookie: p.host })).j.terms; assert.equal(v, "2");
-  await S.req("/api/app/job", { cookie: p.host, body: { property_id: p.prop, date: day(3), terms: v } }); assert.equal(S.one("SELECT terms t FROM users WHERE email='host@example.test'").t, "2");
+  const S = await app(), p = await pair(S), v = (await S.req("/api/app/me", { cookie: p.host })).j.terms; assert.equal(v, "3");
+  await S.req("/api/app/job", { cookie: p.host, body: { property_id: p.prop, date: day(3), terms: v } }); assert.equal(S.one("SELECT terms t FROM users WHERE email='host@example.test'").t, "3");
 });

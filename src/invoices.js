@@ -97,7 +97,7 @@ function letter(env, v, b) {
   const l = v.lines.filter(x => !x.state).sort((x, y) => (x.date < y.date ? -1 : 1)), one = l.length === 1, first = String(v.bill_to || "").split(/[\s@]/)[0];
   return [`Hi${first ? " " + first : ""},`, "", one ? `Your clean at ${l[0].place} on ${dayText(l[0].date)} has a cleaner. Our booking fee is ${pounds(v.total)}.` : `Your ${l.length} cleans have a cleaner. Our booking fees come to ${pounds(v.total)}:`,
     ...(one ? [] : l.map(x => `- ${dayText(x.date)}, ${x.place}: ${pounds(x.fee)}`)), "", ...(b.link ? ["Pay online: " + b.link, "", "Or by bank transfer:"] : ["Pay by bank transfer:"]), "Name: " + b.n, "Sort code: " + b.s, "Account: " + b.a, "Reference: " + v.no, "",
-    `Paid it? Tap "I've paid" in your app and we'll check: ${env.SITE_URL}/app`, "", "This is our fee only. You pay your cleaner separately, on the day. If a clean doesn't happen, we refund its fee or move it to another clean, whichever you prefer.", "",
+    `Paid it? Tap "I've paid" in your app and we'll check: ${env.SITE_URL}/app`, "", one ? "Your booking is confirmed once it's paid." : "Each booking is confirmed once its fee is paid.", "", "This is our fee only. You pay your cleaner separately, on the day. If a clean doesn't happen, we refund its fee or move it to another clean, whichever you prefer.", "", "Any questions, just reply. Thanks, Adrian", "",
     `Invoice ${v.no}, ${dayText(v.sent_on)} ${v.sent_on.slice(0, 4)}`, "Adrian Standage, trading as Changeover Crew", ...(b.addr ? [b.addr] : [])].join("\n");
 }
 export async function sendInvoice(env, d) {
