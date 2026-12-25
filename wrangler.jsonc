@@ -16,5 +16,6 @@
     "vars": { "FEE_PCT": "10", "SITE_NAME": "Changeover Crew (test copy)" },
     "version_metadata": { "binding": "VER" }
   },
-  "vars": { "FEE_PCT": "10", "SITE_NAME": "Changeover Crew", "FROM_EMAIL": "hello@changeovercrew.co.uk", "ADMIN_EMAIL": "adrianstandage@gmail.com", "SITE_URL": "https://changeovercrew.co.uk" }
+  // MORNING_EMAIL: "extras" leaves follow-ups and new people to the back office's morning email. "all" puts them back in this one.
+  "vars": { "MORNING_EMAIL": "extras", "FEE_PCT": "10", "SITE_NAME": "Changeover Crew", "FROM_EMAIL": "hello@changeovercrew.co.uk", "ADMIN_EMAIL": "adrianstandage@gmail.com", "SITE_URL": "https://changeovercrew.co.uk" }
 }

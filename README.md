@@ -3,7 +3,7 @@
 Static site (public/) + Cloudflare Worker (src/worker.js) with:
 - POST /api/enquiry: host / cleaning-team enquiries saved to D1 and emailed to the owner
 - /admin: phone-friendly list of every host and cleaner (status, follow-up date, notes, CSV). Passwordless: emailed login link.
-- Daily 08:00 UTC cron: a backup to R2, then an email with follow-ups due + new leads.
+- Daily 08:00 UTC cron: a backup to R2, then an email to Ade. With `MORNING_EMAIL` = `extras` it only goes for a failed backup, right to work checks and unfinished profiles, because the back office email (07:45) has follow-ups and new people. `all` puts them back.
 
 ## Tests
 `npm test` runs the real Worker code against an in-memory database with made-up people. It needs no network and cannot reach the live site.

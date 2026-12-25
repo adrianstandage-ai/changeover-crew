@@ -127,15 +127,18 @@ export default {
     if (event.cron === "*/30 * * * *") { await (evening(event.scheduledTime || Date.now()) ? round(env) : syncAll(env)); return; }
     const today = new Date().toISOString().slice(0, 10);
     let saved = true; try { await backup(env); } catch (e) { saved = false; console.error("Backup failed:", e && e.message); }
+    // "extras": the back office's 7:45 email lists who to follow up and who's new, so this one only goes for what that can't see.
+    const all = env.MORNING_EMAIL !== "extras";
     const r = await env.DB.prepare("SELECT kind,name,place,follow_up FROM contacts WHERE follow_up!='' AND follow_up<=? AND status NOT IN ('won','lost') ORDER BY follow_up").bind(today).all();
-    const n = r.results;
+    const n = all ? r.results : [];
     const fresh = await env.DB.prepare("SELECT COUNT(*) c FROM contacts WHERE status='new'").first();
     const inc = await env.DB.prepare("SELECT u.name,u.email,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) pd FROM users u WHERE u.role='team' AND u.off=0 AND u.created_at<?").bind(new Date(Date.now() - 864e5).toISOString()).all();
     const incs = inc.results.filter(u => { let d = null; try { d = u.pd ? JSON.parse(u.pd) : null; } catch { /* none */ } return !profileComplete(d); });
     const rtw = await rtwNotes(env, today);
-    if (!n.length && !fresh.c && !incs.length && !rtw.length && saved) return;
-    await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${n.length} to follow up, ${fresh.c} new${incs.length ? ", " + incs.length + " profiles unfinished" : ""}`,
-      (saved ? "" : "Today's backup did NOT save. Please tell Claude.\n\n") + (rtw.length ? "Right to work, please check:\n" + rtw.join("\n") + "\n\n" : "") + (incs.length ? "Cleaners who have not finished their app profile:\n" + incs.map(u => `- ${u.name || u.email}`).join("\n") + "\n\n" : "") + (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (fresh.c ? `${fresh.c} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
+    const news = all ? fresh.c : 0;
+    if (!n.length && !news && !incs.length && !rtw.length && saved) return;
+    await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${[!saved && "backup didn't save", all && `${n.length} to follow up, ${news} new`, rtw.length && `${rtw.length} right to work to check`, incs.length && `${incs.length} ${incs.length === 1 ? "profile" : "profiles"} unfinished`].filter(Boolean).join(", ")}`,
+      (saved ? "" : "Today's backup did NOT save. Please tell Claude.\n\n") + (rtw.length ? "Right to work, please check:\n" + rtw.join("\n") + "\n\n" : "") + (incs.length ? "Cleaners who have not finished their app profile:\n" + incs.map(u => `- ${u.name || u.email}`).join("\n") + "\n\n" : "") + (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (news ? `${news} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
   }
 };
 
