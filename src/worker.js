@@ -8,6 +8,9 @@ import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
 import { publicAreas } from "./areas.js";
 import { evening, morning, queuedTests, round } from "./news.js";
+import { docApi, docFile, docNo, MAX_DOC } from "./docs.js";
+import { jobApi } from "./joblink.js";
+import { practiceApi } from "./practice.js";
 import { askNow, askRound, finishApi, needList } from "./need.js";
 import { halfTen, readyRound } from "./ready.js";
 import { thursday, weekAdmin, weekApi, weekRound } from "./week.js";
@@ -167,15 +170,16 @@ async function timed(event, env) {
 /* A reminder that fails must never stop the backup or the messages. */
 const nag = async env => { try { await complain(env); } catch (e) { console.error("Reminder not sent:", e && e.message); } };
 
-const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/sent", "/api/admin/app/msgs"];
+const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/sent", "/api/admin/app/msgs", "/api/admin/doc"];
 async function route(req, env, url, p) {
     await ensure(env);
     if (req.method !== "GET" && req.method !== "HEAD") {
       const from = req.headers.get("origin");
       if (from && from !== url.origin) return json({ error: "not allowed" }, 403);
       const long = () => json({ error: "That is too long to send." }, 413);
-      if (Number(req.headers.get("content-length") || 0) > MAX_BODY) return long();
-      const body = await req.arrayBuffer(); if (body.byteLength > MAX_BODY) return long();
+      const max = p === "/api/doc" || p === "/api/app/team/doc" ? MAX_DOC : MAX_BODY; // only a certificate can be bigger
+      if (Number(req.headers.get("content-length") || 0) > max) return long();
+      const body = await req.arrayBuffer(); if (body.byteLength > max) return long();
       req = new Request(req.url, { method: req.method, headers: req.headers, body });
     }
 
@@ -271,6 +275,9 @@ async function route(req, env, url, p) {
     }
 
     if (p === "/api/finish" && (req.method === "GET" || req.method === "POST")) return finishApi(env, req, url);
+    if (p === "/api/doc" && req.method === "POST") return docApi(env, req, url);
+    if (p === "/api/practice" && req.method === "GET") return practiceApi(env, url);
+    if (p === "/api/job" && (req.method === "GET" || req.method === "POST")) return jobApi(env, req, url);
     if (p === "/api/week" && (req.method === "GET" || req.method === "POST")) return weekApi(env, req, url);
 
     // admin login by emailed link
@@ -334,6 +341,8 @@ async function route(req, env, url, p) {
     }
     if (p === "/api/admin/todo" && req.method === "POST") return saveTodo(env, await req.json());
     if (p === "/api/admin/ask" && req.method === "POST") return askNow(env, await req.json());
+    if (p === "/api/admin/doc" && req.method === "GET") return docFile(env, url);
+    if (p === "/api/admin/docno" && req.method === "POST") return docNo(env, await req.json());
     if (p === "/api/admin/week" && req.method === "POST") return weekAdmin(env, await req.json());
     if (p === "/api/admin/rtw" && req.method === "POST") return saveCheck(env, await req.json());
     if (p === "/api/admin/route" && req.method === "POST") return saveRoute(env, await req.json());

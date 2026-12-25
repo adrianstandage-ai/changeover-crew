@@ -3,7 +3,8 @@
    A 'told' line is one message we sent: who to, about which day, and whether the email was accepted (ok). It holds no wording or address. */
 import { json, clip } from "./worker.js";
 import { notifyUsers } from "./push.js";
-import { mail } from "./app.js";
+import { mail, SAY } from "./app.js";
+import { jobLink } from "./joblink.js";
 import { letterFor, SAMPLE_ASK } from "./need.js";
 import { weekLetter, sampleWeek } from "./week.js";
 import { readyLetter, sampleReady } from "./ready.js";
@@ -44,16 +45,16 @@ export const MSGS = {
     ro: j => [`Mâine: ${j.pname}`, `Ai o curățenie mâine, ${day(j.date, "ro")}, la ${j.pname}. Oaspeții pleacă până la ${j.checkout_time || "11:00"}${j.next_checkin === "same day" ? ", iar alți oaspeți sosesc în aceeași zi" : ""}.\n\nAdresa și notele sunt în aplicație.`],
     it: j => [`Domani: ${j.pname}`, `Hai una pulizia domani, ${day(j.date, "it")}, a ${j.pname}. Gli ospiti escono entro le ${j.checkout_time || "11:00"}${j.next_checkin === "same day" ? ", e i nuovi ospiti arrivano lo stesso giorno" : ""}.\n\nIndirizzo e note sono nell'app.`] },
   c_wait: { to: "team", name: "Please say yes or no", when: "A day after an offer, if they haven't answered", at: 1,
-    en: j => [`Can you do this clean? ${j.pname}`, `We offered you a clean at ${j.pname} on ${day(j.date)} and haven't heard back. Please say yes or no in the app. No is fine, we just need to know.`],
-    ro: j => [`Poți face această curățenie? ${j.pname}`, `Ți-am oferit o curățenie la ${j.pname}, ${day(j.date, "ro")}, și nu avem încă un răspuns. Te rugăm să spui da sau nu în aplicație. Nu e nicio problemă dacă nu poți.`],
-    it: j => [`Puoi fare questa pulizia? ${j.pname}`, `Ti abbiamo proposto una pulizia a ${j.pname}, ${day(j.date, "it")}, e non abbiamo ancora risposta. Rispondi sì o no nell'app. Va bene anche un no.`] },
+    en: j => [`Can you do this clean? ${j.pname}`, `We offered you a clean at ${j.pname} on ${day(j.date)} and haven't heard back. Please say yes or no below. No is fine, we just need to know.`],
+    ro: j => [`Poți face această curățenie? ${j.pname}`, `Ți-am oferit o curățenie la ${j.pname}, ${day(j.date, "ro")}, și nu avem încă un răspuns. Te rugăm să spui da sau nu mai jos. Nu e nicio problemă dacă nu poți.`],
+    it: j => [`Puoi fare questa pulizia? ${j.pname}`, `Ti abbiamo proposto una pulizia a ${j.pname}, ${day(j.date, "it")}, e non abbiamo ancora risposta. Rispondi sì o no qui sotto. Va bene anche un no.`] },
   c_change: { to: "team", name: "The details changed", when: "When a host changes the time, address or notes",
     en: j => [`New details: ${j.pname}`, `The host changed the details for ${j.pname}, your clean on ${day(j.date)}. Guests are out by ${j.checkout_time || "11:00"}.\n\nPlease read the notes again in the app.`],
     ro: j => [`Detalii noi: ${j.pname}`, `Gazda a schimbat detaliile pentru ${j.pname}, curățenia ta din ${day(j.date, "ro")}. Oaspeții pleacă până la ${j.checkout_time || "11:00"}.\n\nTe rugăm să citești din nou notele în aplicație.`],
     it: j => [`Nuovi dettagli: ${j.pname}`, `L'host ha cambiato i dettagli per ${j.pname}, la tua pulizia di ${day(j.date, "it")}. Gli ospiti escono entro le ${j.checkout_time || "11:00"}.\n\nRileggi le note nell'app.`] }
 };
 const OPEN = { en: "Open the app: ", ro: "Deschide aplicația: ", it: "Apri l'app: " };
-const words = (k, j, lang) => { if (MSGS[k].whole) return MSGS[k].whole(MSGS[k].sample(), lang); const [title, text] = (MSGS[k][lang] || MSGS[k].en)(j), l = MSGS[k][lang] ? lang : "en"; return { title, text: text + `\n\n${OPEN[l]}${app}\n\nChangeover Crew`, short: text.split("\n")[0] }; };
+const words = (k, j, lang) => { if (MSGS[k].whole) return MSGS[k].whole(MSGS[k].sample(), lang); const [title, text] = (MSGS[k][lang] || MSGS[k].en)(j), l = MSGS[k][lang] ? lang : "en"; return { title, text: text + `\n\n${j.link ? SAY[l] + j.link : OPEN[l] + app + (j.id && MSGS[k].to === "team" ? "#job-" + j.id : "")}\n\nChangeover Crew`, short: text.split("\n")[0] }; };
 const switches = async env => { try { return JSON.parse(await env.DB.prepare("SELECT v FROM settings WHERE k='msgs'").first("v") || "{}"); } catch { return {}; } };
 
 export const isOn = async (env, k) => !!(await switches(env))[k];
@@ -64,7 +65,7 @@ export const told = (env, key, list) => { list = list.filter(x => x.job_id); ret
    List of {id (the clean), who, email, lang, pname, date, ...}. Each is claimed in the story first, so it can't go twice. */
 async function send(env, key, list) {
   if (!list.length) return 0;
-  const m = MSGS[key], out = await Promise.all(list.map(async j => { const w = words(key, j, j.lang || "en"); return { id: j.who, title: w.title, body: w.short, tab: "cal", ok: await mail(env, j.email, w.title, w.text), n: j.n }; }));
+  const m = MSGS[key], out = await Promise.all(list.map(async j => { if (key === "c_wait") j = { ...j, link: await jobLink(env, j.id, j.who) }; const w = words(key, j, j.lang || "en"); return { id: j.who, title: w.title, body: w.short, tab: "cal", ok: await mail(env, j.email, w.title, w.text), n: j.n }; }));
   if (m.push !== false) await notifyUsers(env, out, 25);
   await env.DB.batch(out.map(o => env.DB.prepare("UPDATE news SET ok=? WHERE id=?").bind(o.ok ? 1 : 0, o.n)));
   return out.length;
@@ -100,9 +101,9 @@ export async function round(env, t = Date.now()) {
 }
 
 /* ---------- the admin ---------- */
-const SAMPLE = { pname: "Seaview Flat", date: "2027-01-16", checkout_time: "11:00", next_checkin: "same day" };
+const SAMPLE = { link: "", pname: "Seaview Flat", date: "2027-01-16", checkout_time: "11:00", next_checkin: "same day" };
 /* A test only ever goes to Adrian, and takes the same road as the real one, so it proves who it comes from. */
-const tryOut = (env, k) => { const w = words(k, SAMPLE, "en"); return mail(env, env.ADMIN_EMAIL, "Test: " + w.title, w.text, { like: true, html: w.html }); };
+const tryOut = (env, k) => { const w = words(k, k === "c_wait" ? { ...SAMPLE, link: "https://changeovercrew.co.uk/job?c=practice" } : SAMPLE, "en"); return mail(env, env.ADMIN_EMAIL, "Test: " + w.title, w.text, { like: true, html: w.html }); };
 /* Tests asked for from outside the admin: settings row `msgs_test`, a list of messages. Taken once, on the next half hour. */
 export async function queuedTests(env) {
   try {

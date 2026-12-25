@@ -12,6 +12,8 @@ import { canWork, checksOf, NEED } from "./rtw.js";
 import { listQuotes, TERMS } from "./quotes.js";
 import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
 import { FIX_ROUTE, JOB_ROUTE, ROUTE, agreed, cleanerTerms, customerTerms, big, coverOf, coverQuery, coverRow, gapsFor, isOn, OWED } from "./full.js";
+import { jobLink } from "./joblink.js";
+import { docApi, dropDocs } from "./docs.js";
 import { dayChanged, monday, weekApp, weeksOf } from "./week.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, stay } from "./worker.js";
 
@@ -98,6 +100,11 @@ const NEWS = {
   unpaid: { en: ["We can't pay for this one", "The customer had an emergency, or you found other work for that time, so we don't pay for this cancelled clean. Not right? Message Adrian"], ro: ["Nu putem plăti această curățenie", "Clientul a avut o urgență sau ai găsit altă lucrare pentru acel interval, așa că nu plătim această curățenie anulată. Nu e corect? Scrie-i lui Adrian"], it: ["Non possiamo pagare questa pulizia", "Il cliente ha avuto un'emergenza, oppure hai trovato un altro lavoro per quell'orario, quindi non paghiamo questa pulizia annullata. Non è così? Scrivi ad Adrian"] }
 };
 const STILL = { en: "They cancelled with less than 48 hours' notice, so we still pay you for this one. The only exceptions are if you find other work for that time, or they had to close for an emergency. We'll tell you if that happens. Found other work? Please let us know.", ro: "Au anulat cu mai puțin de 48 de ore înainte, așa că te plătim oricum pentru aceasta. Singurele excepții: dacă găsești altă lucrare pentru acel interval sau dacă au închis din cauza unei urgențe. Te anunțăm dacă se întâmplă. Ai găsit altă lucrare? Te rugăm să ne spui.", it: "Hanno annullato con meno di 48 ore di preavviso, quindi ti paghiamo comunque questa. Le uniche eccezioni: se trovi un altro lavoro per quell'orario o se hanno dovuto chiudere per un'emergenza. In quel caso ti avvisiamo. Hai trovato un altro lavoro? Faccelo sapere." };
+/* The link answers that one clean without signing in. */
+export const SAY = { en: "Say yes or no here: ", ro: "Spune da sau nu aici: ", it: "Rispondi sì o no qui: " };
+/* One offer, as it reads in the email. */
+export const offerLetter = (kind, x, link, l) => { const w = NEWS[kind][l] || NEWS[kind].en; return { title: w[0], text: `${w[1]}: ${x.pname}, ${longDay(x.date, l)}.\n${SAY[l] || SAY.en}${link}` }; };
+const longDay = (d, l) => new Date(d + "T12:00:00Z").toLocaleDateString({ ro: "ro-RO", it: "it-IT" }[l] || "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 /* List of {team_id, kind, pname, date}. One email each, plus a buzz on their phone. */
 export async function tellTeams(env, list) {
   list = list.filter(x => x.team_id); if (!list.length) return;
@@ -106,9 +113,10 @@ export async function tellTeams(env, list) {
   for (const u of us) {
     const mine = list.filter(x => x.team_id === u.id), w = x => NEWS[x.kind][u.lang] || NEWS[x.kind].en;
     const open = u.lang === "ro" ? "Deschide aplicația: " : u.lang === "it" ? "Apri l'app: " : "Open the app: ";
-    const ok = await mail(env, u.email, w(mine[0])[0], mine.map(x => `${w(x)[1]}: ${x.pname}, ${x.date}.${x.kind === "off" && late.has(x.id) ? " " + (STILL[u.lang] || STILL.en) : ""}`).join("\n") + `\n\n${open}${env.SITE_URL}/app`);
+    const links = await Promise.all(mine.map(x => ((x.kind === "offered" || x.kind === "moved") && x.id ? jobLink(env, x.id, u.id) : "")));
+    const ok = await mail(env, u.email, w(mine[0])[0], mine.map((x, i) => links[i] ? offerLetter(x.kind, x, links[i], u.lang).text + "\n" : `${w(x)[1]}: ${x.pname}, ${longDay(x.date, u.lang)}.${x.kind === "off" && late.has(x.id) ? " " + (STILL[u.lang] || STILL.en) : ""}`).join("\n") + `\n\n${open}${env.SITE_URL}/app`);
     await told(env, mine[0].kind, mine.map(x => ({ job_id: x.job_id || x.id, who: u.id, date: x.date, ok })));
-    alerts.push({ id: u.id, title: w(mine[0])[0], body: mine.length > 1 ? mine.length + ({ ro: mine.length > 19 ? " de curățenii" : " curățenii", it: " pulizie" }[u.lang] || " cleans") : `${mine[0].pname}, ${mine[0].date}`, tab: "cal" });
+    alerts.push({ id: u.id, title: w(mine[0])[0], body: mine.length > 1 ? mine.length + ({ ro: mine.length > 19 ? " de curățenii" : " curățenii", it: " pulizie" }[u.lang] || " cleans") : `${mine[0].pname}, ${longDay(mine[0].date, u.lang)}`, tab: "home" });
   }
   await notifyUsers(env, alerts);
 }
@@ -227,6 +235,7 @@ export async function erasePerson(env, id) {
       ...["profiles", "team_off", "crew_msgs", "notice_rsp"].map(t => D.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id)), D.prepare("DELETE FROM users WHERE id=?").bind(u.id)
     ]);
   }
+  await dropDocs(env, id);
   await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM weeks WHERE contact_id=?").bind(id), D.prepare("DELETE FROM outbox WHERE contact_id=? OR (?!='' AND email=?)").bind(id, c.email || "", c.email || ""), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), ...(c.email ? [D.prepare("DELETE FROM quotes WHERE lower(email)=?").bind(c.email)] : []), D.prepare("UPDATE invoices SET bill_to='',bill_addr='',lines=(SELECT json_group_array(json_remove(l.value,'$.place','$.was.place')) FROM json_each(invoices.lines) l) WHERE contact_id=?").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
 }
 
@@ -286,6 +295,37 @@ async function me(env, u) {
   // The fee history would show a full-price customer what our share is, so they only get their invoices.
   const way = await env.DB.prepare(`SELECT ${ROUTE} rt,EXISTS(SELECT 1 FROM invoices WHERE host_id=h.id AND route='full') had FROM users h WHERE h.id=?`).bind(u.id).first(), full = way.rt === "full";
   return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang, full }, properties: props.results, jobs: jobs.results.map(({ price, ...j }) => ({ ...j, ...(m => m && { fee: m.fee, ...(m.met && !full && !j.full && price > 0 && { pay: price }), who: m.met ? { name: firstOf(m.tname), phone: m.tphone || "" } : null })(meet.get(j.id)), log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: full || way.had ? { owed: 0, log: [] } : await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
+}
+
+/* A cleaner says yes or no to a clean on offer, from the app or from the link in their email (src/joblink.js). d: {id, accept, sub} */
+export async function answer(env, u, d) {
+  const now = new Date().toISOString(), who = u.name || u.email;
+  if (d.accept && !profileComplete((await profileOf(env, u.id)).d)) return json({ error: "Please finish your profile first, then you can accept jobs.", code: "profile" }, 400);
+  const on = d.accept && await env.DB.prepare("SELECT date FROM jobs WHERE id=? AND team_id=? AND status='offered'").bind(num(d.id), u.id).first("date");
+  if (on && !(await canWork(env, u.id, on))) {
+    if (!(await over(env, "rtw-" + u.id, 1, 3600e3))) await notifyAdmin(env, `${who} wants a clean, right to work check needed`, `${who} tried to accept a clean on ${on}. Check their right to work, then they can accept it. The offer is still open.`);
+    return json({ error: { ro: "Avem nevoie de o verificare rapidă a dreptului de muncă înainte. Adrian te va contacta. Oferta rămâne deschisă.", it: "Prima dobbiamo fare un breve controllo del diritto al lavoro. Adrian ti contatterà. L'offerta resta aperta." }[u.lang] || "We need to do a quick right to work check with you first. Adrian will be in touch. The offer stays open.", code: "rtw" }, 400);
+  }
+  const fj = d.accept && await env.DB.prepare("SELECT id,date,host_id,team_id FROM jobs WHERE id=? AND team_id=? AND status='offered' AND route='full'").bind(num(d.id), u.id).first();
+  if (fj) {
+    const cv = await coverOf(env), tag = agreed(cv);
+    if ((await gapsFor(env, [fj]))[fj.id]) {
+      if (!(await over(env, "gap-" + u.id, 1, 3600e3))) await notifyAdmin(env, `${who} wants a full-price clean, something's missing`, `${who} tried to accept a clean on ${fj.date}. Open it in the admin to see what's missing. The offer is still open.`);
+      return json({ error: "We need to finish some paperwork first. Adrian will be in touch. The offer stays open.", code: "gap" }, 400);
+    }
+    if (u.sterms !== tag) {
+      if (d.sub !== tag) return json({ error: "Please read our agreement first, then say yes.", code: "sub" }, 400);
+      await env.DB.prepare("UPDATE users SET sterms=?,sterms_on=? WHERE id=?").bind(tag, now, u.id).run();
+    }
+  }
+  // Only a clean that is still on offer to this cleaner can change, even if the host cancels at the same moment.
+  const j = await env.DB.prepare(`UPDATE jobs SET status=?, ${d.accept ? "" : "team_id=NULL, "}updated_at=? WHERE id=? AND team_id=? AND status='offered' RETURNING host_id,date,property_id`).bind(d.accept ? "accepted" : "requested", now, num(d.id), u.id).first();
+  if (!j) return json({ error: "That clean is no longer on offer.", code: "stale" }, 400);
+  const pname = await env.DB.prepare("SELECT name FROM properties WHERE id=?").bind(j.property_id).first("name");
+  if (d.accept) { await notifyUser(env, j.host_id, "Cleaner confirmed", `${pname}, ${j.date}`, "cal"); await tellAbout(env, "h_yes", [num(d.id)]); }
+  else await env.DB.prepare("UPDATE news SET kind='declined' WHERE id=(SELECT MAX(id) FROM news WHERE job_id=? AND kind='off' AND who=?)").bind(num(d.id), u.id).run();
+  await notifyAdmin(env, `${who} ${d.accept ? "accepted" : "declined"} a clean`, `${pname}, ${j.date}.`);
+  return json({ ok: true });
 }
 
 /* ---------- public app API ---------- */
@@ -408,35 +448,8 @@ export async function handleApp(env, req, url) {
     }
   }
   if (u.role === "team") {
-    if (p === "/api/app/team/respond") {
-      const d = await body();
-      if (d.accept && !profileComplete((await profileOf(env, u.id)).d)) return json({ error: "Please finish your profile first, then you can accept jobs.", code: "profile" }, 400);
-      const on = d.accept && await env.DB.prepare("SELECT date FROM jobs WHERE id=? AND team_id=? AND status='offered'").bind(num(d.id), u.id).first("date");
-      if (on && !(await canWork(env, u.id, on))) {
-        if (!(await over(env, "rtw-" + u.id, 1, 3600e3))) await notifyAdmin(env, `${who} wants a clean, right to work check needed`, `${who} tried to accept a clean on ${on}. Check their right to work, then they can accept it. The offer is still open.`);
-        return json({ error: { ro: "Avem nevoie de o verificare rapidă a dreptului de muncă înainte. Adrian te va contacta. Oferta rămâne deschisă.", it: "Prima dobbiamo fare un breve controllo del diritto al lavoro. Adrian ti contatterà. L'offerta resta aperta." }[u.lang] || "We need to do a quick right to work check with you first. Adrian will be in touch. The offer stays open.", code: "rtw" }, 400);
-      }
-      const fj = d.accept && await env.DB.prepare("SELECT id,date,host_id,team_id FROM jobs WHERE id=? AND team_id=? AND status='offered' AND route='full'").bind(num(d.id), u.id).first();
-      if (fj) {
-        const cv = await coverOf(env), tag = agreed(cv);
-        if ((await gapsFor(env, [fj]))[fj.id]) {
-          if (!(await over(env, "gap-" + u.id, 1, 3600e3))) await notifyAdmin(env, `${who} wants a full-price clean, something's missing`, `${who} tried to accept a clean on ${fj.date}. Open it in the admin to see what's missing. The offer is still open.`);
-          return json({ error: "We need to finish some paperwork first. Adrian will be in touch. The offer stays open.", code: "gap" }, 400);
-        }
-        if (u.sterms !== tag) {
-          if (d.sub !== tag) return json({ error: "Please read our agreement first, then say yes.", code: "sub" }, 400);
-          await env.DB.prepare("UPDATE users SET sterms=?,sterms_on=? WHERE id=?").bind(tag, now, u.id).run();
-        }
-      }
-      // Only a clean that is still on offer to this cleaner can change, even if the host cancels at the same moment.
-      const j = await env.DB.prepare(`UPDATE jobs SET status=?, ${d.accept ? "" : "team_id=NULL, "}updated_at=? WHERE id=? AND team_id=? AND status='offered' RETURNING host_id,date,property_id`).bind(d.accept ? "accepted" : "requested", now, num(d.id), u.id).first();
-      if (!j) return json({ error: "That clean is no longer on offer.", code: "stale" }, 400);
-      const pname = await env.DB.prepare("SELECT name FROM properties WHERE id=?").bind(j.property_id).first("name");
-      if (d.accept) { await notifyUser(env, j.host_id, "Cleaner confirmed", `${pname}, ${j.date}`, "cal"); await tellAbout(env, "h_yes", [num(d.id)]); }
-      else await env.DB.prepare("UPDATE news SET kind='declined' WHERE id=(SELECT MAX(id) FROM news WHERE job_id=? AND kind='off' AND who=?)").bind(num(d.id), u.id).run();
-      await notifyAdmin(env, `${who} ${d.accept ? "accepted" : "declined"} a clean`, `${pname}, ${j.date}.`);
-      return json({ ok: true });
-    }
+    if (p === "/api/app/team/respond") return answer(env, u, await body());
+    if (p === "/api/app/team/doc") return docApi(env, req, url, u);
     if (p === "/api/app/team/profile") {
       const d = await body(), ex = await profileOf(env, u.id), pr = mergeProfile(ex.d, d);
       if (!pr.name || !pr.phone || !pr.area) return json({ error: "Please give your name, phone and area." }, 400);
@@ -489,7 +502,8 @@ export async function appAdmin(env, req, url) {
       D.prepare("SELECT contact_id id,week,days,same,by,at FROM weeks WHERE week>=? LIMIT 2000").bind(monday(london())), D.prepare("SELECT json_extract(v,'$.c_week') v FROM settings WHERE k='msgs'")
     ]);
     const cv = coverRow(cover), lim = cv.lim ? big(cv.lim) : "£ (your insurance limit goes here)", soon = jobs.results.filter(j => j.rt === "full" && j.date >= today() && ["requested", "offered", "accepted"].includes(j.status)).slice(0, 300);
-    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results, sent: sent.results[0], todos: todos.results, sites: await sites, weekOn: !!weekOn.results[0]?.v, weeks: weeks.results.map(w => ({ ...w, days: JSON.parse(w.days) })),
+    const asks = await Promise.all(jobs.results.map(j => (j.status === "offered" && j.team_id && j.date >= today() ? jobLink(env, j.id, j.team_id) : ""))); // to send on WhatsApp
+    return json({ users: users.results, jobs: jobs.results.map((j, i) => (asks[i] ? { ...j, ask: asks[i] } : j)), off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results, sent: sent.results[0], todos: todos.results, sites: await sites, weekOn: !!weekOn.results[0]?.v, weeks: weeks.results.map(w => ({ ...w, days: JSON.parse(w.days) })),
       cover: { ...cv, ready: isOn(cv), v: agreed(cv) }, gaps: await gapsFor(env, soon), plan: await planFor(env), full: { customer: customerTerms(lim, ""), cleaner: cleanerTerms(lim) } });
   }
   { const r = await areaAdmin(env, p, body); if (r) return r; }

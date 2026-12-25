@@ -39,13 +39,14 @@ export async function app({ db = new DatabaseSync(":memory:"), max = 50, vars = 
     if (S.cals[u] !== undefined) return typeof S.cals[u] === "number" ? new Response("", { status: S.cals[u] }) : new Response(S.cals[u]);
     throw new Error("no network in tests: " + u);
   };
-  const bucket = { async put(k, b) { S.files.set(k, new Uint8Array(await new Response(b).arrayBuffer())); }, async list() { return { objects: [...S.files.keys()].map(key => ({ key })), truncated: false }; }, async delete(k) { for (const x of [].concat(k)) S.files.delete(x); } };
+  const bucket = { async put(k, b) { S.files.set(k, new Uint8Array(await new Response(b).arrayBuffer())); }, async list() { return { objects: [...S.files.keys()].map(key => ({ key })), truncated: false }; }, async get(k) { const b = S.files.get(k); return b ? { body: b } : null; }, async delete(k) { for (const x of [].concat(k)) S.files.delete(x); } };
   const env = () => { const m = { queries: 0, max }; S.last = m; return { ...(S.websites && { WEBSITES: { todo: S.websites } }), DB: d1(db, m), MAIL: { async send(x) { if (S.nomail === x.to) throw new Error("not verified"); const body = Buffer.from(x.raw.split("\r\n\r\n")[1], "base64").toString(), sub = /Subject: =\?UTF-8\?B\?(.*?)\?=/.exec(x.raw)[1]; S.mails.push({ to: x.to, subject: Buffer.from(sub, "base64").toString(), body }); } }, BACKUPS: bucket, ASSETS: { fetch: () => new Response("asset") }, FEE_PCT: "10", SITE_NAME: "Changeover Crew", FROM_EMAIL: "hello@example.test", ADMIN_EMAIL: "boss@example.test", SITE_URL: "https://crew.test", ...vars }; };
   S.req = async (path, { body, cookie, method, headers = {}, ip = "1.1.1.1" } = {}) => {
     const r = await mod.fetch(new Request("https://crew.test" + path, { method: method || (body !== undefined ? "POST" : "GET"), headers: { "cf-connecting-ip": ip, ...(cookie ? { cookie } : {}), ...headers }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body), redirect: "manual" }), env(), { waitUntil() {} });
     const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { /* html */ }
     return { status: r.status, j, text, headers: r.headers, cookie: (r.headers.get("set-cookie") || "").split(";")[0] };
   };
+  S.raw = async (path, body, cookie, ip) => { const r = await mod.fetch(new Request("https://crew.test" + path, { method: "POST", headers: { "cf-connecting-ip": ip, ...(cookie ? { cookie } : {}) }, body }), env(), { waitUntil() {} }), text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { /* not ours */ } return { status: r.status, j }; }; // for sending a file
   // Midday unless a test says otherwise: one evening slot sends the day's messages instead of reading calendars, so the real time would fail tests at 6pm.
   S.cron = (c = "*/30 * * * *", at = new Date().setHours(12, 0, 0, 0)) => mod.scheduled({ cron: c, scheduledTime: at }, env(), { waitUntil() {} });
   S.morning = () => new all.Plan({}, env()).morning(); // what the back office calls

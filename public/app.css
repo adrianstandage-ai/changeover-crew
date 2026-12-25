@@ -113,3 +113,4 @@ button.cd.earn{display:block;width:100%;text-align:left;cursor:pointer;font-size
 .ok1{display:flex;gap:16px;align-items:center}.ok1 h3{font-size:22px}.ok1 .m{margin-top:4px}.gap{height:10px}.okl{display:flex;gap:9px;align-items:center;font-weight:700;color:var(--ok);font-size:17px}.sub1{margin:-6px 2px 14px;font-size:17px;color:var(--soft)}
 .b2.wl1{color:var(--ink);text-decoration:none;justify-content:center;gap:9px}.cj{background:#f8f2e7;border-radius:18px;padding:16px;margin:16px 0 18px;font-size:17px}.cj b{display:block;font-size:19px}
 .cd h3 small{font:600 17px Figtree,sans-serif;color:var(--soft);margin-left:6px}
+.upb{position:relative;cursor:pointer}.upb input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.upb:focus-within{outline:3px solid #e0a63a;outline-offset:3px}

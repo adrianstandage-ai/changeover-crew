@@ -102,6 +102,7 @@ export async function saveIns(env, d) {
     v = JSON.stringify(i); chk = "verified";
   }
   const r = await env.DB.prepare("UPDATE contacts SET ins=?,chk_ins=?,updated_at=? WHERE id=? AND kind='cleaner' RETURNING ins,chk_ins,updated_at").bind(v, chk, now, id).first();
+  if (r && v) await env.DB.prepare("UPDATE docs SET seen=? WHERE contact_id=? AND seen=''").bind(today(), id).run();
   return r ? json({ ok: true, row: r }) : json({ error: "This person has been deleted." }, 404);
 }
 const insOf = x => { try { return JSON.parse(x.ins) || null; } catch { return null; } };

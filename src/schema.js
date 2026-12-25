@@ -3,7 +3,7 @@
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
 import { LATE } from "./full.js";
-const SCHEMA = "17";
+const SCHEMA = "18";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -29,7 +29,8 @@ const TABLES = [
   `ticks(job_id INTEGER, k TEXT, fp TEXT, at TEXT, PRIMARY KEY(job_id,k,fp))`, // steps ticked off by hand, and which reminders have been emailed, see src/plan.js
   `outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, email TEXT, contact_id INTEGER, kind TEXT, subject TEXT, ok INTEGER)`, // every email to a host or cleaner, see src/outbox.js
   `todos(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, note TEXT, due TEXT, go TEXT, made_at TEXT, done_at TEXT)`, // things Adrian has to do, see src/todo.js
-  `weeks(contact_id INTEGER, week TEXT, days TEXT, same INTEGER, by TEXT, at TEXT, PRIMARY KEY(contact_id,week))` // the days a cleaner says they're free one week (its Monday), see src/week.js
+  `weeks(contact_id INTEGER, week TEXT, days TEXT, same INTEGER, by TEXT, at TEXT, PRIMARY KEY(contact_id,week))`, // the days a cleaner says they're free one week (its Monday), see src/week.js
+  `docs(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, key TEXT, type TEXT, size INTEGER, at TEXT, seen TEXT DEFAULT '')` // insurance certificates they've sent, see src/docs.js
 ];
 const COLUMNS = {
   contacts: ["currency TEXT", "job_value REAL", "fee_due REAL", "fee_paid REAL", "pub INTEGER DEFAULT 0", "pub_area TEXT", "pub_exp TEXT", "photo TEXT", "chk_id TEXT", "chk_ins TEXT", "chk_ref TEXT", "kit TEXT", "hourly TEXT", "rtw TEXT", "rtw_date TEXT", "rtw_how TEXT", "rtw_until TEXT", "rtw_by TEXT", "area TEXT", "bill_addr TEXT",
@@ -50,6 +51,7 @@ const TWINS = `UPDATE jobs SET ical_uid=ical_uid||'#twin'||id, status=CASE WHEN 
   SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY property_id,ical_uid ORDER BY CASE status WHEN 'done' THEN 0 WHEN 'accepted' THEN 1 WHEN 'offered' THEN 2 WHEN 'requested' THEN 3 ELSE 4 END, id) n FROM jobs WHERE ical_uid IS NOT NULL) WHERE n=1)`;
 const INDEXES = [
   "CREATE UNIQUE INDEX IF NOT EXISTS jobs_booking ON jobs(property_id,ical_uid)",
+  "CREATE INDEX IF NOT EXISTS docs_who ON docs(contact_id)",
   "CREATE INDEX IF NOT EXISTS jobs_host ON jobs(host_id,date)",
   "CREATE INDEX IF NOT EXISTS jobs_team ON jobs(team_id,date)",
   "CREATE INDEX IF NOT EXISTS jobs_date ON jobs(date)",

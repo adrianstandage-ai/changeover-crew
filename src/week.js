@@ -97,7 +97,7 @@ export async function weekRound(env, t = Date.now()) {
   const T = london(t), w = add(monday(T), 7), D = env.DB, since = new Date(t - 5 * 864e5).toISOString();
   const [ps, offs] = await D.batch([D.prepare(PEOPLE + " AND trim(COALESCE(c.email,''))!='' AND NOT EXISTS(SELECT 1 FROM weeks WHERE contact_id=c.id AND week=?) AND NOT EXISTS(SELECT 1 FROM outbox WHERE contact_id=c.id AND kind='c_week' AND at>?) ORDER BY c.id LIMIT 500").bind(w, since), D.prepare("SELECT user_id,date FROM team_off WHERE date BETWEEN ? AND ?").bind(w, add(w, 6))]);
   const go = [];
-  for (const c of ps.results) { if (go.length >= 14) break; const x = await whole(env, c), days = plan(usualOf(x.p), offs.results.filter(o => o.user_id === x.uid).map(o => o.date), w); if (x.need.length || !covers(x, w) || !days.length) continue; go.push({ x, email: x.email.trim().toLowerCase(), m: weekLetter({ first: x.first, week: w, days, link: await weekLink(env, x.id, w) }, x.lang) }); }
+  for (const c of ps.results) { if (go.length >= 14) break; const x = await whole(env, c), days = plan(usualOf(x.p), offs.results.filter(o => o.user_id === x.uid).map(o => o.date), w); if (x.need.length || !x.seen || !covers(x, w) || !days.length) continue; go.push({ x, email: x.email.trim().toLowerCase(), m: weekLetter({ first: x.first, week: w, days, link: await weekLink(env, x.id, w) }, x.lang) }); }
   if (!go.length) return 0;
   // Written down first, so two runs can't ask the same person twice.
   const got = await D.batch(go.map(g => D.prepare("INSERT INTO outbox(at,email,contact_id,kind,subject) SELECT ?,?,?,'c_week',? WHERE NOT EXISTS(SELECT 1 FROM outbox WHERE contact_id=? AND kind='c_week' AND at>?) RETURNING id").bind(new Date(t).toISOString(), g.email, g.x.id, g.m.title, g.x.id, since)));

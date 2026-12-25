@@ -316,10 +316,10 @@ test("a host saying they've paid tells Adrian once, and only Adrian marks it pai
 /* ---------- what each side is told ---------- */
 test("a cleaner sees which checks are done, as yes or no only", async () => {
   const S = await app(), p = await pair(S), me = async () => (await S.req("/api/app/me", { cookie: p.team })).j.checks; await clear(S, p);
-  S.db.prepare("UPDATE contacts SET ins='',chk_ins='' WHERE id=?").run(p.cid); assert.deepEqual(await me(), { rtw: false, ins: false });
+  S.db.prepare("UPDATE contacts SET ins='',chk_ins='' WHERE id=?").run(p.cid); assert.deepEqual(await me(), { rtw: false, ins: false, cert: false });
   await S.req("/api/admin/rtw", { cookie: p.admin, body: { id: p.cid, how: "share", date: day(0), by: "T", seen: true } });
-  S.db.prepare("UPDATE contacts SET ins=? WHERE id=?").run(JSON.stringify({ who: "X", lim: 1, until: day(-1) }), p.cid); assert.deepEqual(await me(), { rtw: true, ins: false }, "cover that ran out doesn't count");
-  S.db.prepare("UPDATE contacts SET ins=? WHERE id=?").run(JSON.stringify({ who: "X", lim: 1, until: day(9) }), p.cid); assert.deepEqual(await me(), { rtw: true, ins: true });
+  S.db.prepare("UPDATE contacts SET ins=? WHERE id=?").run(JSON.stringify({ who: "X", lim: 1, until: day(-1) }), p.cid); assert.deepEqual(await me(), { rtw: true, ins: false, cert: false }, "cover that ran out doesn't count");
+  S.db.prepare("UPDATE contacts SET ins=? WHERE id=?").run(JSON.stringify({ who: "X", lim: 1, until: day(9) }), p.cid); assert.deepEqual(await me(), { rtw: true, ins: true, cert: false });
 });
 test("a host sees what to pay their cleaner only once the clean is really booked", async () => {
   const S = await app(), p = await pair(S), [a] = await booked(S, p, 3), mine = async () => (await S.req("/api/app/me", { cookie: p.host })).j.jobs.find(j => j.id === a); S.db.prepare("UPDATE jobs SET price=45 WHERE id=?").run(a); S.db.exec("UPDATE users SET terms=9 WHERE role='host'");
