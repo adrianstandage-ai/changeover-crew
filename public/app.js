@@ -1,6 +1,6 @@
 (function(){
 var D={en:{
- appname:"Changeover Crew",hi:"Sign in",loginp:"Type your email. We send you a link. Tap it to get in. No password.",email:"Email",send:"Send me the link",sent:"Check your inbox. Tap the link to sign in.",sentno:"We saved your email, but the link email could not be sent yet. Please contact hello@changeovercrew.co.uk.",codel:"Or type the 6-digit code from the email",codeb:"Sign in",
+ appname:"Changeover Crew",hi:"Sign in",loginp:"Type your email. We send you a 6-digit code. No password, and you stay signed in.",email:"Email",send:"Send me a code",old:"That link has been used or has run out. Get a new code here.",sent:"Sent. Check your inbox and spam. It can take a minute.",sentno:"We saved your email, but the link email could not be sent yet. Please contact hello@changeovercrew.co.uk.",codel:"Type the 6-digit code from the email",codeb:"Sign in",
  cal:"Calendar",props:"Properties",book:"Book a clean",jobs:"Jobs",days:"Days off",out:"Log out",
  nojobs:"No cleans yet",nojobsp:"Add a property and paste its Airbnb calendar link. Every checkout becomes a clean automatically.",
  noprops:"No properties yet",nopropsp:"Add your first place. It takes a minute.",addprop:"Add a property",edit:"Edit",
@@ -12,7 +12,7 @@ var D={en:{
  booked:"Sent. We'll find a cleaner and confirm.",saved:"Saved",err:"Something went wrong. Please try again.",name:"Your name",welcome:"Welcome! What should we call you?",
  today:"Today",agree:"By booking you agree to our host terms.",free:"Our fee is 10% on top of the cleaner's price, rounded up to the next pound, minimum £3. You pay it once your cleaner says yes, and the cleaner directly on the day. Once it's booked, you and your cleaner see each other's first name and number."},
 ro:{
- appname:"Changeover Crew",hi:"Autentificare",loginp:"Scrie adresa ta de email. Îți trimitem un link. Apasă-l ca să intri. Fără parolă.",email:"Email",send:"Trimite-mi linkul",sent:"Verifică inboxul. Apasă linkul ca să intri.",sentno:"Ți-am salvat emailul, dar emailul cu link nu a putut fi trimis încă. Scrie-ne la hello@changeovercrew.co.uk.",codel:"Sau scrie codul de 6 cifre din email",codeb:"Intră",
+ appname:"Changeover Crew",hi:"Autentificare",loginp:"Scrie adresa ta de email. Îți trimitem un cod de 6 cifre. Fără parolă, și rămâi autentificat.",email:"Email",send:"Trimite-mi un cod",old:"Linkul a fost folosit sau a expirat. Cere un cod nou aici.",sent:"Trimis. Verifică inboxul și spamul. Poate dura un minut.",sentno:"Ți-am salvat emailul, dar emailul cu link nu a putut fi trimis încă. Scrie-ne la hello@changeovercrew.co.uk.",codel:"Scrie codul de 6 cifre din email",codeb:"Intră",
  cal:"Calendar",props:"Proprietăți",book:"Cere o curățenie",jobs:"Lucrări",days:"Zile libere",out:"Ieșire",
  nojobs:"Încă nu sunt curățenii",nojobsp:"Adaugă o proprietate și lipește linkul calendarului Airbnb. Fiecare check-out devine automat o curățenie.",
  noprops:"Încă nu ai proprietăți",nopropsp:"Adaugă primul loc. Durează un minut.",addprop:"Adaugă o proprietate",edit:"Editează",
@@ -24,7 +24,7 @@ ro:{
  booked:"Trimis. Găsim o echipă și confirmăm.",saved:"Salvat",err:"Ceva nu a mers. Te rugăm să încerci din nou.",name:"Numele tău",welcome:"Bun venit",
  today:"Azi",agree:"Prin rezervare accepți termenii noștri pentru gazde.",free:"Comisionul nostru este 10% peste prețul echipei, rotunjit în sus la următoarea liră, minimum 3 £. Îl plătești după ce echipa confirmă, iar echipa o plătești direct, în ziua curățeniei. După ce e rezervată, tu și curățătorul vă vedeți unul altuia prenumele și numărul."},
 it:{
- appname:"Changeover Crew",hi:"Accedi",loginp:"Scrivi la tua email. Ti mandiamo un link. Toccalo per entrare. Nessuna password.",email:"Email",send:"Mandami il link",sent:"Controlla la posta. Tocca il link per accedere.",sentno:"Abbiamo salvato la tua email, ma l'email con il link non è ancora partita. Scrivi a hello@changeovercrew.co.uk.",codel:"Oppure scrivi il codice di 6 cifre ricevuto per email",codeb:"Entra",
+ appname:"Changeover Crew",hi:"Accedi",loginp:"Scrivi la tua email. Ti mandiamo un codice di 6 cifre. Nessuna password, e resti dentro.",email:"Email",send:"Mandami un codice",old:"Il link è già stato usato o è scaduto. Chiedi un nuovo codice qui.",sent:"Inviato. Controlla la posta e lo spam. Può volerci un minuto.",sentno:"Abbiamo salvato la tua email, ma l'email con il link non è ancora partita. Scrivi a hello@changeovercrew.co.uk.",codel:"Scrivi il codice di 6 cifre ricevuto per email",codeb:"Entra",
  cal:"Calendario",props:"Proprietà",book:"Prenota una pulizia",jobs:"Lavori",days:"Giorni liberi",out:"Esci",
  nojobs:"Ancora nessuna pulizia",nojobsp:"Aggiungi una proprietà e incolla il link del calendario Airbnb. Ogni check-out diventa automaticamente una pulizia.",
  noprops:"Ancora nessuna proprietà",nopropsp:"Aggiungi la tua prima casa. Ci vuole un minuto.",addprop:"Aggiungi una proprietà",edit:"Modifica",
@@ -47,11 +47,12 @@ function toast(m){document.querySelectorAll(".toast").forEach(function(x){x.remo
 function oops(){toast(t("err"))}
 
 /* ---------- sign in ---------- */
-function login(){shown="";R.innerHTML='<div class="login"><div class="ph"></div><div class="tx"><div class="brand">Changeover<i>.</i>Crew</div><div><h1>Welcome</h1><ul class="lb"><li>'+I("calendar-check")+'Every checkout becomes a clean, automatically</li><li>'+I("users-round")+'Pick the date. We line up a cleaner</li></ul></div></div><div class="cd1"><div><p class="m">'+t("loginp")+'</p><form id="lf" novalidate style="display:block"><div class="q" style="margin-bottom:14px"><label class="l" for="em">'+t("email")+'</label><input id="em" type="email" autocomplete="email" inputmode="email"></div><button class="b2 c w" id="sb" type="submit" style="min-height:62px;font-size:20px">'+t("send")+I("arrow-right")+'</button></form><p id="lm" role="status"></p><form id="cf" novalidate hidden><div class="q" style="margin:18px 0 14px"><label class="l" for="cd">'+t("codel")+'</label><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div><button class="b2 l w" id="cb" type="submit" style="min-height:56px">'+t("codeb")+'</button></form></div></div></div>';
- $("lf").onsubmit=function(e){e.preventDefault();var m=$("lm"),b=$("sb");m.textContent="";b.disabled=true;api("/api/app/login",{email:$("em").value,lang:L}).then(function(r){b.disabled=false;m.style.color=r.error?"#b3321b":"#14683f";m.textContent=r.error||(r.sent?t("sent"):t("sentno"));if(r.sent)$("cf").hidden=false;if(r.link)m.innerHTML+='<br><a href="'+E(r.link)+'">dev link</a>'}).catch(function(){b.disabled=false;m.style.color="#b3321b";m.textContent=t("err")})};
+function login(){shown="";R.innerHTML='<div class="login"><div class="ph"></div><div class="tx"><div class="brand">Changeover<i>.</i>Crew</div><div><h1>Welcome</h1><ul class="lb"><li>'+I("calendar-check")+'Every checkout becomes a clean, automatically</li><li>'+I("users-round")+'Pick the date. We line up a cleaner</li></ul></div></div><div class="cd1"><div><p class="m">'+t("loginp")+'</p><form id="lf" novalidate style="display:block"><div class="q" style="margin-bottom:14px"><label class="l" for="em">'+t("email")+'</label><input id="em" type="email" autocomplete="email" inputmode="email"></div><button class="b2 c w" id="sb" type="submit" style="min-height:62px;font-size:20px">'+t("send")+I("arrow-right")+'</button></form><p id="lm" role="status"></p><form id="cf" novalidate hidden><div class="q" style="margin:18px 0 14px"><label class="l" for="cd">'+t("codel")+'</label><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div><button class="b2 c w" id="cb" type="submit" style="min-height:62px;font-size:20px">'+t("codeb")+'</button></form></div></div></div>';
+ if(location.hash==="#old"){$("lm").style.color="#b3321b";$("lm").textContent=t("old");history.replaceState(null,"","/app")}
+ $("lf").onsubmit=function(e){e.preventDefault();var m=$("lm"),b=$("sb");m.textContent="";b.disabled=true;api("/api/app/login",{email:$("em").value,lang:L}).then(function(r){b.disabled=false;m.style.color=r.error?"#b3321b":"#14683f";m.textContent=r.error||(r.sent?t("sent"):t("sentno"));if(r.sent){b.classList.replace("c","l");$("cf").hidden=false;$("cd").value="";$("cd").focus()}if(r.link)m.innerHTML+='<br><a href="'+E(r.link)+'">dev link</a>'}).catch(function(){b.disabled=false;m.style.color="#b3321b";m.textContent=t("err")})};
  /* The code signs in this app itself. On an iPhone the emailed link opens Safari, not the app on the home screen. */
  $("cf").onsubmit=function(e){e.preventDefault();var m=$("lm"),b=$("cb"),bad=function(x){b.disabled=false;m.style.color="#b3321b";m.textContent=x};b.disabled=true;api("/api/app/code",{email:$("em").value,code:$("cd").value}).then(function(r){if(r.error){bad(r.error);return}return load()}).catch(function(){bad(t("err"))})}}
-function load(){return api("/api/app/me").then(function(r){ME=r;render()}).catch(function(x){if(ME&&x.message!=="login"){oops();return}ME=null;login()})}
+function load(){return api("/api/app/me").then(function(r){ME=r;render();CCI.welcome()}).catch(function(x){if(ME&&x.message!=="login"){oops();return}ME=null;login()})}
 
 /* ---------- dates ---------- */
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -243,27 +244,21 @@ function saveProfile(){var b={avail:{},sk:[]},pick=function(k){var c=document.qu
  $("pfs").disabled=true;api("/api/app/team/profile",b).then(function(r){if(r.error){$("pfs").disabled=false;toast(r.error);return}toast(r.complete?t("saved"):"Saved. A few answers are still missing.");openG=null;view=r.complete?"home":"profile";load().then(function(){scrollTo(0,0)})}).catch(function(){$("pfs").disabled=false;oops()})}
 
 /* ---------- account, tabs ---------- */
-function account(){var a=alertState();sheet('<h2>'+(E(ME.user.name)||"Your account")+'</h2><p class="m" style="overflow-wrap:anywhere">'+E(ME.user.email)+'</p>'+(a==="on"?rowHtml("bell","gn","Alerts are on","Your phone buzzes for jobs and updates."):a==="blocked"?rowHtml("bell","am","Alerts are blocked","You can allow them in your phone settings for this site."):a==="off"?alertRow():"")+(canInstall()?installRow():"")+feesUI()+'<button class="b2 l w" id="lo" style="margin-top:14px">'+I("log-out")+t("out")+'</button>',function(s){bindActs(s);$("lo").onclick=function(){api("/api/app/logout",{}).then(function(){closeSheet();ME=null;view="home";login()}).catch(oops)}})}
+function account(){var a=alertState();sheet('<h2>'+(E(ME.user.name)||"Your account")+'</h2><p class="m" style="overflow-wrap:anywhere">'+E(ME.user.email)+'</p>'+(a==="on"?rowHtml("bell","gn","Alerts are on","Your phone buzzes for jobs and updates."):a==="blocked"?rowHtml("bell","am","Alerts are blocked","You can allow them in your phone settings for this site."):a==="off"?alertRow():"")+CCI.row()+feesUI()+'<button class="b2 l w" id="lo" style="margin-top:14px">'+I("log-out")+t("out")+'</button>',function(s){bindActs(s);$("lo").onclick=function(){api("/api/app/logout",{}).then(function(){closeSheet();ME=null;view="home";login()}).catch(oops)}})}
 function tabs(){var h=ME.user.role==="team"?[["home","house","Home"],["cal","calendar-days",t("jobs")],["off","calendar-off",t("days")],["profile","user-round","Profile"]]:[["home","house","Home"],["cal","calendar-days",t("cal")],["book","plus","Book"],["props","key-round",t("props")],["acct","user-round","Account"]];
  return'<nav class="tabs-b">'+h.map(function(x){var b=x[0]==="book";return'<button data-v="'+x[0]+'" class="'+(b?"bkb":view===x[0]?"on":"")+'"'+(view===x[0]?' aria-current="page"':"")+'>'+(b?"<em>"+I(x[1])+"</em>":I(x[1]))+x[2]+'</button>'}).join("")+'</nav>'}
 function go(v){view=v;selDay=null;render();scrollTo(0,0)}
 
 /* ---------- phone alerts + install help ---------- */
-var dip=null;addEventListener("beforeinstallprompt",function(e){e.preventDefault();dip=e;if(ME&&view==="home")render()});
 var pushOK="serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window,subscribed=false,IOS=/iPhone|iPad/i.test(navigator.userAgent),standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").then(checkSub).catch(function(){});
-function canInstall(){return!!dip&&!standalone}
-function doInstall(){if(dip){dip.prompt();dip=null;closeSheet();render()}}
 function b64k(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";var r=atob(s),o=new Uint8Array(r.length);for(var i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o}
 function checkSub(){if(!pushOK)return;navigator.serviceWorker.getRegistration("/").then(function(r){return r&&r.pushManager.getSubscription()}).then(function(s){var was=subscribed;subscribed=!!s&&Notification.permission==="granted";if(s&&subscribed)api("/api/app/push/sub",{endpoint:s.endpoint}).catch(function(){});if(was!==subscribed&&ME&&view==="home")render()}).catch(function(){})}
 function alertState(){return subscribed?"on":IOS&&!standalone?"ios":!pushOK?"none":Notification.permission==="denied"?"blocked":"off"}
 function alertRow(){return rowHtml("bell","","Job alerts","Get a buzz for new jobs and updates.",'<button class="b2 c" data-a="alr">Turn on</button>')}
-function installRow(){return rowHtml("smartphone","","Put it on your phone","Opens like any other app.",'<button class="b2 c" data-a="inst">Install</button>')}
-function nudges(){var o="",a=alertState(),hid=localStorage.getItem("cc_ih"),x='<button class="cl" data-a="ihx" aria-label="Got it, hide this">'+I("x")+'</button>';
- if(a==="off")o+=alertRow();else if(a==="blocked")o+=rowHtml("bell","am","Alerts are blocked","You can allow them in your phone settings for this site.");
- else if(a==="ios")o+=rowHtml("bell","","Get job alerts on iPhone","Tap Share, then Add to Home Screen. Open the app from there and turn alerts on.");
- if(canInstall())o+=installRow();else if(!standalone&&!hid&&a!=="ios")o+=rowHtml("smartphone","","Keep this like an app",IOS?"Tap Share, then Add to Home Screen.":"Tap the ⋮ menu in Chrome, then Install app or Add to Home screen.",x);
- return o}
+function nudges(){var a=alertState();
+ return CCI.row()+(a==="off"?alertRow():a==="blocked"?rowHtml("bell","am","Alerts are blocked","You can allow them in your phone settings for this site."):a==="ios"?rowHtml("bell","","Job alerts on iPhone","Add the app to your home screen first, then turn alerts on in there."):"")}
+CCI.setup({key:"cc_i_",sheet:sheet,close:closeSheet,icon:I,toast:toast,lang:function(){return L},redraw:function(){if(ME&&view==="home"&&!document.querySelector(".sheet.open"))render()}});
 function turnOnAlerts(){Notification.requestPermission().then(function(p){if(p!=="granted")throw 0;return navigator.serviceWorker.ready})
  .then(function(reg){return api("/api/app/push/key").then(function(k){return reg.pushManager.getSubscription().then(function(s){return s||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64k(k.key)})})})})
  .then(function(s){return api("/api/app/push/sub",{endpoint:s.endpoint})}).then(function(){subscribed=true;closeSheet();toast("Alerts are on");render()}).catch(function(){closeSheet();toast("Could not turn alerts on");render()})}
@@ -293,9 +288,7 @@ function bindActs(root){root.querySelectorAll("[data-a]").forEach(function(b){b.
   if(a==="gojobs"){LV="month";go("cal");var f=document.querySelector('[data-a=acc]');if(f)f.closest(".cd").scrollIntoView({block:"center",behavior:"smooth"})}
   if(a==="msg")msgForm();
   if(a==="nyes"||a==="nno")busy(api("/api/app/team/notice-reply",{id:id,yes:a==="nyes"}).then(function(){toast("Thanks, noted");return load()}));
-  if(a==="alr")turnOnAlerts();
-  if(a==="ihx"){localStorage.setItem("cc_ih","1");render()}
-  if(a==="inst")doInstall()}})}
+  if(a==="alr")turnOnAlerts()}})}
 function drawList(){var l=$("ll");l.innerHTML=listRows();bindActs(l)}
 function render(){if(!ME){login();return}
  if(!jumped&&ME.jobs&&ME.jobs.length){jumped=true;var nx=ME.jobs.filter(function(x){return x.date>=iso(new Date())})[0];if(nx){var dd=D8(nx.date);month=new Date(dd.getFullYear(),dd.getMonth(),1)}}

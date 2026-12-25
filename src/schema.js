@@ -2,7 +2,7 @@
    To change the database: add to TABLES or COLUMNS, then raise SCHEMA by one. */
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
-const SCHEMA = "11";
+const SCHEMA = "12";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -34,7 +34,8 @@ const COLUMNS = {
   crew_msgs: ["us INTEGER DEFAULT 0", "seen INTEGER DEFAULT 0"], // us = Adrian wrote it; seen = the other side has read it
   properties: ["gone INTEGER DEFAULT 0"], // 1 = the host deleted it; kept so finished cleans still have a name
   users: ["off INTEGER DEFAULT 0", "sv INTEGER DEFAULT 0", "terms TEXT", "terms_on TEXT"], // off = access removed; raising sv ends every login they have
-  app_tokens: ["code TEXT", "tries INTEGER DEFAULT 0"]
+  app_tokens: ["code TEXT", "tries INTEGER DEFAULT 0"],
+  tokens: ["code TEXT", "tries INTEGER DEFAULT 0", "n TEXT"] // n = the browser that asked: the code only works there
 };
 /* One clean per booking. If an older sync race made twins, keep the one furthest along and set the other aside. */
 const TWINS = `UPDATE jobs SET ical_uid=ical_uid||'#twin'||id, status=CASE WHEN status='requested' THEN 'cancelled' ELSE status END WHERE ical_uid IS NOT NULL AND id NOT IN (

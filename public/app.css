@@ -95,3 +95,14 @@ button.cd.earn{display:block;width:100%;text-align:left;cursor:pointer;font-size
 .rw .one{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tl small{display:block;font-size:14px;font-weight:600;color:var(--soft)}.nxs{font-size:17px;line-height:1.4;color:var(--soft);margin-top:14px}
 @media(max-width:359px){.tl span{flex:1 0 auto}}
+
+/* put it on the home screen (install.js) */
+.cci-r{display:flex;align-items:center;gap:14px;width:100%;margin:0 0 14px;padding:10px 12px;border:2px solid var(--coral);border-radius:24px;background:#fff;box-shadow:var(--lift);text-align:left;color:var(--ink);cursor:pointer}
+.cci-r img{flex:none;border-radius:12px}.cci-r span{flex:1;min-width:0;font:400 16px/1.35 Figtree,sans-serif;color:var(--soft)}.cci-r b{display:block;font:700 18px/1.2 "Bricolage Grotesque",system-ui,sans-serif;color:var(--ink)}.cci-r .i{flex:none;width:22px;height:22px;padding:9px;box-sizing:content-box;border-radius:50%;background:var(--coral);color:var(--ink)}
+.login form[hidden]{display:none!important}
+.cci{text-align:center}.cci h2{margin:0 0 6px}.cci .m{margin-bottom:18px}.cci .b2{margin-top:12px;justify-content:center}.cci-n{margin-top:10px;font-size:16px;line-height:1.4;color:var(--soft)}
+.cci-p{width:172px;margin:6px auto 20px;padding:20px 16px 26px;border:5px solid var(--ink);border-bottom:0;border-radius:32px 32px 0 0;background:linear-gradient(180deg,#d9ebe4,#f6efe3);display:grid;grid-template-columns:repeat(3,1fr);gap:13px;-webkit-mask:linear-gradient(#000 72%,transparent);mask:linear-gradient(#000 72%,transparent)}
+.cci-p i{aspect-ratio:1;border-radius:11px;background:rgba(16,40,42,.13)}.cci-p img{width:100%;border-radius:11px;box-shadow:0 0 0 4px var(--coral);animation:ccip .7s .25s cubic-bezier(.2,1.5,.4,1) backwards}
+@keyframes ccip{from{transform:scale(0)}}
+.cci-s{list-style:none;counter-reset:s;display:grid;gap:14px;margin:0 0 6px;padding:0;text-align:left}.cci-s li{counter-increment:s;display:flex;gap:14px;align-items:center;font-size:18px;line-height:1.4}.cci-s li:before{content:counter(s);flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;font:700 19px Figtree,sans-serif}.cci-s .i{width:24px;height:24px;vertical-align:-5px;color:#0a6cd6}
+@media(prefers-reduced-motion:reduce){.cci-p img{animation:none}}

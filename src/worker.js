@@ -36,12 +36,18 @@ const skillSig = async (env, id) => (await sign(env, "sk" + id)).slice(0, 24);
 /* The admin login carries a version number. Logging out raises it, which ends that login on every phone. */
 const adminVer = async env => (await env.DB.prepare("SELECT v FROM settings WHERE k='adm_sv'").first("v")) || "";
 const adminSig = async (env, exp, v) => sign(env, "s" + exp + (v ? "." + v : ""));
+/* When this login ends, or 0 if there isn't one. */
 async function authed(env, req) {
   const m = /(?:^|; )cc_s=([^;]+)/.exec(req.headers.get("cookie") || "");
-  if (!m) return false;
+  if (!m) return 0;
   const [exp, sig] = m[1].split(".");
-  return Number(exp) > Date.now() && same(sig || "", await adminSig(env, exp, await adminVer(env)));
+  return Number(exp) > Date.now() && same(sig || "", await adminSig(env, exp, await adminVer(env))) ? Number(exp) : 0;
 }
+/* A login lasts 30 days, and starts again each day the admin is opened (see stay). */
+const STAY = 30 * 864e5;
+async function adminCookie(env) { const exp = Date.now() + STAY; return `cc_s=${exp}.${await adminSig(env, exp, await adminVer(env))}; Path=/; Max-Age=${STAY / 1000}; HttpOnly; Secure; SameSite=Lax`; }
+/* Opening the app keeps you signed in: once a login is more than a day old, it's swapped for a fresh one. */
+export async function stay(r, exp, full, fresh) { if (r.status === 200 && exp - Date.now() < full - 864e5) r.headers.append("set-cookie", await fresh()); return r; }
 export async function sendMail(env, to, subject, text) {
   const from = env.FROM_EMAIL, bd = "b" + hex(8);
   const raw = [`From: ${encH(env.SITE_NAME)} <${from}>`, `To: <${to}>`, `Subject: ${encH(subject)}`, `Message-ID: <${hex(12)}@${from.split("@")[1]}>`, `Date: ${new Date().toUTCString()}`, "MIME-Version: 1.0",
@@ -64,7 +70,6 @@ export function tapPage(action, t, lang = "en") {
   const w = { ro: ["Autentificare", "Apasă ca să intri.", "Intră"], it: ["Accedi", "Tocca per entrare.", "Entra"] }[lang] || ["Sign in", "One tap and you're in.", "Sign in"];
   return new Response(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${w[0]} | Changeover Crew</title><meta name="robots" content="noindex"><meta name="theme-color" content="#10282A"><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/app.css"></head><body class="app"><div id="root"><div class="login"><div class="ph"></div><div class="tx"><div class="brand">Changeover<i>.</i>Crew</div><div><h1>${w[0]}</h1></div></div><div class="cd1"><div><p class="m">${w[1]}</p><form method="post" action="${action}" style="display:block"><input type="hidden" name="t" value="${esc(t)}"><button class="b2 c w" style="min-height:62px;font-size:20px">${w[2]}</button></form></div></div></div></div></body></html>`, { headers: PAGE });
 }
-export const EXPIRED = where => new Response(`This link has expired or was already used. Go to ${where} and ask for a new one.`, { status: 400, headers: { "content-type": "text/plain;charset=utf-8", "cache-control": "no-store" } });
 export const formToken = async req => { try { return String((await req.formData()).get("t") || ""); } catch { return ""; } };
 
 // Changes with every deploy. The admin page reloads itself when it sees a new one.
@@ -248,26 +253,39 @@ async function route(req, env, url, p) {
     // admin login by emailed link
     if (p === "/api/admin/login" && req.method === "POST") {
       if (await limited(env, req, "alogin", 5, 600e3)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
-      let d = {}; try { d = await req.json(); } catch {}
+      const n = hex(12); let d = {}; try { d = await req.json(); } catch {}
       if (String(d.email || "").trim().toLowerCase() === env.ADMIN_EMAIL.toLowerCase()) {
-        const t = hex(24);
-        await env.DB.prepare("DELETE FROM tokens WHERE exp < ?").bind(Date.now()).run();
-        await env.DB.prepare("INSERT INTO tokens(t,exp) VALUES(?,?)").bind(t, Date.now() + 15 * 60e3).run();
-        try { await sendMail(env, env.ADMIN_EMAIL, "Your Changeover Crew login link", `Tap to open your list (works for 15 minutes, once):\n${env.SITE_URL}/admin/verify?t=${t}`); } catch (e) { return json({ error: "Could not send the email yet. Check Email Routing is set up." }, 500); }
+        const t = hex(24), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e8).padStart(8, "0");
+        await env.DB.batch([env.DB.prepare("DELETE FROM tokens WHERE exp < ?").bind(Date.now()), env.DB.prepare("INSERT INTO tokens(t,exp,code,n) VALUES(?,?,?,?)").bind(t, Date.now() + 15 * 60e3, code, n)]);
+        try { await sendMail(env, env.ADMIN_EMAIL, "Your Changeover Crew login link", `Your code: ${code.slice(0, 4)} ${code.slice(4)}\n\nType it where you asked for it. Or tap this instead:\n${env.SITE_URL}/admin/verify?t=${t}\n\nThe code and link run out in 15 minutes. Your login doesn't. Once you're in, you stay in, as long as you open the admin once a month.`); } catch (e) { return json({ error: "Could not send the email yet. Check Email Routing is set up." }, 500); }
       }
-      return json({ ok: true });
+      return json({ ok: true }, 200, { "set-cookie": `cc_n=${n}; Path=/api/admin; Max-Age=900; HttpOnly; Secure; SameSite=Strict` });
+    }
+    /* The code from the same email signs in the browser or app that asked for it, wherever the link would open. Three tries per email. */
+    if (p === "/api/admin/code" && req.method === "POST") {
+      if (await limited(env, req, "acoden", 15, 600e3)) return json({ error: "Too many tries. Please wait a few minutes." }, 429);
+      let d = {}; try { d = await req.json(); } catch {}
+      const n = (/(?:^|; )cc_n=(\w{24})/.exec(req.headers.get("cookie") || "") || [])[1] || "", code = String(d.code || "").replace(/\D/g, "");
+      const row = n && await env.DB.prepare("UPDATE tokens SET tries=tries+1 WHERE n=? AND exp>? AND tries<3 RETURNING t,code").bind(n, Date.now()).first();
+      if (!row || await over(env, "acodeall", 20, 3600e3)) return json({ error: "That code has run out. Ask for a new one." }, 400);
+      if (code.length !== 8 || !same(row.code || "", code)) return json({ error: "That code isn't right. Check the newest email." }, 400);
+      const used = await env.DB.prepare("DELETE FROM tokens WHERE t=? RETURNING t").bind(row.t).first();
+      return used ? json({ ok: true }, 200, { "set-cookie": await adminCookie(env) }) : json({ error: "That code has run out. Ask for a new one." }, 400);
     }
     if (p === "/admin/verify") {
-      if (req.method !== "POST") return tapPage("/admin/verify", url.searchParams.get("t") || "");
+      // Already signed in here? Then an old email link just opens the admin. A dead one goes to the sign-in page, which says why.
+      const go = to => new Response(null, { status: 303, headers: { location: to, "cache-control": "no-store" } });
+      if (await authed(env, req)) return go("/admin");
+      if (req.method !== "POST") { const t = clip(url.searchParams.get("t"), 80); return await env.DB.prepare("SELECT 1 FROM tokens WHERE t=? AND exp>?").bind(t, Date.now()).first() ? tapPage("/admin/verify", t) : go("/admin#old"); }
       const row = await env.DB.prepare("DELETE FROM tokens WHERE t=? AND exp>? RETURNING t").bind(await formToken(req), Date.now()).first();
-      if (!row) return EXPIRED("changeovercrew.co.uk/admin");
-      const exp = Date.now() + 30 * 864e5;
-      return new Response(null, { status: 303, headers: { location: "/admin", "cache-control": "no-store", "set-cookie": `cc_s=${exp}.${await adminSig(env, exp, await adminVer(env))}; Path=/; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Lax` } });
+      if (!row) return go("/admin#old");
+      const r = go("/admin"); r.headers.set("set-cookie", await adminCookie(env)); return r;
     }
     if (p === "/admin" || p === "/admin/match" || p === "/admin/crew") return new Response(adminHtml(version(env)), { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
     // everything below needs login
-    if (!(await authed(env, req))) return json({ error: "login" }, 401);
+    const until = await authed(env, req);
+    if (!until) return json({ error: "login" }, 401);
     if (req.method !== "POST" && !READS.includes(p)) return json({ error: "not found" }, 404);
     if (p === "/api/admin/logout") { await env.DB.prepare("INSERT INTO settings(k,v) VALUES('adm_sv',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(hex(8)).run(); return json({ ok: true }, 200, { "set-cookie": "cc_s=; Path=/; Max-Age=0; HttpOnly; Secure" }); }
     if (p === "/api/admin/match") {
@@ -307,6 +325,6 @@ async function route(req, env, url, p) {
       return json({ ok: true });
     }
     if (p === "/api/admin/ledger/delete" && req.method === "POST") { const d = await req.json(); await env.DB.prepare("DELETE FROM ledger WHERE id=?").bind(d.id).run(); return json({ ok: true }); }
-    { const r2 = await appAdmin(env, req, url); if (r2) return r2; }
+    { const r2 = await appAdmin(env, req, url); if (r2) return p === "/api/admin/app" ? stay(r2, until, STAY, () => adminCookie(env)) : r2; }
     return json({ error: "not found" }, 404);
 }

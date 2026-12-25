@@ -4,7 +4,7 @@
  "description": "Your cleaning jobs and profile",
  "id": "/app",
  "start_url": "/app",
- "scope": "/",
+ "scope": "/app",
  "display": "standalone",
  "orientation": "portrait",
  "background_color": "#10282A",
