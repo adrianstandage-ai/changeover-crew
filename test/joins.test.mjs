@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { app, day, ics, pair } from "./harness.mjs";
 
 const CAL = "https://cal.example.test/a.ics";
-const book = async (S, p, n) => { await S.req("/api/app/job", { cookie: p.host, body: { property_id: p.prop, date: day(n), terms: "3" } }); return S.one("SELECT MAX(id) i FROM jobs").i; };
+const book = async (S, p, n) => { await S.req("/api/app/job", { cookie: p.host, body: { property_id: p.prop, date: day(n), terms: "4" } }); return S.one("SELECT MAX(id) i FROM jobs").i; };
 const yes = async (S, p, id) => { await S.req("/api/admin/app/assign", { cookie: p.admin, body: { job_id: id, team_id: p.tid } }); return S.req("/api/app/team/respond", { cookie: p.team, body: { id, accept: true } }); };
 const bill = (S, p, id, more) => S.req("/api/admin/invoice", { cookie: p.admin, body: { addr: "9 Host Road, Hook", jobs: [{ id, price: 63 }], ...more } });
 const act = (S, p, v, what, more) => S.req("/api/admin/invoice/set", { cookie: p.admin, body: { id: v.id, k: v.k, do: what, ...more } });
@@ -41,6 +41,7 @@ test("the host and cleaner meet once the fee is paid, and not a moment before", 
 test("no introduction before the host has agreed the terms, and a free first month counts as booked", async () => {
   const S = await app(), p = await pair(S); phones(S); const id = await book(S, p, 3); await yes(S, p, id); await bill(S, p, id, { free: true });
   assert.equal((await clean(S, p.host, id)).fee, "free"); assert.equal((await clean(S, p.host, id)).who.name, "Test");
+  S.db.prepare("UPDATE users SET terms='3' WHERE email='host@example.test'").run(); assert.equal((await clean(S, p.host, id)).who, null, "older terms didn't say names and numbers are shared"); assert.equal((await clean(S, p.team, id)).host, null);
   S.db.prepare("UPDATE users SET terms=NULL WHERE email='host@example.test'").run(); assert.equal((await clean(S, p.host, id)).who, null); assert.equal((await clean(S, p.team, id)).host, null);
 });
 test("a host isn't asked to pay for a clean that was cancelled", async () => {

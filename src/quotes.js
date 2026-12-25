@@ -4,7 +4,7 @@
 import { json, hex, clip, limited, over } from "./worker.js";
 import { bookCleans, mail } from "./app.js";
 
-export const TERMS = "3"; // the version printed on public/host-terms.html. A test keeps them the same.
+export const TERMS = "4"; // the version printed on public/host-terms.html. A test keeps them the same.
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
 const pounds = n => "£" + (n % 1 ? n.toFixed(2) : n), dayText = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
