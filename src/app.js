@@ -5,7 +5,7 @@ import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
 import { newsAdmin, tell, tellAbout, told } from "./news.js";
 import { crewMe, crewTalk, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
 import { areaAdmin } from "./areas.js";
-import { canWork, NEED } from "./rtw.js";
+import { canWork, checksOf, NEED } from "./rtw.js";
 import { listQuotes, TERMS } from "./quotes.js";
 import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
 import { FIX_ROUTE, JOB_ROUTE, ROUTE, agreed, cleanerTerms, customerTerms, big, coverOf, coverQuery, coverRow, gapsFor, isOn, OWED } from "./full.js";
@@ -266,16 +266,16 @@ async function me(env, u) {
     const jr = jobs.results.filter(j => j.status !== "cancelled").map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); const m = meet.get(j.id); return { ...j, ...(m && { fee: m.fee, host: m.met ? { name: firstOf(m.hname), phone: m.hphone || "" } : null }), address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
     // A full-price clean on offer needs the agreement between them and us, unless they've already said yes to it.
     const cv = jr.some(j => j.full && j.status === "offered") ? await coverOf(env) : null, sub = cv && isOn(cv) && u.sterms !== agreed(cv) ? { v: agreed(cv), list: cleanerTerms(big(cv.lim)) } : null;
-    return json({ sub, user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, late: jobs.results.filter(j => j.status === "cancelled").map(j => ({ id: j.id, date: j.date, pname: j.pname, price: j.price, crew_paid: j.crew_paid })), off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id) });
+    return json({ sub, user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, late: jobs.results.filter(j => j.status === "cancelled").map(j => ({ id: j.id, date: j.date, pname: j.pname, price: j.price, crew_paid: j.crew_paid })), off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), checks: await checksOf(env, u.id), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id) });
   }
   const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
-  const jobs = await env.DB.prepare(`SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname,CASE WHEN ${JOB_ROUTE}='full' THEN 1 ELSE 0 END "full" FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date`).bind(u.id, ahead(-400)).all();
+  const jobs = await env.DB.prepare(`SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,j.price,p.name pname,CASE WHEN ${JOB_ROUTE}='full' THEN 1 ELSE 0 END "full" FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date`).bind(u.id, ahead(-400)).all();
   const meet = await meetings(env, "j.host_id=?", u.id);
   // When each step happened. Never who: a cleaner is only named by meetings(), once the clean is really booked.
   const log = await env.DB.prepare("SELECT n.job_id,n.kind,MAX(n.at) at FROM news n JOIN jobs j ON j.id=n.job_id WHERE j.host_id=? AND j.date>=? AND n.kind IN ('booked','offered','yes','done','moved') GROUP BY n.job_id,n.kind").bind(u.id, ahead(-30)).all();
   // The fee history would show a full-price customer what our share is, so they only get their invoices.
   const way = await env.DB.prepare(`SELECT ${ROUTE} rt,EXISTS(SELECT 1 FROM invoices WHERE host_id=h.id AND route='full') had FROM users h WHERE h.id=?`).bind(u.id).first(), full = way.rt === "full";
-  return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang, full }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, ...(m => m && { fee: m.fee, who: m.met ? { name: firstOf(m.tname), phone: m.tphone || "" } : null })(meet.get(j.id)), log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: full || way.had ? { owed: 0, log: [] } : await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
+  return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang, full }, properties: props.results, jobs: jobs.results.map(({ price, ...j }) => ({ ...j, ...(m => m && { fee: m.fee, ...(m.met && !full && !j.full && price > 0 && { pay: price }), who: m.met ? { name: firstOf(m.tname), phone: m.tphone || "" } : null })(meet.get(j.id)), log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: full || way.had ? { owed: 0, log: [] } : await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
 }
 
 /* ---------- public app API ---------- */
@@ -331,7 +331,7 @@ export async function handleApp(env, req, url) {
 
   if (p === "/api/app/msg" || p === "/api/app/team/msg") { // the second is what the app called it before
     const d = await body(); if (await over(env, "msg:" + u.id, 20, HOUR)) return json({ error: "That's a lot of messages. Please try again later." }, 429);
-    const ok = await crewMsg(env, u.id, d.body); if (ok) await notifyAdmin(env, `Message from ${who}`, clip(d.body, 1500) + "\n\nReply in the app: " + env.SITE_URL + "/admin/crew"); return json({ ok, msgs: await crewTalk(env, u.id) });
+    const ok = await crewMsg(env, u.id, d.body); if (ok) await notifyAdmin(env, `Message from ${who}`, clip(d.body, 1500) + "\n\nReply in the app: " + env.SITE_URL + "/admin#inbox"); return json({ ok, msgs: await crewTalk(env, u.id) });
   }
   if (p === "/api/app/msg/seen") { await env.DB.prepare("UPDATE crew_msgs SET seen=1 WHERE user_id=? AND us=1").bind(u.id).run(); return json({ ok: true }); }
   if (p === "/api/app/lang") { const d = await body(); if (LANGS.includes(d.lang)) await env.DB.prepare("UPDATE users SET lang=? WHERE id=?").bind(d.lang, u.id).run(); return json({ ok: true }); }
@@ -433,10 +433,10 @@ export async function handleApp(env, req, url) {
       if (ex.id) await env.DB.prepare("UPDATE profiles SET data=? WHERE id=?").bind(JSON.stringify(pr), ex.id).run();
       else await env.DB.prepare("INSERT INTO profiles(user_id,data,created_at) VALUES(?,?,?)").bind(u.id, JSON.stringify(pr), now).run();
       if (!u.name) await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(pr.name, u.id).run();
-      if (profileComplete(pr) && !profileComplete(ex.d)) await notifyAdmin(env, `${pr.name} finished their profile`, `${pr.area}. Match view: ${env.SITE_URL}/admin/match`);
+      if (profileComplete(pr) && !profileComplete(ex.d)) await notifyAdmin(env, `${pr.name} finished their profile`, `${pr.area}. See them: ${env.SITE_URL}/admin#crew`);
       return json({ ok: true, complete: profileComplete(pr) });
     }
-    if (p === "/api/app/team/notice-reply") { const ok = await crewReply(env, u.id, await body()); if (ok) await notifyAdmin(env, `${who} replied to a notice`, "See Crew home: " + env.SITE_URL + "/admin/crew"); return json({ ok }); }
+    if (p === "/api/app/team/notice-reply") { const ok = await crewReply(env, u.id, await body()); if (ok) await notifyAdmin(env, `${who} replied to a notice`, "See who said what: " + env.SITE_URL + "/admin#inbox"); return json({ ok }); }
     if (p === "/api/app/team/done") {
       const j = await env.DB.prepare("UPDATE jobs SET status='done', updated_at=? WHERE id=? AND team_id=? AND status='accepted' AND date<=? RETURNING id,host_id,date,property_id").bind(now, num((await body()).id), u.id, ahead(1)).first();
       if (!j) return json({ error: "That clean can't be marked as done." }, 400);

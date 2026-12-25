@@ -45,7 +45,8 @@ export async function app({ db = new DatabaseSync(":memory:"), max = 50, vars = 
     const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { /* html */ }
     return { status: r.status, j, text, headers: r.headers, cookie: (r.headers.get("set-cookie") || "").split(";")[0] };
   };
-  S.cron = (c = "*/30 * * * *") => mod.scheduled({ cron: c }, env(), { waitUntil() {} });
+  // Midday unless a test says otherwise: one evening slot sends the day's messages instead of reading calendars, so the real time would fail tests at 6pm.
+  S.cron = (c = "*/30 * * * *", at = new Date().setHours(12, 0, 0, 0)) => mod.scheduled({ cron: c, scheduledTime: at }, env(), { waitUntil() {} });
   S.one = (q, ...a) => { const r = db.prepare(q).get(...a); return r && { ...r }; };
   S.all = (q, ...a) => db.prepare(q).all(...a).map(r => ({ ...r }));
   const follow = async (path) => { const t = path.split("t=")[1]; let r = await S.req(path); if (r.status === 200) r = await S.req(path.split("?")[0], { body: "t=" + t, headers: { "content-type": "application/x-www-form-urlencoded" } }); return r; };

@@ -31,7 +31,7 @@ test("the customer sees one price, and never our share or the cleaner's", async 
   const m = S.mails.filter(x => x.to === "lena@example.test"); texts.push(...m.map(x => x.body), (await S.req("/api/app/me", { cookie: host })).text);
   for (const t of texts) { assert.ok(!/52\.5|17\.5/.test(t), t.slice(0, 400)); assert.ok(!/fully insured/i.test(t)); }
   assert.match(m.at(-1).body, /Total due: £70\. We're not VAT registered/); assert.ok(!/our fee|booking fee|pay your cleaner/i.test(m.map(x => x.body).join()));
-  await act(S, p, v, "paid"); const h = await me(S, host); assert.equal(h.fees.log.length, 0); assert.equal(h.invoices.list[0].lines[0].fee, 70); assert.equal(h.jobs.find(j => j.id === id).who, null, "nobody is introduced");
+  await act(S, p, v, "paid"); const h = await me(S, host); assert.equal(h.fees.log.length, 0); assert.equal(h.invoices.list[0].lines[0].fee, 70); assert.equal(h.jobs.find(j => j.id === id).who, null, "nobody is introduced"); assert.ok(!("pay" in h.jobs.find(j => j.id === id)) && !("price" in h.jobs.find(j => j.id === id)), "and they never see the cleaner's price");
   const c = (await me(S, p.team)).jobs.find(j => j.id === id); assert.equal(c.price, 52.5); assert.equal(c.full, 1); assert.equal(c.host, null); assert.ok(!/17\.5|:70\b/.test((await S.req("/api/app/me", { cookie: p.team })).text));
 });
 test("only our share counts as money we made, through paying, undoing and refunding", async () => {
