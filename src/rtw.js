@@ -20,6 +20,14 @@ export async function canWork(env, uid, date) {
   return !!u.results[0] && mine(c.results, u.results[0]).some(x => covers(x, date));
 }
 
+/* What a cleaner is told about their own checks: yes or no only, never dates or details. */
+export async function checksOf(env, uid) {
+  const [u, c] = await env.DB.batch([env.DB.prepare(`SELECT lower(u.email) email,${PHONE} FROM users u WHERE u.id=?`).bind(uid), env.DB.prepare("SELECT lower(trim(email)) email,phone,rtw,rtw_date,rtw_how,rtw_until,ins,chk_ins FROM contacts WHERE kind='cleaner'")]);
+  const day = plusDays(0), l = u.results[0] ? mine(c.results, u.results[0]) : [];
+  const insured = x => { let i = null; try { i = JSON.parse(x.ins); } catch {} return i ? i.until >= day : x.chk_ins === "verified"; };
+  return { rtw: l.some(x => covers(x, day)), ins: l.some(insured) };
+}
+
 /* Lines for the morning email: booked cleans that nobody checked, and permissions that end within 30 days. Nothing is cancelled. */
 export async function rtwNotes(env, today) {
   const [jobs, c, ends] = await env.DB.batch([

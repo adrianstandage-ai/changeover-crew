@@ -12,7 +12,7 @@ async function start() {
   const turn = (k, on = true) => S.req("/api/admin/app/msgs", A({ k, on })), story = id => S.all("SELECT kind,note,ok FROM news WHERE job_id=? ORDER BY id", id), kinds = id => story(id).map(n => n.kind === "told" ? "told " + n.note : n.kind);
   const to = who => S.mails.filter(m => m.to === who + "@example.test" && !/login link/.test(m.subject));
   const go = t => S.night(t);
-  S.night = async t => { const real = Date.now; Date.now = () => t; try { await S.cron(); } finally { Date.now = real; } };
+  S.night = async t => { const real = Date.now; Date.now = () => t; try { await S.cron(undefined, t); } finally { Date.now = real; } };
   return { S, p, A, book, offer, yes, turn, story, kinds, to, go };
 }
 

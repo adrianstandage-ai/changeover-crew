@@ -214,7 +214,7 @@ async function route(req, env, url, p) {
       const cid = r.meta.last_row_id;
       await env.DB.prepare("INSERT INTO profiles(contact_id,data,created_at) VALUES(?,?,?)").bind(cid, JSON.stringify(pr), now).run();
       if (email) { try { await mail(env, email, "We have your details, Changeover Crew", `Hi ${firstName(name)},\n\nThanks for applying to Changeover Crew. We have your details.\n\nAdrian will be in touch by WhatsApp or phone within 48 hours. Next steps: a quick call, two references, and one paid trial clean. We can't promise any amount of work yet, as we're just starting.\n\nIf anything changes, reply to this email.\n\nChangeover Crew\nhello@changeovercrew.co.uk`); } catch (e) { /* the form still worked */ } }
-      try { await sendMail(env, env.ADMIN_EMAIL, "New cleaner profile: " + name + " (" + area + ")", syn + "\n\nPhone: " + phone + "\nEmail: " + email + "\n\nMatch view: " + env.SITE_URL + "/admin/match"); } catch (e) { /* saved anyway */ }
+      try { await sendMail(env, env.ADMIN_EMAIL, "New cleaner profile: " + name + " (" + area + ")", syn + "\n\nPhone: " + phone + "\nEmail: " + email + "\n\nSee them: " + env.SITE_URL + "/admin#crew"); } catch (e) { /* saved anyway */ }
       return json({ ok: true });
     }
     if (p === "/api/enquiry" && req.method === "POST") {

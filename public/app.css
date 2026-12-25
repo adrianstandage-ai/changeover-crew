@@ -107,3 +107,4 @@ button.cd.earn{display:block;width:100%;text-align:left;cursor:pointer;font-size
 @keyframes ccip{from{transform:scale(0)}}
 .cci-s{list-style:none;counter-reset:s;display:grid;gap:14px;margin:0 0 6px;padding:0;text-align:left}.cci-s li{counter-increment:s;display:flex;gap:14px;align-items:center;font-size:18px;line-height:1.4}.cci-s li:before{content:counter(s);flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;font:700 19px Figtree,sans-serif}.cci-s .i{width:24px;height:24px;vertical-align:-5px;color:#0a6cd6}
 @media(prefers-reduced-motion:reduce){.cci-p img{animation:none}}
+.uwd{display:grid;gap:8px;margin-top:12px}.uwd div{display:flex;gap:14px;padding:11px 14px;border-radius:14px;background:#f4eee2;color:var(--soft);font-size:17px}.uwd b{width:46px;color:var(--ink)}.uwd .y{background:var(--okbg);color:var(--ok)}
