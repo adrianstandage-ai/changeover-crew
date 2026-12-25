@@ -148,6 +148,8 @@ function fld(id,l,v,ty,x,tip){return'<div class="q"><label class="l" for="'+id+'
 /* ---------- hosts ---------- */
 /* One-invoice customers only: the agreement charges for a clean cancelled with under 48 hours' notice. */
 function tooLate(j){return!!j&&!!j.full&&j.status==="accepted"&&new Date(j.date+"T"+(/^\d\d:\d\d$/.test(j.checkout_time||"")?j.checkout_time:"09:00"))-Date.now()<1728e5}
+function lateSheet(id){sheet('<h2>Cancel this clean?</h2><p class="m">That\'s less than 48 hours\' notice, so this clean is still charged. Your cleaner has kept the time free.</p><p class="m">Closed for an emergency? Cancel here, then message us, and we\'ll move it or refund it.</p><button class="b2 c w" id="lk" style="margin-top:18px">Keep it</button><button class="b2 x" id="lx">Yes, cancel it</button>',function(){
+ $("lk").onclick=closeSheet;$("lx").onclick=function(){this.disabled=true;api("/api/app/job/cancel",{id:id}).then(function(r){closeSheet();toast(r.error||"Cancelled");return load()}).catch(oops)}})}
 function lastDone(){var td=iso(new Date());return ME.jobs.filter(function(j){return j.date<=td&&j.status==="done"&&ME.properties.some(function(p){return p.id===j.property_id})}).pop()}
 var PIMG=["living","bedroom","kitchen","sofa","view","bed2","kitchen2"];
 function hostHome(){var P=ME.properties,td=iso(new Date()),J=ME.jobs.filter(function(j){return j.date>=td&&j.status!=="cancelled"&&j.status!=="done"}).sort(function(x,y){return x.date<y.date?-1:1}),nx=J[0],
@@ -200,7 +202,7 @@ function teamHome(){var c=ME.crew||{notices:[],earn:{}},e=c.earn||{},td=iso(new 
  o+='<button class="cd earn" data-a="earn"><div class="k">Earned this month</div><div class="big">'+money(e.month)+'</div><div class="sm"><div><b>'+(e.done||0)+'</b>cleans done</div><div><b>'+J.length+'</b>coming up</div>'+(e.total>0?'<div><b>'+money(e.total)+'</b>all time</div>':"")+'</div></button>';
  if(!ME.complete)o+=profileNudge();
  if(off.length)o+='<button class="rw off" data-a="gojobs"><div class="ic">'+I("sparkles")+'</div><div><b>'+off.length+' new clean'+(off.length>1?"s":"")+' offered to you</b><span>Tap to see and reply</span></div>'+I("chevron-right")+'</button>';
- (ME.late||[]).filter(function(j){return!j.crew_paid||j.crew_paid>=iso(new Date(Date.now()-12096e5))}).forEach(function(j){o+='<div class="rw"><div class="ic am">'+I("banknote")+'</div><div><b>'+(j.price>0?money(j.price)+" ":"")+(j.crew_paid?"paid":"still yours")+'</b><span>'+E(j.pname)+", "+fmt(j.date)+" was cancelled late. "+(j.crew_paid?"We paid you on "+fmt(j.crew_paid)+".":"We'll still pay you, unless you find other work for that time.")+'</span></div></div>'});
+ (ME.late||[]).filter(function(j){return!j.crew_paid||j.crew_paid>=iso(new Date(Date.now()-12096e5))}).forEach(function(j){o+='<div class="rw"><div class="ic am">'+I("banknote")+'</div><div><b>'+(j.price>0?money(j.price)+" ":"")+(j.crew_paid?"paid":"still yours")+'</b><span>'+E(j.pname)+", "+fmt(j.date)+" was cancelled late. "+(j.crew_paid?"We paid you on "+fmt(j.crew_paid)+".":"We'll still pay you, unless you find other work for that time or they had an emergency.")+'</span></div></div>'});
  o+=nx?teamJob(nx,"Next clean"):off.length?"":empty("calendar-days","Nothing booked yet","When we have a clean for you it shows here"+(subscribed?", and your phone buzzes.":"."));
  o+=nudges();
  var N=c.notices||[];if(N.length)o+='<div class="h2">Crew board</div>'+N.map(function(n){var th=n.kind==="thanks",cv=n.kind==="cover";return'<div class="cd"><div class="nxh"><div class="ic '+(th?"am":cv?"":"gn")+'">'+I(th?"heart":cv?"calendar-days":"megaphone")+'</div><div><h3>'+E(n.title)+'</h3></div></div>'+(n.body?'<p class="m" style="white-space:pre-wrap;margin-top:12px">'+E(n.body)+'</p>':"")+(cv?'<div class="row2"><button class="b2 '+(n.mine===1?"g":"l")+'" data-a="nyes" data-id="'+n.id+'" aria-pressed="'+(n.mine===1)+'">'+(n.mine===1?I("check"):"")+'I’m free</button><button class="b2 '+(n.mine===0?"":"l")+'" data-a="nno" data-id="'+n.id+'" aria-pressed="'+(n.mine===0)+'">'+(n.mine===0?I("check"):"")+'Not free</button></div>':"")+'</div>'}).join("");
@@ -288,7 +290,8 @@ function bindActs(root){root.querySelectorAll("[data-a]").forEach(function(b){b.
   if(a==="np")propForm();
   if(a==="ep")propForm(ME.properties.filter(function(p){return p.id===id})[0]);
   if(a==="sy")busy(api("/api/app/property/sync",{id:id}).then(function(r){if(!r.error)toast("Calendar checked");return told(r)}));
-  if(a==="cx"&&confirm(tooLate(ME.jobs.filter(function(j){return j.id===id})[0])?"That's less than 48 hours' notice, so this clean is still charged. Your cleaner has kept the time free.\n\nClosed for an emergency? Cancel, then message us and we'll move it or refund it.\n\nCancel this clean?":t("cancel")+"?"))busy(api("/api/app/job/cancel",{id:id}).then(told));
+  if(a==="cx"&&tooLate(ME.jobs.filter(function(j){return j.id===id})[0]))return lateSheet(id);
+  if(a==="cx"&&confirm(t("cancel")+"?"))busy(api("/api/app/job/cancel",{id:id}).then(told));
   if(a==="acc"&&ME.sub&&ME.jobs.some(function(j){return j.id===id&&j.full}))return subSheet(id);
   if(a==="acc")busy(api("/api/app/team/respond",{id:id,accept:true}).then(function(r){if(r.error){toast(r.error);b.disabled=false;closeSheet();if(r.code==="profile")go("profile");else load();return}closeSheet();toast("It’s yours. Address is now showing.");return load()}));
   if(a==="dec")busy(api("/api/app/team/respond",{id:id,accept:false}).then(told));

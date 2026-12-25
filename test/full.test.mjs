@@ -109,5 +109,5 @@ test("48 hours' notice, or an emergency, and nobody pays", async () => {
   assert.equal((await adm(S, p, "late", { id, late: "keep" })).status, 409); assert.equal((await adm(S, p, "crewpaid", { ids: [id] })).status, 409);
   const B = await app(), q = await pair(B), b = await booked(B, q, { day: day(1) }); await B.req("/api/app/job/cancel", { cookie: b.host, body: { id: b.id } });
   assert.equal((await bill(B, q, b.id)).status, 200, "a late cancel can still go on the month's invoice");
-  await adm(B, q, "late", { id: b.id, late: "off" }); assert.deepEqual((await all(B, q)).stranded, [b.id]); assert.equal((await me(B, q.team)).late.length, 0); assert.equal((await adm(B, q, "crewpaid", { ids: [b.id] })).status, 409);
+  await adm(B, q, "late", { id: b.id, late: "off" }); assert.match(B.mails.at(-1).body, /don't pay for this cancelled clean/); assert.deepEqual((await all(B, q)).stranded, [b.id]); assert.equal((await me(B, q.team)).late.length, 0); assert.equal((await adm(B, q, "crewpaid", { ids: [b.id] })).status, 409);
 });
