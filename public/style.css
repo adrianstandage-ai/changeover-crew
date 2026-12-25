@@ -161,7 +161,7 @@ footer .cols{display:grid;gap:30px;grid-template-columns:repeat(auto-fit,minmax(
 .covr{font-size:18px;min-height:24px;margin:0}.covr .btn{display:flex;width:fit-content;margin-top:12px}
 @media(min-width:600px){.covm{align-items:center}.covc{border-radius:24px}}
 .ltog{white-space:nowrap;padding:0 10px;font-size:13px}
-.ltog{display:none!important}
+.ltog{display:none!important}.ro1 .ltog{display:inline-block!important;font-size:16px;padding:0 16px;min-height:48px}.ro1 .burger{display:none}
 
 /* ---- 25 Dec: longer home page, photo tops on inner pages, ruled lists instead of white cards ---- */
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

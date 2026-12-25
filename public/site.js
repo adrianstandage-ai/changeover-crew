@@ -2,13 +2,15 @@
 var NL=(navigator.language||'en').slice(0,2),LG='en',DICT={ro:window.CC_RO||{},it:window.CC_IT||{}};
 function T(s){var d=DICT[LG];return d&&d[s]?d[s]:s}
 window.CC_T=T;
+/* /join-ro opens a page already in Romanian, and only there is the way back to English on show. */
+var RO1=/[?&]lang=ro\b/.test(location.search);if(RO1){LG='ro';document.body.classList.add('ro1')}
 function applyLang(){var d=DICT[LG]||{};document.documentElement.lang=LG==='ro'?'ro':LG==='it'?'it':'en-GB';
  var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:function(n){var p=n.parentNode&&n.parentNode.nodeName;return p==='SCRIPT'||p==='STYLE'||p==='TEXTAREA'||(n.parentNode&&n.parentNode.classList&&n.parentNode.classList.contains('ltog'))?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}}),n;
  while(n=w.nextNode()){if(n.__o===undefined)n.__o=n.nodeValue;var k=n.__o.trim();if(!k)continue;var r=d[k]?n.__o.replace(k,d[k]):n.__o;if(n.nodeValue!==r)n.nodeValue=r}
  document.querySelectorAll('[placeholder]').forEach(function(e){if(e.__p===undefined)e.__p=e.placeholder;e.placeholder=d[e.__p]||e.__p});
  if(document.__t===undefined)document.__t=document.title;document.title=d[document.__t]?d[document.__t]:document.__t;
- document.querySelectorAll('.ltog').forEach(function(b){b.innerHTML=['en','ro'].map(function(l){return l===LG?'<b>'+l.toUpperCase()+'</b>':'<span style="opacity:.55">'+l.toUpperCase()+'</span>'}).join(' ')})}
-document.querySelectorAll('.ltog').forEach(function(b){b.addEventListener('click',function(){var o=['en','ro'];LG=o[(o.indexOf(LG)+1)%2];localStorage.setItem('cc_lang',LG);applyLang()})});
+ document.querySelectorAll('.ltog').forEach(function(b){if(RO1){b.textContent=LG==='ro'?'English':'Română';return}b.innerHTML=['en','ro'].map(function(l){return l===LG?'<b>'+l.toUpperCase()+'</b>':'<span style="opacity:.55">'+l.toUpperCase()+'</span>'}).join(' ')})}
+document.querySelectorAll('.ltog').forEach(function(b){b.addEventListener('click',function(){var o=['en','ro'];LG=o[(o.indexOf(LG)+1)%2];try{localStorage.setItem('cc_lang',LG)}catch(e){/* private window */}applyLang();dispatchEvent(new Event('cc-lang'))})});
 applyLang();
 var n=document.querySelector('.nav');var sk=document.querySelector('.sticky');function s(){sk&&sk.classList.toggle("show",scrollY>520);n&&n.classList.toggle('solid',!!(scrollY>40||n.dataset.solid))}s();addEventListener('scroll',s,{passive:true});
 var io=new IntersectionObserver(function(e){e.forEach(function(x){if(x.isIntersecting){x.target.classList.add('in');io.unobserve(x.target)}})},{threshold:.12});

@@ -132,6 +132,7 @@ function guard(r) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
+    if (p === "/join-ro") return new Response(null, { status: 302, headers: { location: "/join?lang=ro", "x-robots-tag": "noindex" } }); // printed and posted, so keep it working
     if (!(p.startsWith("/api/") || p.startsWith("/admin") || p.startsWith("/app/") || p.startsWith("/areas/") || p.startsWith("/q/") || p === "/sitemap.xml")) return env.ASSETS.fetch(req);
     try { return guard(await route(req, env, url, p)); }
     catch (e) { console.error("Failed:", req.method, p, e && (e.stack || e.message)); return guard(json({ error: "Something went wrong. Please try again." }, 500)); }
