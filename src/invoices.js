@@ -151,7 +151,7 @@ export async function sendInvoice(env, d) {
   const mine = await env.DB.prepare("UPDATE invoices SET mailed_on=? WHERE id=? AND k=? AND COALESCE(mailed_on,'')<?").bind(now, r.id, r.k, new Date(Date.now() - 6e4).toISOString()).run();
   if (!mine.meta.changes) return json({ error: "It's just been sent." }, 409);
   await env.DB.prepare("INSERT INTO settings(k,v) VALUES('bank',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(JSON.stringify(b)).run();
-  const ok = await mail(env, r.email, `Your Changeover Crew invoice ${v.no}: ${pounds(v.total)}`, letter(env, v, b));
+  const ok = await mail(env, r.email, `Your Changeover Crew invoice ${v.no}: ${pounds(v.total)}`, letter(env, v, b), { kind: "you" });
   if (!ok) { await env.DB.prepare("UPDATE invoices SET mailed_on=? WHERE id=? AND mailed_on=?").bind(old, r.id, now).run(); return json({ error: "The email didn't go. Share the PDF instead, or try again." }, 502); }
   await notifyUser(env, r.host_id, `${v.route === "full" ? "Your invoice" : "Your booking fee"}: ${pounds(v.total)}`, `Invoice ${v.no}. Tap to see it and pay.`, "home");
   return json({ ok: true, invoice: shape(await env.DB.prepare("SELECT * FROM invoices WHERE id=?").bind(r.id).first()) });

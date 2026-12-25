@@ -7,7 +7,10 @@ import { adminHtml } from "./admin.js";
 import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
 import { publicAreas } from "./areas.js";
-import { evening, queuedTests, round } from "./news.js";
+import { evening, morning, queuedTests, round } from "./news.js";
+import { askNow, askRound, finishApi, needList } from "./need.js";
+import { saveTodo } from "./todo.js";
+import { KEEP_SENT, saveNoted } from "./outbox.js";
 import { areaPage, sitemap } from "./areapage.js";
 import { complain, routine, tick } from "./plan.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
@@ -111,7 +114,7 @@ async function savePerson(env, d) {
 }
 const LEDGER_STATUSES = ["Doing", "Waiting on Ade", "Parked (cost)", "Parked (later)", "Done", "Said no"];
 /* A first name we can safely put in an email: letters only, so nobody can use a form to send a link in our name. */
-const firstName = n => (String(n).trim().split(/\s+/)[0].match(/^[\p{L}'’-]{1,30}$/u) || ["there"])[0];
+export const firstName = n => (String(n).trim().split(/\s+/)[0].match(/^[\p{L}'’-]{1,30}$/u) || ["there"])[0];
 const MAX_BODY = 200000;
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 /* public/_headers only covers files, so pages and answers made here get the same protection. */
@@ -127,19 +130,22 @@ export default {
     if (!(p.startsWith("/api/") || p.startsWith("/admin") || p.startsWith("/app/") || p.startsWith("/areas/") || p.startsWith("/q/") || p === "/sitemap.xml")) return env.ASSETS.fetch(req);
     try { return guard(await route(req, env, url, p)); }
     catch (e) { console.error("Failed:", req.method, p, e && (e.stack || e.message)); return guard(json({ error: "Something went wrong. Please try again." }, 500)); }
+    finally { await saveNoted(env); }
   },
 
   // daily nudge: anyone with a follow-up date today or earlier who isn't won/lost
-  async scheduled(event, env) {
-    await ensure(env);
+  async scheduled(event, env) { await ensure(env); try { await timed(event, env); } finally { await saveNoted(env); } }
+};
+async function timed(event, env) {
     if (event.cron === "*/30 * * * *") {
       await queuedTests(env);
-      if (!evening(event.scheduledTime || Date.now())) { await syncAll(env); return; }
+      if (!evening(event.scheduledTime || Date.now())) { if (morning(event.scheduledTime || Date.now())) await askRound(env, event.scheduledTime || Date.now()); await syncAll(env); return; }
       await round(env); await nag(env); return;
     }
     await nag(env);
     const today = new Date().toISOString().slice(0, 10);
     let saved = true; try { await backup(env); } catch (e) { saved = false; console.error("Backup failed:", e && e.message); }
+    try { await env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString()).run(); } catch (e) { console.error("Sent list not tidied:", e && e.name); }
     // "extras": the back office's 7:45 email lists who to follow up and who's new, so this one only goes for what that can't see.
     const all = env.MORNING_EMAIL !== "extras";
     const r = await env.DB.prepare("SELECT kind,name,place,follow_up FROM contacts WHERE follow_up!='' AND follow_up<=? AND status NOT IN ('won','lost') ORDER BY follow_up").bind(today).all();
@@ -154,13 +160,12 @@ export default {
     if (!n.length && !news && !incs.length && !rtw.length && !plan.late.length && !plan.soon.length && saved) return;
     await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${[!saved && "backup didn't save", plan.late.length && `${plan.late.length} late`, plan.soon.length && `${plan.soon.length} to sort this week`, all && `${n.length} to follow up, ${news} new`, rtw.length && `${rtw.length} right to work to check`, incs.length && `${incs.length} ${incs.length === 1 ? "profile" : "profiles"} unfinished`].filter(Boolean).join(", ")}`,
       (saved ? "" : "Today's backup did NOT save. Please tell Claude.\n\n") + (plan.late.length ? "LATE, and you haven't done it yet:\n\n" + plan.late.map(x => "- " + x).join("\n\n") + "\n\n" : "") + (plan.soon.length ? "To sort in the next week:\n" + plan.soon.map(x => "- " + x).join("\n") + "\n\n" : "") + (rtw.length ? "Right to work, please check:\n" + rtw.join("\n") + "\n\n" : "") + (incs.length ? "Cleaners who have not finished their app profile:\n" + incs.map(u => `- ${u.name || u.email}`).join("\n") + "\n\n" : "") + (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (news ? `${news} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
-  }
-};
+}
 
 /* A reminder that fails must never stop the backup or the messages. */
 const nag = async env => { try { await complain(env); } catch (e) { console.error("Reminder not sent:", e && e.message); } };
 
-const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/msgs"];
+const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/sent", "/api/admin/app/msgs"];
 async function route(req, env, url, p) {
     await ensure(env);
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -263,6 +268,8 @@ async function route(req, env, url, p) {
       return json({ ok: true });
     }
 
+    if (p === "/api/finish" && (req.method === "GET" || req.method === "POST")) return finishApi(env, req, url);
+
     // admin login by emailed link
     if (p === "/api/admin/login" && req.method === "POST") {
       if (await limited(env, req, "alogin", 5, 600e3)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
@@ -318,9 +325,12 @@ async function route(req, env, url, p) {
     if (p === "/api/admin/list") {
       const r = await env.DB.prepare("SELECT c.*, (SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd FROM contacts c ORDER BY c.id DESC LIMIT 1000").all();
       const rows = r.results.map(x => { let d = {}; try { d = JSON.parse(x.pd || "{}"); } catch (e) { /* none */ } delete x.pd; x.pf = d; x.rate1 = d.rate1 || d.rate || ""; x.rate2 = d.rate2 || ""; x.pd_lau = d.laundry || ""; x.pd_exp = d.exp || ""; x.pd_kit = d.kit || ""; x.pd_dbs = d.dbs || ""; x.pd_dbsdate = d.dbsdate || ""; x.pd_sk = Array.isArray(d.sk) ? d.sk : null; return x; });
+      const nd = await needList(env); for (const x of rows) if (nd[x.id]) x.nd = nd[x.id];
       for (const x of rows) if (x.kind === "cleaner" && x.pf.name) x.skl = `${env.SITE_URL}/skills?c=${x.id}-${await skillSig(env, x.id)}`;
       return json({ rows, statuses: STATUSES, ver: version(env) });
     }
+    if (p === "/api/admin/todo" && req.method === "POST") return saveTodo(env, await req.json());
+    if (p === "/api/admin/ask" && req.method === "POST") return askNow(env, await req.json());
     if (p === "/api/admin/rtw" && req.method === "POST") return saveCheck(env, await req.json());
     if (p === "/api/admin/route" && req.method === "POST") return saveRoute(env, await req.json());
     if (p === "/api/admin/cover" && req.method === "POST") return saveCover(env, await req.json());

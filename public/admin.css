@@ -147,3 +147,4 @@
 .stp.lt .bxk{border-color:#b3321b;color:#e7a493}span.bxk{border-color:transparent;background:#fff0c4;color:#735500}.stp.lt span.bxk{background:#ffe6dc;color:#b3321b;border-color:transparent}.stp.ok .bxk{background:var(--okbg);border-color:transparent;color:var(--ok)}.stp.wt .bxk{background:none;border:2px dashed #d3cbb9}.stp.ok b,.stp.wt b{font-weight:600;color:var(--soft)}
 .plb .ac{margin:2px 0 12px}
 .plb .whyl+.ac{margin-top:12px}.pln .whyl{margin-top:0}button.bxk.sure{background:var(--ink);border-color:var(--ink);color:#fff}
+.asks summary>span{flex:1;min-width:0}.asks summary small{display:block;font:400 16px/1.35 Figtree,sans-serif;color:var(--soft);margin-top:2px}

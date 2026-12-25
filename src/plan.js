@@ -8,6 +8,8 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { json, sendMail } from "./worker.js";
 import { ensure } from "./schema.js";
+import { listTodos } from "./todo.js";
+import { sentLines } from "./outbox.js";
 import { canWork, covers } from "./rtw.js";
 import { notifyUser } from "./push.js";
 import { tellAbout } from "./news.js";
@@ -129,8 +131,9 @@ const more = st => (st.also && st.also.length ? ` (and ${st.also.length} more ${
 const line = (T, { j, st }) => st.late > 0 ? `${st.no}${more(st)}. The clean ${j.left < 0 ? "was" : "is"} ${near(j.date, T)}, and this is ${st.late === 1 ? "a day" : st.late + " days"} late. ${st.why}` : `${st.t}${st.t.includes(j.place) ? "" : ", " + j.place}${more(st)}. By ${near(st.due, T)}, for the clean on ${say(j.date)}.`;
 /* The routine half, for the one morning email: what's late but not urgent yet, and what's due in the next week. Repeats daily until it's done. */
 export async function routine(env, now) {
-  const plan = await planFor(env, now), l = open(plan).filter(o => !stage(o));
-  return { late: l.filter(o => o.st.late > 0).sort((a, b) => a.j.left - b.j.left).map(o => line(plan.today, o)), soon: l.filter(o => !o.st.late && gap(o.st.due, plan.today) < 7).map(o => line(plan.today, o)) };
+  const plan = await planFor(env, now), l = open(plan).filter(o => !stage(o)), T = plan.today, mine = (await listTodos(env).all()).results.map(t => ({ ...t, n: gap(t.due, T), dot: /[.?!]$/.test(t.title) ? "" : "." })), why = t => (t.note ? " " + t.note : "");
+  const late = mine.filter(t => t.n < 0).map(t => `${t.title}${t.dot} You were going to do this ${t.n === -1 ? "yesterday" : "by " + say(t.due)}, and it still isn't done. Why?${why(t)}`), soon = mine.filter(t => t.n >= 0 && t.n < 7).map(t => `${t.title}${t.dot} ${t.n ? "By " + near(t.due, T) : "Today"}.${why(t)}`);
+  return { late: late.concat(l.filter(o => o.st.late > 0).sort((a, b) => a.j.left - b.j.left).map(o => line(plan.today, o))), soon: soon.concat(l.filter(o => !o.st.late && gap(o.st.due, plan.today) < 7).map(o => line(plan.today, o))) };
 }
 const OPENER = { close: "These should be done by now and they're not. What's stopping you?", last: "It's tomorrow, and this still isn't done. Why? Please stop and sort it now.", today: "It's today, and this still isn't done. Drop everything else." };
 /* The urgent half. Each problem is emailed once at each stage: overdue and close, the day before, and on the day. */
@@ -150,5 +153,5 @@ export async function complain(env, now = Date.now()) {
 
 /* The back office reads the routine half through this, for its morning email. Only our own Workers can call it. No addresses, door codes or prices. */
 export class Plan extends WorkerEntrypoint {
-  async morning() { await ensure(this.env); return routine(this.env); }
+  async morning() { await ensure(this.env); const r = await routine(this.env); try { r.sent = await sentLines(this.env); } catch { r.sent = []; } return r; }
 }
