@@ -125,7 +125,7 @@ function fullLetter(env, v, b) {
   return ["Hello,", "", `Here's invoice ${v.no} from Changeover Crew.`, "", one ? `Cleaning at ${a.place}, ${dayText(a.date)}: ${pounds(v.total)}` : each ? `${l.length} cleans at ${a.place}, ${dayText(a.date)} to ${dayText(z.date)}, at ${pounds(asks(v, a))} each: ${pounds(v.total)}` : `${l.length} cleans, ${dayText(a.date)} to ${dayText(z.date)}: ${pounds(v.total)}`,
     ...(one ? [] : l.map(x => `- ${dayText(x.date)}${each ? "" : `, ${x.place}: ${pounds(asks(v, x))}`}`)), "", `Total due: ${pounds(v.total)}. We're not VAT registered, so no VAT is charged.`, `Please pay by ${dayText(v.due)}.`, "",
     ...(b.link ? ["Pay online: " + b.link, "", "Or by bank transfer:"] : ["Pay by bank transfer:"]), "Name: " + b.n, "Sort code: " + b.s, "Account: " + b.a, "Reference: " + v.no, "",
-    `Paid it? Tap "I've paid" in your app and we'll check: ${env.SITE_URL}/app`, "", "Something not right with a clean? Tell us within 48 hours and we'll put it right.", "", "Any questions, just reply. Thanks, Adrian", "",
+    `Paid it? Tap "I've paid" in your app and we'll check: ${env.SITE_URL}/app`, "", "Something not right with a clean? Tell us within 48 hours and we'll put it right, or refund a fair part of the price if we can't.", "", "Any questions, just reply. Thanks, Adrian", "",
     `Billed to: ${v.bill_to}, ${v.bill_addr}`, `Invoice ${v.no}, ${dayText(v.sent_on)} ${v.sent_on.slice(0, 4)}`, "Adrian Standage, trading as Changeover Crew", b.addr, env.FROM_EMAIL].join("\n");
 }
 function letter(env, v, b) {
