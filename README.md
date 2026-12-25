@@ -39,3 +39,6 @@ Cloudflare's free plan only delivers to Ade's verified address. Login links for 
 - Automatic messages: `MSGS` in src/news.js. Every one is off until it's switched on in the admin (Messages), and `test: true` only ever emails ADMIN_EMAIL. The evening round runs in London time, a few people at a time to stay inside the free plan.
 - Messages between Adrian and each person: `crew_msgs` (`us` = from us, `seen` = read by the other side).
 - Areas: rows in the `areas` table (postcode districts, towns, stage, how many cleaners and hosts it needs to open). Opening one is a form in the admin, not code. Who is where is worked out in `public/areas.js`, shared by the admin and the public site; `contacts.area` is only for setting someone by hand. `GET /api/areas` gives the public site the ones that are open or being built up.
+
+## Planning ahead
+`src/plan.js` holds what every clean needs and by when. The admin's "Needs you", the reminder emails and the back office's morning email all read it. Steps clear by themselves where the app can see they're done; the rest are ticks in the `ticks` table, which also remembers which reminders have gone. Reminders only go to Adrian: overdue with three days or less to go, the day before, and on the day, each once. The rest goes in the morning email, through the `Plan` entrypoint (`PLAN_EMAIL: "office"` once the back office sends it).

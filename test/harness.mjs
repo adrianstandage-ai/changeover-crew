@@ -6,6 +6,7 @@ import { registerHooks } from "node:module";
 registerHooks({
   resolve(spec, ctx, next) {
     if (spec === "cloudflare:email") return { url: "data:text/javascript,export class EmailMessage{constructor(f,t,r){this.from=f;this.to=t;this.raw=r}}", shortCircuit: true };
+    if (spec === "cloudflare:workers") return { url: "data:text/javascript,export class WorkerEntrypoint{constructor(c,e){this.ctx=c;this.env=e}}", shortCircuit: true };
     const r = next(spec, ctx), v = /\?v=\d+$/.exec(ctx.parentURL || ""); // a fresh copy of every module per app, like a fresh Worker
     return v && r.url.startsWith("file:") && !r.url.includes("?") ? { ...r, url: r.url + v[0] } : r;
   }
@@ -30,7 +31,7 @@ function d1(db, meter) {
 
 let copies = 0;
 export async function app({ db = new DatabaseSync(":memory:"), max = 50, vars = {} } = {}) {
-  const v = ++copies, mod = (await import(new URL("../src/worker.js?v=" + v, import.meta.url))).default;
+  const v = ++copies, all = await import(new URL("../src/worker.js?v=" + v, import.meta.url)), mod = all.default;
   const S = { db, mails: [], pushes: [], cals: {}, files: new Map(), last: null, fetched: 0 };
   globalThis.fetch = async (u, o = {}) => {
     u = String(u); S.fetched++; await pause();
@@ -47,6 +48,7 @@ export async function app({ db = new DatabaseSync(":memory:"), max = 50, vars = 
   };
   // Midday unless a test says otherwise: one evening slot sends the day's messages instead of reading calendars, so the real time would fail tests at 6pm.
   S.cron = (c = "*/30 * * * *", at = new Date().setHours(12, 0, 0, 0)) => mod.scheduled({ cron: c, scheduledTime: at }, env(), { waitUntil() {} });
+  S.morning = () => new all.Plan({}, env()).morning(); // what the back office calls
   S.one = (q, ...a) => { const r = db.prepare(q).get(...a); return r && { ...r }; };
   S.all = (q, ...a) => db.prepare(q).all(...a).map(r => ({ ...r }));
   const follow = async (path) => { const t = path.split("t=")[1]; let r = await S.req(path); if (r.status === 200) r = await S.req(path.split("?")[0], { body: "t=" + t, headers: { "content-type": "application/x-www-form-urlencoded" } }); return r; };
