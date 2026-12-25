@@ -46,12 +46,15 @@
   }
   function shade(c, x, y, w, h, stops) { var g = c.createLinearGradient(0, y, 0, y + h); stops.forEach(function (s) { g.addColorStop(s[0], "rgba(10,28,30," + s[1] + ")"); }); c.fillStyle = g; c.fillRect(x, y, w, h); }
   function box(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  /* An address, split over as many lines as it needs, because it must never be cut short. */
+  function wrap(c, s, max) { var out = [], line = ""; s.split(" ").forEach(function (w) { var next = line ? line + " " + w : w; if (line && c.measureText(next).width > max) { out.push(line); line = w; } else line = next; }); return out.concat(line); }
   /* How many lines para() will need. */
   function lines(c, s, max) { var n = 1, line = ""; s.split(" ").forEach(function (w) { var next = line ? line + " " + w : w; if (line && c.measureText(next).width > max) { n++; line = w; } else line = next; }); return n; }
   function same(l, k) { return l.every(function (x) { return x[k] === l[0][k]; }); }
   function facts(c, y, x, w, rows) {
     rows.filter(function (r) { return r[1]; }).forEach(function (r) {
       c.fillStyle = LINE; c.fillRect(x, y, w, 2);
+      if (r[2]) { type(c, 40, 400, BODY); say(c, r[0], x, y + 66, SOFT); type(c, 36, 600, BODY); wrap(c, r[1], w - 262).forEach(function (l, i) { say(c, l, x + w, y + 64 + i * 46, INK, "right"); }); y += 56 + r[2] * 46; return; }
       type(c, 40, 400, BODY); say(c, r[0], x, y + 66, SOFT);
       fit(c, r[1], x + w, y + 66, w - 262, 42, 30, 700, BODY, INK, "right"); y += 102;
     });
@@ -99,8 +102,10 @@
     var days = one ? "" : (each ? L.length + " x " + short(L[0].fee) + ": " : "") + L.map(function (x) { return x.short + (each ? "" : " " + short(x.fee)); }).join(", ") + ".";
     var note = "This is our fee only. You pay your cleaner " + (same(L, "price") ? money(L[0].price) + (one ? "" : " a clean") : "their price") + " separately, on the day. If a clean doesn't happen, we refund its fee or move it to another clean, whichever you prefer.";
     type(c, 37, 400, BODY); var more = days ? lines(c, days, iw) * 48 + 22 : 0;
+    type(c, 36, 600, BODY); var at = d.addr ? wrap(c, d.addr, iw - 262).length : 0; if (at) more += 56 + at * 46;
+    type(c, 31, 400, BODY); var own = b.addr ? lines(c, b.addr, iw) : 0;
     var stub = 1450 + more, pay = d.paid ? [["Paid on", d.paid], ["Amount", money(d.fee)], ["Reference", d.ref]] : [["Account name", b.n], ["Sort code", b.s], ["Account number", b.a], ["Reference", d.ref]];
-    var foot = b.addr ? 146 : 100, end = stub + 238 + pay.length * 98 + foot;
+    var foot = 102 + own * 44, end = stub + 238 + pay.length * 98 + foot;
     c.fillStyle = SAND; c.fillRect(0, 0, W, end + M);
     c.save(); c.shadowColor = "rgba(16,40,42,.28)"; c.shadowBlur = 60; c.shadowOffsetY = 22; c.fillStyle = PAPER; box(c, M, M, w, end - M, 44); c.fill(); c.restore();
     c.save(); box(c, M, M, w, end - M, 44); c.clip();
@@ -110,7 +115,7 @@
 
     var y = 672; type(c, 200, 800, HEAD, -5); say(c, money(d.fee), X - 8, y, INK);
     type(c, 46, 700, BODY); say(c, d.paid ? "Paid, thank you" : "Due now, to confirm your booking" + (one ? "" : "s"), X, y + 76, RUST);
-    y = facts(c, y + 122, X, iw, [["Billed to", d.to], ["Clean at", same(L, "place") ? L[0].place : "Your places"], one ? ["Clean on", L[0].day] : [L.length + " cleans", L[0].short + " to " + L[L.length - 1].short], ["Invoice date", d.date]]) + 66;
+    y = facts(c, y + 122, X, iw, [["Billed to", d.to], ["Address", d.addr, at], ["Clean at", same(L, "place") ? L[0].place : "Your places"], one ? ["Clean on", L[0].day] : [L.length + " cleans", L[0].short + " to " + L[L.length - 1].short], ["Invoice date", d.date]]) + 66;
     type(c, 37, 400, BODY);
     if (days) y = para(c, days, X, y, iw, 48, INK) + 22;
     para(c, note, X, y, iw, 48, SOFT);
@@ -125,7 +130,7 @@
     });
     y += 54; type(c, 31, 400, BODY); say(c, "Adrian Standage, trading as Changeover Crew. No VAT.", X, y, "rgba(255,255,255,.72)");
     say(c, "hello@changeovercrew.co.uk", X, y + 44, "rgba(255,255,255,.72)");
-    if (b.addr) fit(c, b.addr, X, y + 88, iw, 31, 24, 400, BODY, "rgba(255,255,255,.72)");
+    if (own) para(c, b.addr, X, y + 88, iw, 44, "rgba(255,255,255,.72)");
     c.restore();
     c.fillStyle = SAND; [M, W - M].forEach(function (x) { c.beginPath(); c.arc(x, stub, 32, 0, 7); c.fill(); });
     c.save(); c.strokeStyle = SAND; c.lineWidth = 5; c.lineCap = "round"; c.setLineDash([1, 17]); c.beginPath(); c.moveTo(M + 50, stub); c.lineTo(W - M - 40, stub); c.stroke(); c.restore();

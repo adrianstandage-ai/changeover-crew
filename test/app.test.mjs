@@ -235,7 +235,7 @@ test("the Teams page only shows checked cleaners, and never the check itself", a
 });
 
 /* ---------- invoices ---------- */
-const bill = (S, p, jobs, more) => S.req("/api/admin/invoice", { cookie: p.admin, body: { jobs, ...more } });
+const bill = (S, p, jobs, more) => S.req("/api/admin/invoice", { cookie: p.admin, body: { jobs, addr: "9 Host Road, Hook", ...more } });
 const act = (S, p, v, what, more) => S.req("/api/admin/invoice/set", { cookie: p.admin, body: { id: v.id, k: v.k, do: what, ...more } });
 const owes = S => S.one("SELECT fee_due d,fee_paid g FROM contacts WHERE kind='host' AND email='host@example.test'");
 async function booked(S, p, ...ns) { const out = []; for (const n of ns) { const { id } = await book(S, p, n); await offer(S, p, id); await respond(S, p, id); out.push(id); } return out; }
@@ -282,7 +282,7 @@ test("a clean cancelled after it was billed is flagged, a launch offer clean cos
 test("deleting a host keeps the invoice amounts and drops their name and place", async () => {
   const S = await app(), p = await pair(S), [a] = await booked(S, p, 3), v = (await bill(S, p, [{ id: a, price: 63 }])).j.invoice;
   await S.req("/api/admin/delete", { cookie: p.admin, body: { id: v.contact_id } });
-  const r = S.one("SELECT * FROM invoices"); assert.equal(r.bill_to, ""); assert.equal(r.total, 7); assert.ok(!/Seaview/.test(r.lines)); assert.equal(JSON.parse(r.lines)[0].fee, 7);
+  const r = S.one("SELECT * FROM invoices"); assert.equal(r.bill_to, ""); assert.equal(r.bill_addr, ""); assert.equal(r.total, 7); assert.ok(!/Seaview/.test(r.lines)); assert.equal(JSON.parse(r.lines)[0].fee, 7);
 });
 const BANK = { n: "Test Trader", s: "00 00 00", a: "12345678", addr: "1 Test Street", link: "https://pay.example.test/x" };
 const sendIt = (S, p, v, bank = BANK) => S.req("/api/admin/invoice/send", { cookie: p.admin, body: { id: v.id, k: v.k, bank } });
@@ -295,6 +295,15 @@ test("sending an invoice emails the host once, and they can see how to pay it", 
   const other = await S.signin("other@example.test"), o = (await S.req("/api/app/me", { cookie: other })).j.invoices; assert.equal(o.list.length, 0); assert.equal(o.pay, null);
   await S.req("/api/app/invoice/paid", { cookie: other, body: { id: v.id } }); assert.equal(S.one("SELECT told_on t FROM invoices").t, null, "only the host it's for");
   assert.ok(!/12345678/.test((await S.req("/api/app/me", { cookie: p.team })).text), "cleaners never see it");
+});
+test("no invoice goes out without both addresses on it", async () => {
+  const S = await app(), p = await pair(S), [a] = await booked(S, p, 3), one = [{ id: a, price: 63 }];
+  assert.equal((await bill(S, p, one, { addr: "  " })).j.at, "addr"); assert.equal(S.one("SELECT COUNT(*) n FROM invoices").n, 0);
+  let v = (await bill(S, p, one, { addr: "9 Host Road\nHook" })).j.invoice; assert.equal(v.bill_addr, "9 Host Road, Hook"); assert.equal(S.one("SELECT bill_addr b FROM contacts WHERE kind='host'").b, "9 Host Road, Hook", "kept for next time");
+  const n = S.mails.length, r = await sendIt(S, p, v, { ...BANK, addr: " " }); assert.equal(r.status, 400); assert.match(r.j.error, /Add your business address first/);
+  S.db.exec("UPDATE invoices SET bill_addr=NULL"); assert.match((await sendIt(S, p, v)).j.error, /billing address/); assert.equal(S.mails.length, n);
+  v = (await act(S, p, v, "addr", { addr: "10 New Road, Hook" })).j.invoice; assert.equal((await sendIt(S, p, v)).status, 200); assert.match(S.mails.at(-1).body, /10 New Road, Hook/); assert.match(S.mails.at(-1).body, /1 Test Street/);
+  v = (await act(S, p, S.one("SELECT id,k FROM invoices"), "paid")).j.invoice; assert.equal((await act(S, p, v, "addr", { addr: "Elsewhere" })).status, 409, "a receipt keeps the address it had");
 });
 test("a host saying they've paid tells Adrian once, and only Adrian marks it paid", async () => {
   const S = await app(), p = await pair(S), [a] = await booked(S, p, 3); let v = (await bill(S, p, [{ id: a, price: 63 }])).j.invoice; await sendIt(S, p, v);
