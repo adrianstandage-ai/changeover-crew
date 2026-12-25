@@ -1,4 +1,4 @@
-/* Home page only: the four-hour changeover, the cost slider, the area check and the looping clip */
+/* Home page only: the four-hour changeover, the cost slider, the list of areas and the looping clip */
 (function(){var $=function(i){return document.getElementById(i)},T=window.CC_T||function(s){return s},calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function cl(v){return Math.min(1,Math.max(0,v))}
 // 11:00 to 15:00. Each photo wipes in over the last one, on a slant
@@ -10,8 +10,6 @@ function draw(){busy=false;var r=day.getBoundingClientRect(),h=innerHeight;if(r.
 addEventListener('scroll',function(){if(!busy){busy=true;requestAnimationFrame(draw)}},{passive:true});addEventListener('resize',draw);draw();
 // 10% on top, the total rounded up to the next pound, never less than £3
 var c=$('cr2');function cost(){var p=+c.value,f=Math.max(3,Math.ceil(p*11/10-1e-9)-p);$('ca').textContent=p;$('cf').textContent=f;$('ct').textContent=p+f;c.style.setProperty('--v',(p-30)/1.7+'%');c.setAttribute('aria-valuetext','£'+p)}c.addEventListener('input',cost);cost();
-// is this area covered? Same answer as the pop-up on the other pages
-$('af').addEventListener('submit',function(e){e.preventDefault();var v=$('aq').value.trim(),r=$('ar');if(v.length<2){r.textContent=T('Type a town or postcode.');return}r.textContent='...';
- fetch('/api/coverage?role=host&c=uk&q='+encodeURIComponent(v)).then(function(x){return x.json()}).then(function(d){if(!d.ok){r.textContent=T(d.error||'Sorry, that did not work. Please try again.');return}
- r.textContent=d.n>0?T('Cleaning teams signed up near you:')+' '+d.n:T('We are building a team near you.');var a=document.createElement('a');a.className='btn';a.href='contact.html?area='+encodeURIComponent(v)+'&country=United%20Kingdom';a.textContent=d.n>0?T('Request a match'):T('Join the list');r.appendChild(a)}).catch(function(){r.textContent=T('Sorry, that did not work. Please try again.')})});
+// the areas we're in, from the app. The one in the page is only there until this answers
+CC_areas().then(function(l){if(!l.length)return;$('al').innerHTML='';l.forEach(function(a){var x=document.createElement('a'),b=document.createElement('b'),s=document.createElement('span');b.textContent=a.name;s.textContent=T(a.stage==='open'?'Taking bookings':'Building the team now');x.href='/areas/'+CCA.say(a.name).trim().replace(/ /g,'-');x.append(b,s);var li=document.createElement('li');li.appendChild(x);$('al').appendChild(li)})}).catch(function(){});
 var v=document.querySelector('.keep video');if(!calm&&'IntersectionObserver' in window)new IntersectionObserver(function(e){if(e[0].isIntersecting){if(!v.src)v.src=v.dataset.src;var p=v.play();if(p)p.catch(function(){})}else v.pause()},{threshold:.2}).observe(v)})();
