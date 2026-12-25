@@ -27,6 +27,9 @@ export const listInvoices = env => env.DB.prepare("SELECT * FROM invoices ORDER 
 export const strandedJobs = env => env.DB.prepare(`SELECT DISTINCT j.id FROM invoices i,json_each(i.lines) l JOIN jobs j ON j.id=json_extract(l.value,'$.job') WHERE ${LIVE} AND j.status='cancelled'`);
 export const shapeAll = rows => rows.map(shape);
 
+/* GOV.UK says an invoice must show the customer's name and address, and a sole trader using a business name must give an address for legal documents. */
+const addrOf = v => String(v ?? "").replace(/\s*[\r\n]+\s*/g, ", ").trim().slice(0, 200);
+const NEED = "Add the host's billing address.";
 export async function makeInvoice(env, d) {
   const want = Array.isArray(d.jobs) ? d.jobs.slice(0, MOST + 1) : [], ids = [...new Set(want.map(x => Number(x && x.id) || 0))].filter(Boolean), now = new Date().toISOString();
   if (!ids.length) return json({ error: "Pick at least one clean." }, 400);
@@ -35,6 +38,7 @@ export async function makeInvoice(env, d) {
   if (jobs.length !== ids.length) return json({ error: "One of those cleans is gone. Refresh and try again." }, 400);
   if (jobs.some(j => j.host_id !== jobs[0].host_id)) return json({ error: "Those cleans are for different hosts." }, 400);
   if (jobs.some(j => !["accepted", "done"].includes(j.status))) return json({ error: "A cleaner has to say yes first." }, 400);
+  const addr = addrOf(d.addr); if (!d.free && !addr) return json({ error: NEED, at: "addr" }, 400);
   const lines = [];
   for (const j of jobs) {
     const price = Math.round((Number(want.find(x => Number(x.id) === j.id).price) || 0) * 100) / 100;
@@ -49,8 +53,8 @@ export async function makeInvoice(env, d) {
   }
   const k = hex(12), total = sum(lines);
   const [r] = await env.DB.batch([
-    env.DB.prepare(`INSERT INTO invoices(contact_id,host_id,bill_to,status,total,lines,sent_on,k,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT ${taken(ids.length)} RETURNING *`).bind(who, jobs[0].host_id, jobs[0].name || email, d.free ? "free" : "sent", total, JSON.stringify(lines), today(), k, now, now, ...ids),
-    env.DB.prepare("UPDATE contacts SET fee_due=ROUND(COALESCE(fee_due,0)+?,2),currency=COALESCE(NULLIF(currency,''),'GBP'),updated_at=? WHERE id=? AND EXISTS(SELECT 1 FROM invoices WHERE k=?)").bind(total, now, who, k)
+    env.DB.prepare(`INSERT INTO invoices(contact_id,host_id,bill_to,bill_addr,status,total,lines,sent_on,k,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT ${taken(ids.length)} RETURNING *`).bind(who, jobs[0].host_id, jobs[0].name || email, addr, d.free ? "free" : "sent", total, JSON.stringify(lines), today(), k, now, now, ...ids),
+    env.DB.prepare("UPDATE contacts SET fee_due=ROUND(COALESCE(fee_due,0)+?,2),currency=COALESCE(NULLIF(currency,''),'GBP'),bill_addr=COALESCE(NULLIF(?,''),bill_addr),updated_at=? WHERE id=? AND EXISTS(SELECT 1 FROM invoices WHERE k=?)").bind(total, addr, now, who, k)
   ]);
   return r.results[0] ? json({ ok: true, invoice: shape(r.results[0]) }) : json({ error: "One of those cleans is already on an invoice." }, 409);
 }
@@ -58,6 +62,11 @@ export async function makeInvoice(env, d) {
 export async function changeInvoice(env, d) {
   const row = await env.DB.prepare("SELECT * FROM invoices WHERE id=?").bind(Number(d.id) || 0).first();
   if (!row) return json({ error: "That invoice is gone." }, 404);
+  if (d.do === "addr") { // the billing address was wrong or missing. Only before it's paid: a receipt stays as it was
+    const a = addrOf(d.addr); if (!a) return json({ error: NEED }, 400);
+    const [r] = await env.DB.batch([env.DB.prepare("UPDATE invoices SET bill_addr=?,updated_at=? WHERE id=? AND k=? AND status='sent' RETURNING *").bind(a, new Date().toISOString(), row.id, String(d.k)), env.DB.prepare("UPDATE contacts SET bill_addr=? WHERE id=? AND EXISTS(SELECT 1 FROM invoices WHERE id=? AND k=? AND status='sent')").bind(a, row.contact_id, row.id, String(d.k))]);
+    return r.results[0] ? json({ ok: true, invoice: shape(r.results[0]) }) : json({ error: "That invoice has changed since you opened it. Have another look." }, 409);
+  }
   const stale = () => json({ error: "That invoice has changed since you opened it. Have another look." }, 409);
   if (row.k !== d.k) return stale();
   const lines = JSON.parse(row.lines), on = /^\d{4}-\d{2}-\d{2}$/.test(d.on || "") && d.on <= new Date(Date.now() + 864e5).toISOString().slice(0, 10) ? d.on : today(), paid = row.status === "paid";
@@ -90,7 +99,7 @@ async function bankOf(env) { try { return JSON.parse(await env.DB.prepare("SELEC
 function cleanBank(b) {
   const c = (v, n) => String((b || {})[v] ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, n), s = c("s", 20).replace(/\D/g, ""), a = c("a", 20).replace(/\D/g, ""), link = c("link", 300);
   if (!c("n", 80) || s.length !== 6 || a.length !== 8) return null;
-  return { n: c("n", 80), s: s.replace(/(..)(..)(..)/, "$1-$2-$3"), a, addr: c("addr", 200), link: /^https:\/\/[^\s"'<>]+$/.test(link) ? link : "" };
+  return { n: c("n", 80), s: s.replace(/(..)(..)(..)/, "$1-$2-$3"), a, addr: addrOf((b || {}).addr), link: /^https:\/\/[^\s"'<>]+$/.test(link) ? link : "" };
 }
 const pounds = n => "£" + (n % 1 ? n.toFixed(2) : n), dayText = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 function letter(env, v, b) {
@@ -98,13 +107,15 @@ function letter(env, v, b) {
   return [`Hi${first ? " " + first : ""},`, "", one ? `Your clean at ${l[0].place} on ${dayText(l[0].date)} has a cleaner. Our booking fee is ${pounds(v.total)}.` : `Your ${l.length} cleans have a cleaner. Our booking fees come to ${pounds(v.total)}:`,
     ...(one ? [] : l.map(x => `- ${dayText(x.date)}, ${x.place}: ${pounds(x.fee)}`)), "", ...(b.link ? ["Pay online: " + b.link, "", "Or by bank transfer:"] : ["Pay by bank transfer:"]), "Name: " + b.n, "Sort code: " + b.s, "Account: " + b.a, "Reference: " + v.no, "",
     `Paid it? Tap "I've paid" in your app and we'll check: ${env.SITE_URL}/app`, "", one ? "Your booking is confirmed once it's paid." : "Each booking is confirmed once its fee is paid.", "", "This is our fee only. You pay your cleaner separately, on the day. If a clean doesn't happen, we refund its fee or move it to another clean, whichever you prefer.", "", "Any questions, just reply. Thanks, Adrian", "",
-    `Invoice ${v.no}, ${dayText(v.sent_on)} ${v.sent_on.slice(0, 4)}`, "Adrian Standage, trading as Changeover Crew", ...(b.addr ? [b.addr] : [])].join("\n");
+    `Billed to: ${v.bill_to}, ${v.bill_addr}`, `Invoice ${v.no}, ${dayText(v.sent_on)} ${v.sent_on.slice(0, 4)}`, "Adrian Standage, trading as Changeover Crew", b.addr, env.FROM_EMAIL].join("\n");
 }
 export async function sendInvoice(env, d) {
   const b = cleanBank(d.bank); if (!b) return json({ error: "Check your bank details: a name, a 6-digit sort code and an 8-digit account number." }, 400);
+  if (!b.addr) return json({ error: "Add your business address first. Customers will see it." }, 400);
   const r = await env.DB.prepare("SELECT i.*,h.email FROM invoices i JOIN users h ON h.id=i.host_id WHERE i.id=?").bind(Number(d.id) || 0).first();
   if (!r) return json({ error: "That host isn't on the app any more. Share the invoice instead." }, 404);
   if (r.k !== d.k || r.status !== "sent") return json({ error: "That invoice has changed since you opened it. Have another look." }, 409);
+  if (!addrOf(r.bill_addr)) return json({ error: NEED }, 400);
   const v = shape(r), now = new Date().toISOString(), old = r.mailed_on || "";
   // Claimed before it goes, so two taps never send two emails. Sending again is fine after a minute.
   const mine = await env.DB.prepare("UPDATE invoices SET mailed_on=? WHERE id=? AND k=? AND COALESCE(mailed_on,'')<?").bind(now, r.id, r.k, new Date(Date.now() - 6e4).toISOString()).run();

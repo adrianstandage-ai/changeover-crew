@@ -21,7 +21,7 @@ test("a host opens the link, says yes once, and everything is booked", async () 
   assert.equal(S.one("SELECT COUNT(*) n FROM contacts WHERE email='priya@example.test'").n, 1); assert.equal(S.one("SELECT job_id j FROM quotes").j, j.id);
   const m = S.mails.slice(-2); assert.match(m[0].body, /You can cancel your agreement/); assert.match(m[1].subject, /Priya Nair said yes: £70/);
   await S.req("/api/admin/app/assign", { cookie: p.admin, body: { job_id: j.id, team_id: p.tid } }); await S.req("/api/app/team/respond", { cookie: p.team, body: { id: j.id, accept: true } });
-  assert.equal((await S.req("/api/admin/invoice", { cookie: p.admin, body: { jobs: [{ id: j.id, price: j.price }] } })).j.invoice.total, 7);
+  assert.equal((await S.req("/api/admin/invoice", { cookie: p.admin, body: { addr: "9 Host Road, Hook", jobs: [{ id: j.id, price: j.price }] } })).j.invoice.total, 7);
 });
 test("when the email to the host can't go, the page and Adrian both hear about it", async () => {
   const S = await app(), p = await pair(S), ok = (await make(S, p)).j.quote.t; assert.equal((await say(S, ok)).j.mailed, true); assert.doesNotMatch(S.mails.at(-1).body, /didn't go/);
