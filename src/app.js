@@ -4,6 +4,7 @@ import { findCleans } from "./find.js";
 import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
 import { crewMe, crewReply, crewMsg, crewAdminData, crewPost, crewPrice } from "./crew.js";
 import { canWork, NEED } from "./rtw.js";
+import { listInvoices, shapeAll, strandedJobs } from "./invoices.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, EXPIRED } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
@@ -201,7 +202,7 @@ export async function erasePerson(env, id) {
       ...["profiles", "team_off", "crew_msgs", "notice_rsp"].map(t => D.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(u.id)), D.prepare("DELETE FROM users WHERE id=?").bind(u.id)
     ]);
   }
-  await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
+  await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), D.prepare("UPDATE invoices SET bill_to='',lines=(SELECT json_group_array(json_remove(l.value,'$.place','$.was.place')) FROM json_each(invoices.lines) l) WHERE contact_id=?").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
 }
 
 /* Every clean a host asks for is made here: once, or on up to 12 days at a time. One row per day, always "requested".
@@ -394,15 +395,15 @@ export async function appAdmin(env, req, url) {
   if (!p.startsWith("/api/admin/app")) return null;
   const body = async () => { try { return await req.json(); } catch { return {}; } };
   if (p === "/api/admin/app") {
-    const D = env.DB, [users, jobs, off, props, money, came] = await D.batch([
+    const D = env.DB, [users, jobs, off, props, money, came, invoices, stranded] = await D.batch([
       D.prepare("SELECT id,email,role,name,lang FROM users WHERE off=0 ORDER BY id"),
       D.prepare("SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? ORDER BY j.date LIMIT 2000").bind(ahead(-60)),
       D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
       D.prepare("SELECT id,user_id,name,address,city,country,checkout_time,notes,last_sync,sync_note,CASE WHEN COALESCE(ical_url,'')='' THEN 0 ELSE 1 END cal FROM properties WHERE gone=0 ORDER BY name LIMIT 2000"),
       D.prepare("SELECT contact_id,kind,amount,at FROM money ORDER BY at DESC,id DESC LIMIT 1000"),
-      cameIn(D)
+      cameIn(D), listInvoices(env), strandedJobs(env)
     ]);
-    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0] });
+    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id) });
   }
   if (p === "/api/admin/app/cleans") return findCleans(env, url);
   if (p === "/api/admin/app/user") {

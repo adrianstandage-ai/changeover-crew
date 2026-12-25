@@ -6,6 +6,7 @@ import { adminHtml } from "./admin.js";
 import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
+import { makeInvoice, changeInvoice } from "./invoices.js";
 import { handleApp, syncAll, appAdmin, profileComplete, erasePerson, mail, SKILLS } from "./app.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -277,6 +278,8 @@ async function route(req, env, url, p) {
       return json({ rows, statuses: STATUSES, ver: version(env) });
     }
     if (p === "/api/admin/rtw" && req.method === "POST") return saveCheck(env, await req.json());
+    if (p === "/api/admin/invoice" && req.method === "POST") return makeInvoice(env, await req.json());
+    if (p === "/api/admin/invoice/set" && req.method === "POST") return changeInvoice(env, await req.json());
     if (p === "/api/admin/save" && req.method === "POST") return savePerson(env, await req.json());
     if (p === "/api/admin/delete") { await erasePerson(env, Number((await req.json()).id) || 0); return json({ ok: true }); }
     if (p === "/api/admin/ledger") { const r = await env.DB.prepare("SELECT * FROM ledger ORDER BY date DESC, id DESC LIMIT 500").all(); return json({ rows: r.results, statuses: LEDGER_STATUSES }); }
