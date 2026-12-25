@@ -99,7 +99,7 @@ export async function tellTeams(env, list) {
     const open = u.lang === "ro" ? "Deschide aplicația: " : u.lang === "it" ? "Apri l'app: " : "Open the app: ";
     const ok = await mail(env, u.email, w(mine[0])[0], mine.map(x => `${w(x)[1]}: ${x.pname}, ${x.date}.${x.kind === "off" && late.has(x.id) ? " " + (STILL[u.lang] || STILL.en) : ""}`).join("\n") + `\n\n${open}${env.SITE_URL}/app`);
     await told(env, mine[0].kind, mine.map(x => ({ job_id: x.job_id || x.id, who: u.id, date: x.date, ok })));
-    alerts.push({ id: u.id, title: w(mine[0])[0], body: mine.length > 1 ? mine.length + " cleans" : `${mine[0].pname}, ${mine[0].date}`, tab: "cal" });
+    alerts.push({ id: u.id, title: w(mine[0])[0], body: mine.length > 1 ? mine.length + ({ ro: " curățenii", it: " pulizie" }[u.lang] || " cleans") : `${mine[0].pname}, ${mine[0].date}`, tab: "cal" });
   }
   await notifyUsers(env, alerts);
 }

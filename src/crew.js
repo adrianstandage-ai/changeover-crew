@@ -37,9 +37,9 @@ export async function crewPost(env, d) {
   const title = clip(d.title, 120), body = clip(d.body, 1500);
   if (!title) return false;
   await env.DB.prepare("INSERT INTO notices(kind,title,body,at) VALUES(?,?,?,?)").bind(kind, title, body, new Date().toISOString()).run();
-  const t = await env.DB.prepare(`SELECT id FROM users WHERE role='team' AND off=0 AND ${TAKEN_ON}`).all();
-  const head = kind === "thanks" ? "A thank-you from Adrian" : kind === "cover" ? "Can you cover? Tap to reply" : "News from the Crew";
-  await notifyUsers(env, t.results.map(u => ({ id: u.id, title: head, body: title, tab: "home" })));
+  const t = await env.DB.prepare(`SELECT id,lang FROM users WHERE role='team' AND off=0 AND ${TAKEN_ON}`).all();
+  const HEAD = { thanks: ["A thank-you from Adrian", "Un mulțumesc de la Adrian"], cover: ["Can you cover? Tap to reply", "Poți lucra? Apasă ca să răspunzi"], notice: ["News from the Crew", "Noutăți de la Crew"] }[kind];
+  await notifyUsers(env, t.results.map(u => ({ id: u.id, title: HEAD[u.lang === "ro" ? 1 : 0], body: title, tab: "home" })));
   return true;
 }
 export async function crewPrice(env, d) {
