@@ -41,7 +41,7 @@ function t(k){return (D[L]&&D[L][k])||D.en[k]||k}
    A test checks nothing is missing. Hosts always get English. */
 function T(s,a,b){var x=L==="ro"&&(window.CC_APP_RO||{})[s]||s;return a===undefined?x:x.replace("%1",function(){return a}).replace("%2",function(){return b})}
 /* "3 cleans". Romanian puts "de" after 19: 20 de curățenii. */
-function N(n,one,lots){return n+" "+(L==="ro"&&n!==1&&(n%100===0||n%100>19)?"de ":"")+T(n===1?one:lots)}
+function N(n,one,lots){return n+" "+(L==="ro"&&n>1&&(n%100===0||n%100>19)?"de ":"")+T(n===1?one:lots)}
 function E(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function I(n){return'<svg class="i" aria-hidden="true"><use href="/icons.svg#'+n+'"/></svg>'}
 function $(id){return document.getElementById(id)}

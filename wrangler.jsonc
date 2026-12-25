@@ -8,6 +8,8 @@
   "r2_buckets": [{ "binding": "BACKUPS" }],
   "observability": { "enabled": true },
   "send_email": [{ "name": "MAIL" }],
+  // The back office tells us which hosts to talk to about a website. Ids and dates only, see websites() in src/app.js.
+  "services": [{ "binding": "WEBSITES", "service": "back-office", "entrypoint": "Websites" }],
   "version_metadata": { "binding": "VER" },
   "triggers": { "crons": ["0 8 * * *", "*/30 * * * *"] },
   // Test copies that Cloudflare builds for pull requests. No database and no email on purpose,

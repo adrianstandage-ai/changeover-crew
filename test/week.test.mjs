@@ -54,3 +54,16 @@ test("Adrian can fill it in for someone, nobody else can, and it goes when they'
   await S.req("/api/admin/week", A({ id, week: NEXT, days: ["tue"] })); assert.deepEqual([(await weeks())[0].days, (await weeks())[0].by], [["tue"], "you"]); assert.equal((await S.req("/api/admin/week", A({ id: 999, week: NEXT, same: true }))).status, 404);
   await S.req("/api/admin/delete", A({ id })); assert.equal(S.one("SELECT COUNT(*) n FROM weeks").n, 0);
 });
+
+test("the app invite is off, then goes once to cleaners who have everything, and gives them their login", async () => {
+  const { S, p, A, person, to, cron } = await start(), at = Date.parse(T + "T10:30:00Z") - (Number(new Date(T + "T10:30:00Z").toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", hour12: false })) - 10) * 36e5, M = "maria@example.test";
+  person("Maria Test", M, { ...FULL, langs: "Romanian" }); person("No Check", "no@example.test", FULL, { rtw: "" }); person("Half Done", "half@example.test", { ...FULL, kit: "" }); person("Was Removed", "gone@example.test"); S.db.exec("INSERT INTO users(email,role,off) VALUES('gone@example.test','team',1)");
+  await cron(at); assert.equal(to(M).length, 0); assert.ok(!S.one("SELECT 1 x FROM users WHERE email='" + M + "'"));
+  await S.req("/api/admin/app/msgs", A({ k: "c_ready", on: true })); await cron(at - 30 * 60e3); assert.equal(to(M).length, 0, "only at half past ten"); await cron(at); await cron(at);
+  assert.equal(to(M).length, 1); assert.match(to(M)[0].subject, /^Maria, ești gata/); for (const e of ["no", "half", "gone"]) assert.equal(to(e + "@example.test").length, 0, e); assert.equal(S.one("SELECT off FROM users WHERE email='gone@example.test'").off, 1);
+  const me = (await S.req("/api/app/me", { cookie: await S.signin(M) })).j; assert.deepEqual([me.user.role, me.user.lang, Object.keys(me.profile.avail)], ["team", "ro", ["mon", "wed", "fri"]]);
+});
+test("Romanian numbers: none and a few stay plain, twenty and up take 'de'", async () => {
+  const js = (await import("node:fs")).readFileSync(new URL("../public/app.js", import.meta.url), "utf8"), f = new Function("L", "T", js.match(/function N\(n,one,lots\)\{.*\}/)[0] + ";return N")("ro", x => x);
+  assert.deepEqual([0, 1, 5, 19, 20, 100, 101].map(n => f(n, "a", "b")), ["0 b", "1 a", "5 b", "19 b", "20 de b", "100 de b", "101 b"]);
+});

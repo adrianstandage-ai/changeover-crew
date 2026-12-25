@@ -56,3 +56,9 @@ test("when the calendar moves a clean, its invoice shows the new day and the mon
   const n = S.one("SELECT COUNT(*) n FROM money").n; S.cals[CAL] = ics([["a", day(1), day(5)], ["b", day(5), day(8)]]); await S.cron();
   const v = S.one("SELECT * FROM invoices"), l = JSON.parse(v.lines); assert.deepEqual(l.map(x => [x.job, x.date, x.fee]), [[a, day(5), 7], [b, day(8), 7]]); assert.equal(v.total, 14); assert.equal(S.one("SELECT COUNT(*) n FROM money").n, n);
 });
+
+test("website reminders come from the back office, and the admin still opens without it", async () => {
+  const S = await app(), admin = await S.admin(), get = async () => (await S.req("/api/admin/app", { cookie: admin })), ok = { crew: 1, due: "2026-12-25", link: "https://back-office.adrianstandage.workers.dev/#c1" };
+  assert.deepEqual((await get()).j.sites, []); S.websites = async () => [ok, { crew: 2, due: "", link: "https://evil.test/" }]; assert.deepEqual((await get()).j.sites, [ok]);
+  for (const bad of [async () => { throw new Error("down"); }, () => new Promise(() => {}), async () => null]) { S.websites = bad; const r = await get(); assert.equal(r.status, 200); assert.deepEqual(r.j.sites, []); }
+});
