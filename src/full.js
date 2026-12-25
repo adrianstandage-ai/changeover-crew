@@ -6,14 +6,29 @@
    On this route the work is our responsibility, so a clean can't be offered until gapsFor() finds nothing missing. */
 import { json, clip } from "./worker.js";
 
-const V = "1", isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || ""), today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+const V = "2", isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || ""), today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const LIVE = "COALESCE(json_extract(l.value,'$.state'),'')=''";
 /* SQL: a customer's route, from the users row `h`. */
 export const ROUTE = "COALESCE((SELECT c.route FROM contacts c WHERE c.kind='host' AND lower(trim(c.email))=h.email AND COALESCE(c.route,'')!='' LIMIT 1),'')";
 /* SQL: a clean's route, from the jobs row `j` and its host `h`. Fixed once it's been offered to a cleaner. */
-export const JOB_ROUTE = `CASE WHEN j.status IN ('offered','accepted','done') THEN COALESCE(j.route,'') ELSE ${ROUTE} END`;
+export const JOB_ROUTE = `CASE WHEN j.status IN ('offered','accepted','done') OR COALESCE(j.late,'')!='' THEN COALESCE(j.route,'') ELSE ${ROUTE} END`;
 /* SQL: the route a clean takes when it's offered. If it's already on an invoice, that one decides. */
 export const FIX_ROUTE = `COALESCE((SELECT COALESCE(i.route,'') FROM invoices i,json_each(i.lines) l WHERE ${LIVE} AND json_extract(l.value,'$.job')=jobs.id LIMIT 1),(SELECT c.route FROM contacts c JOIN users h ON h.id=jobs.host_id WHERE c.kind='host' AND lower(trim(c.email))=h.email AND COALESCE(c.route,'')!='' LIMIT 1),'')`;
+/* Cancelled with less than 48 hours' notice, after a cleaner said yes. The database notices by itself, whichever way it was cancelled. jobs.late:
+   "ask"  = still charged and the cleaner still paid, until Adrian has looked    "keep" = the same, and he has looked
+   "crew" = we cancelled, so the customer gets it back but the cleaner is still paid
+   "off"  = the cleaner found other work, or the customer had an emergency: nobody pays */
+export const CHARGED = "COALESCE(j.late,'') IN ('ask','keep')", OWED = "COALESCE(j.late,'') IN ('ask','keep','crew')";
+const START = "COALESCE(julianday(NEW.date||' '||NULLIF(NEW.checkout_time,'')),julianday(NEW.date||' 09:00'))";
+export const LATE = [
+  `CREATE TRIGGER IF NOT EXISTS late_on AFTER UPDATE OF status ON jobs WHEN NEW.status='cancelled' AND OLD.status='accepted' AND NEW.route='full' AND ${START}-julianday('now')<2 BEGIN UPDATE jobs SET late='ask' WHERE id=NEW.id; END`,
+  "CREATE TRIGGER IF NOT EXISTS late_back AFTER UPDATE OF status ON jobs WHEN OLD.status='cancelled' AND NEW.status<>'cancelled' AND COALESCE(OLD.late,'')<>'' BEGIN UPDATE jobs SET late='' WHERE id=NEW.id; END"
+];
+export async function setLate(env, d) {
+  if (!["keep", "crew", "off"].includes(d.late)) return json({ error: "Pick one first." }, 400);
+  const r = await env.DB.prepare("UPDATE jobs SET late=?,updated_at=? WHERE id=? AND status='cancelled' AND COALESCE(late,'')!='' AND COALESCE(crew_paid,'')=''").bind(d.late, new Date().toISOString(), Number(d.id) || 0).run();
+  return r.meta.changes ? json({ ok: true }) : json({ error: "That clean has changed. Refresh and try again." }, 409);
+}
 export const PAYS = ["", "two", "after"]; // four weeks ahead, two weeks ahead, after each month
 const PAY_LINE = { "": "You pay four weeks ahead. Each invoice is due in 7 days and before the first clean it covers.", two: "You pay two weeks ahead. Each invoice is due in 7 days and before the first clean it covers.", after: "We invoice you after each month. Each invoice is due in 14 days." };
 export const big = n => "£" + Number(n || 0).toLocaleString("en-GB");
@@ -28,7 +43,7 @@ export const customerTerms = (lim, pay) => [
   "Tell us within 48 hours if something isn't right, with photos if you can. We'll come back and put it right at no cost. If we can't, we'll refund a fair part of that clean's price. This doesn't take away your legal rights.",
   `If something is damaged, tell us as soon as you can and keep it for us to see. Our responsibility for damage is limited to ${lim} for any one event. We never limit our responsibility for death or injury caused by carelessness, or for fraud.`,
   "You tell us about hazards, alarms and anything fragile, and provide a safe place to work.",
-  "Cancel a single clean with 48 hours' notice and we'll move it or refund it. Either of us can end the agreement with four weeks' notice. We refund cleans you've paid for that won't happen.",
+  "Cancel a single clean with 48 hours' notice and we'll move it or refund it. With less than 48 hours' notice, that clean is still charged, because your cleaner has kept the time free. If they find other work for that time, or you had to close for an emergency, we'll move it or refund it. If we cancel, you choose: we move it or refund it. Either of us can end the agreement with four weeks' notice. We refund cleans you've paid for that won't happen.",
   "If you want to employ or book our cleaner directly within 6 months of their last clean, talk to us first.",
   "The law of England and Wales applies."
 ];
@@ -43,7 +58,8 @@ export const cleanerTerms = lim => [
   "Report any accident, damage or lost key to us the same day. Don't admit fault or agree money with the customer.",
   "We pay you weekly by bank transfer. Each payment covers cleans finished at least 48 hours earlier. We pay for good work even if the customer pays us late.",
   "You look after your own tax. You deal with us, not the customer, about price and payment.",
-  "Either of us can end this at any time. For jobs you've already accepted, please give 48 hours' notice."
+  "Either of us can end this at any time. For jobs you've already accepted, please give 48 hours' notice.",
+  "If we or the customer cancel a clean with less than 48 hours' notice, we still pay you your price for it, unless you find other work for that time or the customer had to close for an emergency. With 48 hours' notice or more, or if you cancel, there's nothing to pay for that clean."
 ];
 
 /* ---------- our own cover, and whether the route is switched on ---------- */
@@ -137,7 +153,7 @@ export async function crewPaid(env, d) {
   const ids = JSON.stringify((Array.isArray(d.ids) ? d.ids : []).map(Number).filter(Boolean).slice(0, 200)), now = new Date().toISOString();
   const r = d.undo
     ? await env.DB.prepare("UPDATE jobs SET crew_paid='',updated_at=? WHERE id IN (SELECT value FROM json_each(?)) AND COALESCE(crew_paid,'')!='' RETURNING id,price").bind(now, ids).all()
-    : await env.DB.prepare("UPDATE jobs SET crew_paid=?,updated_at=? WHERE id IN (SELECT value FROM json_each(?)) AND status='done' AND route='full' AND price>0 AND COALESCE(crew_paid,'')='' AND COALESCE(hold,'')='' RETURNING id,price").bind(today(), now, ids).all();
+    : await env.DB.prepare("UPDATE jobs SET crew_paid=?,updated_at=? WHERE id IN (SELECT value FROM json_each(?)) AND (status='done' OR (status='cancelled' AND COALESCE(late,'') IN ('ask','keep','crew'))) AND route='full' AND price>0 AND COALESCE(crew_paid,'')='' AND COALESCE(hold,'')='' RETURNING id,price").bind(today(), now, ids).all();
   return r.results.length ? json({ ok: true, total: Math.round(r.results.reduce((t, x) => t + (x.price || 0), 0) * 100) / 100 }) : json({ error: "Nothing changed. Refresh and have another look." }, 409);
 }
 /* The customer reported a problem: the cleaner's money waits until it's put right. */

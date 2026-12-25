@@ -89,3 +89,25 @@ test("a customer who pays after the cleans is booked straight away", async () =>
 test("only Adrian can change any of this", async () => {
   const S = await app(), p = await pair(S); for (const x of ["route", "cover", "ins", "crewpaid", "hold"]) for (const cookie of [p.host, p.team, undefined]) assert.equal((await S.req("/api/admin/" + x, { cookie, body: { id: p.cid } })).status, 401);
 });
+test("a late cancel is still charged and the cleaner still paid, unless Adrian says otherwise", async () => {
+  const soon = day(1), S = await app(), p = await pair(S), { id, host } = await booked(S, p, { day: soon }); let v = (await bill(S, p, id)).j.invoice; v = await act(S, p, v, "paid");
+  const job = () => S.one("SELECT late,status,crew_paid c FROM jobs WHERE id=?", id), fee = () => S.one("SELECT fee_paid f FROM contacts WHERE email='lena@example.test'").f, n = S.mails.length;
+  assert.equal((await S.req("/api/app/job/cancel", { cookie: host, body: { id } })).status, 200); assert.equal(job().late, "ask");
+  const sent = S.mails.slice(n).map(m => m.body).join("\n"); assert.match(sent, /still pay you for this one/); assert.match(sent, /still charged and you still pay the cleaner/);
+  let d = await all(S, p); assert.deepEqual(d.stranded, []); assert.ok(d.jobs.some(j => j.id === id && j.rt === "full"));
+  assert.equal((await me(S, host)).invoices.list[0].lines[0].gone, false);
+  const c = await me(S, p.team); assert.ok(!c.jobs.some(j => j.id === id)); assert.equal(c.late[0].price, 52.5); assert.ok(!/17\.5|address/.test(JSON.stringify(c.late)));
+  // We cancelled: the customer gets it back, the cleaner is still paid.
+  assert.equal((await adm(S, p, "late", { id, late: "crew" })).status, 200); d = await all(S, p); assert.deepEqual(d.stranded, [id]);
+  assert.equal((await adm(S, p, "late", { id, late: "keep" })).status, 200); assert.equal(fee(), 17.5);
+  await act(S, p, v, "refund", { job: id }); assert.equal(job().late, "crew", "a refund never takes the cleaner's money away"); assert.equal(fee(), 0);
+  assert.equal((await adm(S, p, "crewpaid", { ids: [id] })).j.total, 52.5); assert.equal((await adm(S, p, "late", { id, late: "off" })).status, 409);
+});
+test("48 hours' notice, or an emergency, and nobody pays", async () => {
+  const S = await app(), p = await pair(S), { id, host } = await booked(S, p); await bill(S, p, id);
+  await S.req("/api/app/job/cancel", { cookie: host, body: { id } }); assert.ok(!S.one("SELECT late l FROM jobs WHERE id=?", id).l); assert.deepEqual((await all(S, p)).stranded, [id]);
+  assert.equal((await adm(S, p, "late", { id, late: "keep" })).status, 409); assert.equal((await adm(S, p, "crewpaid", { ids: [id] })).status, 409);
+  const B = await app(), q = await pair(B), b = await booked(B, q, { day: day(1) }); await B.req("/api/app/job/cancel", { cookie: b.host, body: { id: b.id } });
+  assert.equal((await bill(B, q, b.id)).status, 200, "a late cancel can still go on the month's invoice");
+  await adm(B, q, "late", { id: b.id, late: "off" }); assert.deepEqual((await all(B, q)).stranded, [b.id]); assert.equal((await me(B, q.team)).late.length, 0); assert.equal((await adm(B, q, "crewpaid", { ids: [b.id] })).status, 409);
+});

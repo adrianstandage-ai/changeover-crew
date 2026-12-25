@@ -10,7 +10,7 @@ import { evening, round } from "./news.js";
 import { areaPage, sitemap } from "./areapage.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
 import { quoteApi, quoteHtml, quoteOff, saveQuote } from "./quotes.js";
-import { saveCover, saveIns, saveRoute, crewPaid, holdJob } from "./full.js";
+import { saveCover, saveIns, saveRoute, crewPaid, holdJob, setLate } from "./full.js";
 import { makeInvoice, changeInvoice, sendInvoice, feeFor } from "./invoices.js";
 import { handleApp, syncAll, appAdmin, profileComplete, erasePerson, mail, SKILLS } from "./app.js";
 
@@ -314,6 +314,7 @@ async function route(req, env, url, p) {
     if (p === "/api/admin/cover" && req.method === "POST") return saveCover(env, await req.json());
     if (p === "/api/admin/ins" && req.method === "POST") return saveIns(env, await req.json());
     if (p === "/api/admin/crewpaid" && req.method === "POST") return crewPaid(env, await req.json());
+    if (p === "/api/admin/late" && req.method === "POST") return setLate(env, await req.json());
     if (p === "/api/admin/hold" && req.method === "POST") return holdJob(env, await req.json());
     if (p === "/api/admin/quote" && req.method === "POST") return saveQuote(env, await req.json(), feeFor);
     if (p === "/api/admin/quote/off" && req.method === "POST") return quoteOff(env, await req.json());

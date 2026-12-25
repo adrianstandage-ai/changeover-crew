@@ -10,7 +10,7 @@
 import { json, hex } from "./worker.js";
 import { mail } from "./app.js";
 import { notifyUser } from "./push.js";
-import { JOB_ROUTE } from "./full.js";
+import { JOB_ROUTE, CHARGED } from "./full.js";
 
 const FEE = 10, LEAST = 3, MOST = 31; // percent, pounds, cleans on one invoice
 export const numberOf = id => "CC-" + (1000 + id);
@@ -27,11 +27,11 @@ const asks = (r, x) => (r.route === "full" ? p2(x.price + x.fee) : x.fee); // wh
 const sum = (r, l) => p2(l.filter(x => !x.state).reduce((t, x) => t + asks(r, x), 0));
 const shape = r => { const lines = JSON.parse(r.lines || "[]"); return { ...r, route: r.route || "", due: r.due || "", lines, share: share(lines), no: numberOf(r.id) }; };
 const today = () => new Date().toISOString().slice(0, 10);
-const JOB = `SELECT j.id,j.host_id,j.date,j.status,p.id prop,p.name place,h.email,h.name,${JOB_ROUTE} rt FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.id IN `;
+const JOB = `SELECT j.id,j.host_id,j.date,j.status,${CHARGED} late,p.id prop,p.name place,h.email,h.name,${JOB_ROUTE} rt FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.id IN `;
 
 export const listInvoices = env => env.DB.prepare("SELECT * FROM invoices ORDER BY id DESC LIMIT 500");
 /* Cleans that were cancelled while still on an invoice: refund, move or take off. */
-export const strandedJobs = env => env.DB.prepare(`SELECT DISTINCT j.id FROM invoices i,json_each(i.lines) l JOIN jobs j ON j.id=json_extract(l.value,'$.job') WHERE ${LIVE} AND j.status='cancelled'`);
+export const strandedJobs = env => env.DB.prepare(`SELECT DISTINCT j.id FROM invoices i,json_each(i.lines) l JOIN jobs j ON j.id=json_extract(l.value,'$.job') WHERE ${LIVE} AND j.status='cancelled' AND NOT ${CHARGED}`);
 export const shapeAll = rows => rows.map(shape);
 
 /* GOV.UK says an invoice must show the customer's name and address, and a sole trader using a business name must give an address for legal documents. */
@@ -44,7 +44,7 @@ export async function makeInvoice(env, d) {
   const jobs = (await env.DB.prepare(`${JOB}(${ids.map(() => "?")}) ORDER BY j.date,j.id`).bind(...ids).all()).results;
   if (jobs.length !== ids.length) return json({ error: "One of those cleans is gone. Refresh and try again." }, 400);
   if (jobs.some(j => j.host_id !== jobs[0].host_id)) return json({ error: "Those cleans are for different hosts." }, 400);
-  if (jobs.some(j => !["accepted", "done"].includes(j.status))) return json({ error: "A cleaner has to say yes first." }, 400);
+  if (jobs.some(j => !["accepted", "done"].includes(j.status) && !(j.status === "cancelled" && j.late))) return json({ error: "A cleaner has to say yes first." }, 400);
   if (jobs.some(j => j.rt !== jobs[0].rt)) return json({ error: "Those cleans are charged in different ways. Make one invoice for each kind." }, 400);
   const route = jobs[0].rt, full = route === "full"; if (full) d.free = false;
   const addr = addrOf(d.addr); if (!d.free && !addr) return json({ error: NEED, at: "addr" }, 400);
@@ -100,10 +100,13 @@ export async function changeInvoice(env, d) {
     free = to.id; Object.assign(line, { was: { job: line.job, date: line.date, place: line.place }, job: to.id, prop: to.prop, date: to.date, place: to.place, on });
   } else return json({ error: "That can't be done to this invoice now." }, 400);
   if (!lines.some(l => !l.state)) status = paid ? "refunded" : "cancelled";
+  // Taking a late-cancelled clean off the bill is between us and the customer. The cleaner is still paid, unless Adrian says otherwise on the clean itself.
+  const was = JSON.parse(row.lines).filter(l => !l.state).map(l => l.job).filter(id => !lines.some(l => !l.state && l.job === id));
   const k = hex(12), now = new Date().toISOString();
   const [r] = await env.DB.batch([
     env.DB.prepare(`UPDATE invoices SET status=?,told_on=${d.do === "notyet" || d.do === "unpaid" ? "NULL" : "told_on"},paid_on=?,total=?,lines=?,k=?,updated_at=? WHERE id=? AND k=?${free ? ` AND NOT ${taken(1)}` : ""} RETURNING *`).bind(status, paid_on ?? null, sum(row, lines), JSON.stringify(lines), k, now, row.id, row.k, ...(free ? [free] : [])),
     env.DB.prepare("UPDATE contacts SET fee_due=ROUND(COALESCE(fee_due,0)+?,2),fee_paid=ROUND(COALESCE(fee_paid,0)+?,2),updated_at=? WHERE id=? AND (?!=0 OR ?!=0) AND EXISTS(SELECT 1 FROM invoices WHERE id=? AND k=?)").bind(due, got, now, row.contact_id, due, got, row.id, k),
+    ...(row.route === "full" && was.length ? [env.DB.prepare("UPDATE jobs SET late='crew' WHERE id IN (SELECT value FROM json_each(?)) AND late IN ('ask','keep') AND EXISTS(SELECT 1 FROM invoices WHERE id=? AND k=?)").bind(JSON.stringify(was), row.id, k)] : []),
     ...(free && line.price > 0 ? [env.DB.prepare("UPDATE jobs SET price=COALESCE(price,?) WHERE id=? AND EXISTS(SELECT 1 FROM invoices WHERE id=? AND k=?)").bind(line.price, free, row.id, k)] : [])
   ]);
   if (r.results[0]) return json({ ok: true, invoice: shape(r.results[0]) });
@@ -157,7 +160,7 @@ export async function sendInvoice(env, d) {
 export async function hostInvoices(env, uid) {
   const l = (await env.DB.prepare("SELECT id,status,total,lines,sent_on,paid_on,mailed_on,told_on,route,due FROM invoices WHERE host_id=? AND status IN ('sent','paid','refunded') ORDER BY id DESC LIMIT 60").bind(uid).all()).results.map(shape);
   // A clean cancelled after we billed it: they mustn't pay for it while Adrian sorts it out.
-  const gone = new Set((await env.DB.prepare("SELECT id FROM jobs WHERE host_id=? AND status='cancelled'").bind(uid).all()).results.map(j => j.id)), off = x => !x.state && gone.has(x.job);
+  const gone = new Set((await env.DB.prepare("SELECT id FROM jobs j WHERE host_id=? AND status='cancelled' AND NOT " + CHARGED).bind(uid).all()).results.map(j => j.id)), off = x => !x.state && gone.has(x.job);
   const pay = l.some(v => v.status === "sent" && v.mailed_on) ? await bankOf(env) : null;
   return { list: l.map(v => ({ id: v.id, no: v.no, status: v.status, total: v.total, sent_on: v.sent_on, paid_on: v.paid_on, told: !!v.told_on, open: !!v.mailed_on, full: v.route === "full", due: v.due, lines: v.lines.filter(x => x.state !== "off").map(x => ({ date: x.date, place: x.place, fee: asks(v, x), back: x.state === "refunded", gone: off(x) })) })), pay: pay && { n: pay.n, s: pay.s, a: pay.a, link: pay.link } };
 }
