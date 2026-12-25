@@ -148,3 +148,4 @@
 .plb .ac{margin:2px 0 12px}
 .plb .whyl+.ac{margin-top:12px}.pln .whyl{margin-top:0}button.bxk.sure{background:var(--ink);border-color:var(--ink);color:#fff}
 .asks summary>span{flex:1;min-width:0}.asks summary small{display:block;font:400 16px/1.35 Figtree,sans-serif;color:var(--soft);margin-top:2px}
+.cert{display:block;margin:0 0 18px;border-radius:16px;overflow:hidden;border:1px solid var(--line,#e6dccb);text-decoration:none;color:inherit;background:#fff}.cert img{display:block;width:100%;max-height:300px;object-fit:contain;background:#f6f0e5}.cert span{display:flex;align-items:center;gap:8px;padding:14px 16px;font-weight:700}

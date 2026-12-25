@@ -12,9 +12,11 @@ const full = v => v !== "" && v !== null && v !== undefined && !(typeof v === "o
 /* An hourly rate counts wherever they wrote it, like "£15 an hour" in the notes box. Same rule as hourly() in public/admin.js. */
 const perHour = p => /\d/.test(String(p.hourly || "")) || [p.rate, p.rate1, p.rate2].some(r => /\d(?:\.\d+)?\s*(?:p\/?h|\/\s*h(?:r|our)?|h(?:r|our)?|(?:an|per) hour)\b/i.test(String(r || "")));
 const refs = p => (p.r1n && p.r1p ? 1 : 0) + (p.r2n && p.r2p ? 1 : 0);
-/* c = the person (contacts), p = their answers. "insp" = they say they're insured and we haven't seen the certificate. */
+/* c = the person (contacts), p = their answers. "insp" = they say they're insured and we haven't seen the certificate.
+   c.cert = one they've sent that Adrian hasn't looked at yet: nothing more to ask them, but they can't work until he has (see `seen`). */
+export const insSeen = c => { const i = parse(c.ins); return i.until ? i.until >= plusDays(0) : c.chk_ins === "verified"; };
 export function needsOf(c, p) {
-  const o = [], i = parse(c.ins), seen = i.until ? i.until >= plusDays(0) : c.chk_ins === "verified";
+  const o = [], seen = insSeen(c) || c.cert;
   if (!String(c.email || "").trim()) o.push("email");
   if (!seen) o.push(p.ins === "yes" ? "insp" : "ins");
   if (!p.rate1 || !p.rate2) o.push("price");
@@ -31,11 +33,11 @@ const ASK = {
 };
 const TEXT = {
   en: x => [`${x.to}ere's what we need before your first job`, `Hi${x.hi},\n\nThanks for joining Changeover Crew. Before we can give you a job, we still need:\n\n${x.list}\n\nIt takes about two minutes. Tap here and fill in what's missing:\n${x.link}`,
-    x.wa ? "Please send the photo of your insurance certificate here." : "Please reply to this email with the photo of your insurance certificate.",
+    x.wa ? "You can add the photo of your insurance certificate on that page too, or send it here." : "You can add the photo of your insurance certificate on that page too, or reply to this email with it.",
     "We also have to check your right to work before your first job. It's the law and we do it for everyone. Adrian will arrange it with you, so please don't send any ID yet.",
     `We're just starting out, so we can't promise how much work there'll be. But we can only offer jobs to people who have given us all of this.\n\nAlready sent something? Thank you, just ignore that part.${x.wa ? "" : " Changed your mind? Reply and tell us, and we won't write again."}\n\nThanks,\nAdrian\nChangeover Crew`],
   ro: x => [`${x.hi ? x.first + ", i" : "I"}ată ce ne trebuie înainte de prima ta lucrare`, `Bună${x.hi},\n\nMulțumim că te-ai înscris la Changeover Crew. Înainte să îți putem da o lucrare, mai trebuie să ne trimiți sau să ne spui:\n\n${x.list}\n\nDurează cam două minute. Apasă aici și completează ce lipsește:\n${x.link}`,
-    x.wa ? "Te rugăm să trimiți aici poza cu certificatul de asigurare." : "Te rugăm să răspunzi la acest email cu poza certificatului de asigurare.",
+    x.wa ? "Poți adăuga poza cu certificatul de asigurare tot pe pagina aceea sau o poți trimite aici." : "Poți adăuga poza cu certificatul de asigurare tot pe pagina aceea sau o poți trimite ca răspuns la acest email.",
     "Trebuie să verificăm și dacă ai dreptul de a munci în UK înainte de prima lucrare. Așa cere legea și facem asta pentru toată lumea. Adrian va stabili detaliile cu tine, așa că te rugăm să nu trimiți încă niciun act.",
     `Suntem la început, așa că nu putem promite câte lucrări vor fi. Dar putem oferi lucrări doar celor care ne-au dat toate aceste informații.\n\nAi trimis deja ceva? Mulțumim, ignoră partea aceea.${x.wa ? "" : " Te-ai răzgândit? Răspunde-ne și nu îți mai scriem."}\n\nMulțumim,\nAdrian\nChangeover Crew`]
 };
@@ -47,18 +49,19 @@ export function letterFor(x, lang = "en", wa = false) {
 export const SAMPLE_ASK = { first: "Maria", need: ["insp", "hourly", "kit", "refs"], refs: 0, link: "https://changeovercrew.co.uk/finish?c=example" };
 
 export const PEOPLE = `SELECT c.id,c.name,c.email,c.phone,c.kit,c.hourly,c.chk_ins,c.chk_ref,c.ins,c.rtw,c.rtw_date,c.rtw_how,c.rtw_until,c.created_at,(SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd,u.id uid,u.lang,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) ud,
-  (SELECT COUNT(*) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked,(SELECT MAX(at) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked_on
+  (SELECT COUNT(*) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked,(SELECT MAX(at) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked_on,
+  (SELECT id FROM docs WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) doc,(SELECT at FROM docs WHERE contact_id=c.id AND seen='' ORDER BY id DESC LIMIT 1) cert
   FROM contacts c LEFT JOIN users u ON u.role='team' AND u.off=0 AND u.email=lower(trim(c.email)) WHERE c.kind='cleaner' AND c.status!='lost'`;
-const key = async (env, id) => (await sign(env, "fin" + id)).slice(0, 24);
+export const linkKey = async (env, id) => (await sign(env, "fin" + id)).slice(0, 24);
 /* Someone on the app keeps their answers there, so those win over what they first wrote on the join form. */
 export async function whole(env, c) {
   const p = parse(c.pd), ud = parse(c.ud); for (const k in ud) if (full(ud[k])) p[k] = ud[k];
   const lang = c.lang === "ro" || (!c.lang && /rom[aâ]n/i.test(p.langs || "") && !/engl/i.test(p.langs || "")) ? "ro" : "en";
-  return { ...c, p, lang, first: firstName(c.name || p.name || ""), need: needsOf(c, p), refs: refs(p), link: `${env.SITE_URL}/finish?c=${c.id}-${await key(env, c.id)}` };
+  return { ...c, p, lang, first: firstName(c.name || p.name || ""), need: needsOf(c, p), seen: insSeen(c), refs: refs(p), link: `${env.SITE_URL}/finish?c=${c.id}-${await linkKey(env, c.id)}` };
 }
 /* For the admin: what's missing for everyone, and the message ready to send. By contact id. */
 export async function needList(env) {
-  const o = {}, off = (await env.DB.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(plusDays(0)).all()).results; for (const c of (await env.DB.prepare(PEOPLE + " ORDER BY c.id DESC LIMIT 500").all()).results) { const x = await whole(env, c); o[c.id] = { need: x.need, insq: x.p.insq || "", asked: x.asked, asked_on: x.asked_on || "", wk: await weekAsk(env, x, off.filter(d => d.user_id === x.uid).map(d => d.date)), ...(x.need.length ? { mail: letterFor(x, x.lang), wa: letterFor(x, x.lang, true).text } : {}) }; }
+  const o = {}, off = (await env.DB.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(plusDays(0)).all()).results; for (const c of (await env.DB.prepare(PEOPLE + " ORDER BY c.id DESC LIMIT 500").all()).results) { const x = await whole(env, c); o[c.id] = { need: x.need, doc: x.doc || 0, cert: x.cert || "", link: x.link, insq: x.p.insq || "", asked: x.asked, asked_on: x.asked_on || "", wk: await weekAsk(env, x, off.filter(d => d.user_id === x.uid).map(d => d.date)), ...(x.need.length ? { mail: letterFor(x, x.lang), wa: letterFor(x, x.lang, true).text } : {}) }; }
   return o;
 }
 /* Claimed in the sent list first, so two runs or a double tap can't email someone twice. */
@@ -94,7 +97,7 @@ export async function askNow(env, d) {
 export async function finishApi(env, req, url) {
   if (await limited(env, req, "finish", 40, 600e3)) return json({ error: "Too many tries. Please wait a few minutes." }, 429);
   const [id, sig] = (url.searchParams.get("c") || "").split("-");
-  if (!/^\d+$/.test(id) || !same(sig || "", await key(env, id))) return json({ error: "Please ask Adrian for a new link." }, 400);
+  if (!/^\d+$/.test(id) || !same(sig || "", await linkKey(env, id))) return json({ error: "Please ask Adrian for a new link." }, 400);
   const x = await one(env, Number(id)); if (!x) return json({ error: "Please ask Adrian for a new link." }, 400);
   const show = y => ({ ok: true, first: y.first, lang: y.lang, need: y.need, refs: y.refs, told: !!y.p.insq, r1: !y.p.rate1, r2: !y.p.rate2 });
   if (req.method !== "POST") return json(show(x));
@@ -115,6 +118,7 @@ export async function finishApi(env, req, url) {
     const free = [["r1n", "r1p"], ["r2n", "r2p"]].filter(([a, z]) => !(x.p[a] && x.p[z]));
     for (const r of b.refs.slice(0, free.length)) { const a = clip(r && r.n, 80), z = clip(r && r.p, 40); if (!a && !z) continue; if (!a || z.replace(/\D/g, "").length < 10) return json({ error: "Please give a name and a full phone number for each person." }, 400); const [k, q] = free.shift(); n[k] = a; n[q] = z; said.push(`Reference: ${a}, ${z}`); }
   }
+  if (!said.length && b.doc) return json(show(x)); // they only sent the certificate, which is already here
   if (!said.length) return json({ error: "Nothing filled in yet." }, 400);
   const now = new Date().toISOString(), js = JSON.stringify(n), D = env.DB;
   await D.batch([

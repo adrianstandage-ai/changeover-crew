@@ -31,7 +31,7 @@ test("no English is written straight into a cleaner's screen", () => {
   const loose = [...src.matchAll(/>([^<>'"+]*[a-z]{3}[^<>'"+]*)</g)].map(m => m[1].trim()).filter(w => /^[A-Z][a-z]/.test(w)); assert.deepEqual(loose, []);
 });
 test("every error a cleaner can get back has a Romanian one", () => {
-  const s = read("src/app.js"), team = s.slice(s.indexOf('if (p === "/api/app/team/respond")'), s.indexOf("/* ---------- admin side")), login = s.slice(s.indexOf('if (p === "/api/app/login"'), s.indexOf('if (p === "/app/verify")'));
+  const s = read("src/app.js"), team = s.slice(s.indexOf("export async function answer("), s.indexOf("/* ---------- public app API")) + s.slice(s.indexOf('if (p === "/api/app/team/respond")'), s.indexOf("/* ---------- admin side")) + read("src/docs.js").split("/* The admin opens one")[0].replace(/`[^`]*`/g, ""), login = s.slice(s.indexOf('if (p === "/api/app/login"'), s.indexOf('if (p === "/app/verify")'));
   const errs = [...(team + login).matchAll(/"([A-Z][^"]{8,}[.])"/g)].map(m => m[1]).filter(e => !/^(We need to do a quick right to work|Avem nevoie|Prima dobbiamo)/.test(e)); assert.ok(errs.length > 8);
   assert.deepEqual(errs.filter(e => !Object.hasOwn(RO, e)), []);
 });
