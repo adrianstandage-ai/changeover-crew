@@ -462,13 +462,21 @@ export async function handleApp(env, req, url) {
   return json({ error: "not found" }, 404);
 }
 
+/* Hosts the back office thinks could use a website: [{crew: contacts.id, due, link}]. If it's slow or down, the admin just goes without. */
+const OFFICE = "https://back-office.adrianstandage.workers.dev/";
+async function websites(env) {
+  if (!env.WEBSITES) return [];
+  let t; try { const l = await Promise.race([env.WEBSITES.todo(), new Promise((_, no) => { t = setTimeout(() => no(new Error("slow")), 2000); })]); return l.filter(x => Number.isInteger(x.crew) && String(x.link).startsWith(OFFICE)).slice(0, 20).map(x => ({ crew: x.crew, due: String(x.due), link: x.link })); }
+  catch (e) { console.error("Back office not reached:", e && e.message); return []; } finally { clearTimeout(t); }
+}
+
 /* ---------- admin side (already authenticated by worker.js) ---------- */
 export async function appAdmin(env, req, url) {
   const p = url.pathname;
   if (!p.startsWith("/api/admin/app")) return null;
   const body = async () => { try { return await req.json(); } catch { return {}; } };
   if (p === "/api/admin/app") {
-    const D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, quotes, news, cover, sent, todos, weeks, weekOn] = await D.batch([
+    const sites = websites(env), D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, quotes, news, cover, sent, todos, weeks, weekOn] = await D.batch([
       D.prepare("SELECT id,email,role,name,lang,terms,terms_on,fterms,fterms_on,sterms,sterms_on FROM users WHERE off=0 ORDER BY id"),
       D.prepare(`SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname, ${JOB_ROUTE} rt FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? OR (j.route='full' AND (j.status='done' OR ${OWED}) AND COALESCE(j.crew_paid,'')='') ORDER BY j.date LIMIT 2000`).bind(ahead(-60)),
       D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
@@ -481,7 +489,7 @@ export async function appAdmin(env, req, url) {
       D.prepare("SELECT contact_id id,week,days,same,by,at FROM weeks WHERE week>=? LIMIT 2000").bind(monday(london())), D.prepare("SELECT json_extract(v,'$.c_week') v FROM settings WHERE k='msgs'")
     ]);
     const cv = coverRow(cover), lim = cv.lim ? big(cv.lim) : "£ (your insurance limit goes here)", soon = jobs.results.filter(j => j.rt === "full" && j.date >= today() && ["requested", "offered", "accepted"].includes(j.status)).slice(0, 300);
-    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results, sent: sent.results[0], todos: todos.results, weekOn: !!weekOn.results[0]?.v, weeks: weeks.results.map(w => ({ ...w, days: JSON.parse(w.days) })),
+    return json({ users: users.results, jobs: jobs.results, off: off.results, props: props.results, money: money.results, came: came.results[0], cameBy: each.results, areas: areas.results, invoices: shapeAll(invoices.results), stranded: stranded.results.map(j => j.id), quotes: quotes.results, news: news.results, sent: sent.results[0], todos: todos.results, sites: await sites, weekOn: !!weekOn.results[0]?.v, weeks: weeks.results.map(w => ({ ...w, days: JSON.parse(w.days) })),
       cover: { ...cv, ready: isOn(cv), v: agreed(cv) }, gaps: await gapsFor(env, soon), plan: await planFor(env), full: { customer: customerTerms(lim, ""), cleaner: cleanerTerms(lim) } });
   }
   { const r = await areaAdmin(env, p, body); if (r) return r; }

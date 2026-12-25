@@ -6,6 +6,7 @@ import { notifyUsers } from "./push.js";
 import { mail } from "./app.js";
 import { letterFor, SAMPLE_ASK } from "./need.js";
 import { weekLetter, sampleWeek } from "./week.js";
+import { readyLetter, sampleReady } from "./ready.js";
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const on = (name, when, kind, who = "NEW.team_id", note = "''") => `CREATE TRIGGER IF NOT EXISTS news_${name} AFTER ${when} BEGIN INSERT INTO news(job_id,at,kind,who,note,day) VALUES(NEW.id,${NOW},'${kind}',${who},${note},NEW.date); END`;
@@ -26,6 +27,7 @@ const app = "https://changeovercrew.co.uk/app";
 const day = (d, l = "en") => new Date(d + "T12:00:00Z").toLocaleDateString({ ro: "ro-RO", it: "it-IT" }[l] || "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 export const MSGS = {
   c_need: { to: "team", name: "What we still need from you", when: "The morning after they join, and once more a week later. Only if something's missing", whole: letterFor, sample: () => SAMPLE_ASK },
+  c_ready: { to: "team", name: "You're ready, here's the app", when: "The morning after nothing's missing and you've checked their right to work. It gives them their app login too", whole: readyLetter, sample: sampleReady },
   c_week: { to: "team", name: "Same days next week?", when: "Thursday at 11am. Only to cleaners who are ready to work and haven't answered yet", whole: weekLetter, sample: sampleWeek },
   h_booked: { to: "host", name: "We've got your booking", when: "Straight after a host books",
     en: j => [`We've got your booking: ${j.pname}`, `Thanks, your clean at ${j.pname} on ${day(j.date)}${j.more ? ` and ${j.more} more` : ""} is in.\n\nWe're finding your cleaner now. We'll tell you as soon as one says yes.`] },

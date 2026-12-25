@@ -185,6 +185,7 @@ function needs(){var out=[],T=today();
  PP.forEach(function(x){if(x.status==="new")add(2,x.kind==="host"?"house":"user-round",x.kind==="host"?"":"gn",x.key,E(x.name),"New "+(x.kind==="host"?"host":"cleaner")+(where(x)?" in "+E(where(x)):"")+", "+E(ago(x.c.created_at)),talk(x,hello(x))+'<button class="b2 l" data-a="replied" data-k="'+x.key+'">'+I("check")+'Replied</button>');
   else if(due(x))add(2.5,"bell","am",x.key,E(x.name),"Follow up, due "+E(near(x.c.follow_up)),talk(x,hello(x))+'<button class="b2 l" data-a="fudone" data-k="'+x.key+'">'+I("check")+'Done</button>')});
  cleaners().forEach(function(x){if(x.u&&!x.info.complete&&x.status!=="lost")add(5,"smartphone","",x.key,E(x.name),"Hasn't finished their app profile, so can't accept cleans",talk(x,"Hi "+first(x.name)+", "+PROF,"Remind them"))});
+ DATA.app.sites.forEach(function(s){var x=find("c"+s.crew);if(x&&x.status!=="lost")add(6,"smartphone","gn",x.key,"Have you looked at "+E((x.c.business||"").trim()||x.name)+"'s website?","They know you now, so it's a good time to ask. Tick it off in the back office",'<a class="b2 g" target="_blank" rel="noopener" href="'+E(s.link)+'">Open it'+I("arrow-right")+'</a>')});
  rtwNeeds(add);fullNeeds(add);invNeeds(add);qNeeds(add);
  return out.sort(function(a,b){return a.r-b.r})}
 /* ---------- planning ahead: the steps come from the server (src/plan.js), so the emails say the same ---------- */
@@ -307,7 +308,7 @@ function detail(x){var c=x.c,p=x.p,m=missing(x),YN={yes:"Yes",no:"No",soon:"Soon
  if(c&&!x.u&&x.email&&x.status!=="lost")h+='<button class="b2 l w" data-a="onapp" data-k="'+x.key+'" style="margin-top:10px">'+I("smartphone")+'Put them on the app</button>';
  if(c){h+='<div class="bx"><h3>Where are you with them?</h3>'+radios("d_st",x.status,Object.keys(ST).map(function(k){return[k,ST[k]]}),"st5","status")+'</div>'
   +'<div class="bx"><h3>Remind me'+(c.follow_up?': '+E(fmt(c.follow_up)):"")+'</h3><div class="chs st5">'+[["1","Tomorrow"],["3","3 days"],["7","A week"]].map(function(o){return'<label class="ch"><input type="radio" name="d_fu" data-c="follow" value="'+o[0]+'"'+(c.follow_up===plus(Number(o[0]))?" checked":"")+'><span>'+o[1]+'</span></label>'}).join("")+(c.follow_up?'<button class="lk" data-a="nofu">'+I("x")+'Clear</button>':"")+'</div></div>'}
- if(c&&x.kind==="host"&&x.status!=="lost")h+=wayBox(x);
+ if(c&&x.kind==="host"&&x.status!=="lost")h+=wayBox(x)+'<a class="b2 l w" target="_blank" rel="noopener" style="margin-bottom:12px" href="https://back-office.adrianstandage.workers.dev/#c'+c.id+'">'+I("smartphone")+'Could they use a website?</a>';
  if(x.kind==="cleaner"&&x.status!=="lost")h+=rtwBox(x)+(c?insBox(x):"");
  if(c&&x.kind==="cleaner")h+='<div class="bx"><h3>Set their hourly rate</h3>'+kv([["They wrote",p.rate]])+'<div class="prc" style="padding-bottom:0"><div><b>An hour</b><small>Type it in when they tell you</small></div>'+hrBox(x,"d_hr")+'</div></div>';
  if(!c)h+='<div class="bx">They have the app but aren\'t on your people list yet.<div class="ac"><button class="b2" data-a="adopt">'+I("user-plus")+'Add to my list</button></div></div>';
