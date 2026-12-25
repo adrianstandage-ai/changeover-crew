@@ -9,7 +9,7 @@ import { canWork, NEED } from "./rtw.js";
 import { listQuotes, TERMS } from "./quotes.js";
 import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
 import { FIX_ROUTE, JOB_ROUTE, ROUTE, agreed, cleanerTerms, customerTerms, big, coverOf, coverQuery, coverRow, gapsFor, isOn } from "./full.js";
-import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, EXPIRED } from "./worker.js";
+import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, stay } from "./worker.js";
 
 const LANGS = ["en", "ro", "it"];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -65,7 +65,9 @@ async function user(env, req) {
   const u = await env.DB.prepare("SELECT * FROM users WHERE id=? AND off=0").bind(Number(uid)).first();
   return u && same(sig || "", await userSig(env, u, exp)) ? u : null;
 }
-async function session(env, u) { const exp = Date.now() + 60 * 864e5; return `cc_u=${u.id}.${exp}.${await userSig(env, u, exp)}; Path=/; Max-Age=${60 * 86400}; HttpOnly; Secure; SameSite=Lax`; }
+/* A login lasts 60 days, and starts again each day the app is opened. */
+const STAY = 60 * 864e5;
+async function session(env, u) { const exp = Date.now() + STAY; return `cc_u=${u.id}.${exp}.${await userSig(env, u, exp)}; Path=/; Max-Age=${STAY / 1000}; HttpOnly; Secure; SameSite=Lax`; }
 /* Uses up every waiting login for this person, so an old email can't be used later. */
 async function signedIn(env, email) {
   await env.DB.prepare("DELETE FROM app_tokens WHERE email=?").bind(email).run();
@@ -249,6 +251,30 @@ async function meetings(env, where, uid) {
   return new Map(r.results.map(x => { const fee = { sent: "due", paid: "paid", free: "free" }[x.inv] || "", full = x.rt === "full"; return [x.id, { ...x, fee: full && x.pay_when === "after" && fee !== "paid" ? "later" : fee, met: !full && Number(x.terms) >= SHARES && (fee === "paid" || fee === "free") }]; }));
 }
 
+/* Everything the app shows one person. */
+async function me(env, u) {
+  if (u.role === "team") {
+    const jobs = await env.DB.prepare(`SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,CASE WHEN j.route='full' THEN 1 ELSE 0 END "full",CASE WHEN j.route='full' THEN COALESCE(j.crew_paid,'') ELSE '' END crew_paid,p.name pname,p.address,p.city,p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND j.status!='cancelled' ORDER BY j.date`).bind(u.id, ahead(-400)).all();
+    const meet = await meetings(env, "j.team_id=?", u.id);
+    const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, ahead(-1)).all();
+    let pr = await profileOf(env, u.id);
+    if (!pr.id) { await linkProfile(env, u.id, u.email); pr = await profileOf(env, u.id); }
+    // Address only once it's theirs. Notes can hold a door code, so they go again the day after the clean.
+    const jr = jobs.results.map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); const m = meet.get(j.id); return { ...j, ...(m && { fee: m.fee, host: m.met ? { name: firstOf(m.hname), phone: m.hphone || "" } : null }), address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
+    // A full-price clean on offer needs the agreement between them and us, unless they've already said yes to it.
+    const cv = jr.some(j => j.full && j.status === "offered") ? await coverOf(env) : null, sub = cv && isOn(cv) && u.sterms !== agreed(cv) ? { v: agreed(cv), list: cleanerTerms(big(cv.lim)) } : null;
+    return json({ sub, user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id) });
+  }
+  const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
+  const jobs = await env.DB.prepare(`SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname,CASE WHEN ${JOB_ROUTE}='full' THEN 1 ELSE 0 END "full" FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date`).bind(u.id, ahead(-400)).all();
+  const meet = await meetings(env, "j.host_id=?", u.id);
+  // When each step happened. Never who: a cleaner is only named by meetings(), once the clean is really booked.
+  const log = await env.DB.prepare("SELECT n.job_id,n.kind,MAX(n.at) at FROM news n JOIN jobs j ON j.id=n.job_id WHERE j.host_id=? AND j.date>=? AND n.kind IN ('booked','offered','yes','done','moved') GROUP BY n.job_id,n.kind").bind(u.id, ahead(-30)).all();
+  // The fee history would show a full-price customer what our share is, so they only get their invoices.
+  const way = await env.DB.prepare(`SELECT ${ROUTE} rt,EXISTS(SELECT 1 FROM invoices WHERE host_id=h.id AND route='full') had FROM users h WHERE h.id=?`).bind(u.id).first(), full = way.rt === "full";
+  return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang, full }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, ...(m => m && { fee: m.fee, who: m.met ? { name: firstOf(m.tname), phone: m.tphone || "" } : null })(meet.get(j.id)), log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: full || way.had ? { owed: 0, log: [] } : await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
+}
+
 /* ---------- public app API ---------- */
 export async function handleApp(env, req, url) {
   const p = url.pathname;
@@ -267,7 +293,7 @@ export async function handleApp(env, req, url) {
     const link = `${env.SITE_URL}/app/verify?t=${t}`;
     const ul = u.lang || lang, ro = ul === "ro", itl = ul === "it";
     const sent = await mail(env, email, ro ? "Linkul tău de autentificare Changeover Crew" : itl ? "Il tuo link di accesso a Changeover Crew" : "Your Changeover Crew login link",
-      ro ? `Apasă ca să intri (valabil 15 minute, o singură dată):\n${link}\n\nSau scrie acest cod în aplicație: ${code}` : itl ? `Tocca per accedere (valido 15 minuti, una sola volta):\n${link}\n\nOppure scrivi questo codice nell'app: ${code}` : `Tap to sign in (works for 15 minutes, once):\n${link}\n\nOr type this code in the app: ${code}`);
+      ro ? `Codul tău: ${code}\n\nScrie-l unde l-ai cerut. Sau apasă aici:\n${link}\n\nCodul și linkul expiră în 15 minute. Autentificarea nu: după ce intri, rămâi autentificat.` : itl ? `Il tuo codice: ${code}\n\nScrivilo dove l'hai chiesto. Oppure tocca qui:\n${link}\n\nIl codice e il link scadono dopo 15 minuti. L'accesso no: una volta entrato, resti dentro.` : `Your code: ${code}\n\nType it where you asked for it. Or tap this instead:\n${link}\n\nThe code and link run out in 15 minutes. Your login doesn't: once you're in, you stay in.`);
     return json({ ok: true, sent, ...(env.DEV_LINKS ? { link, code } : {}) });
   }
   /* The code from the same email. It signs in the app itself, which a link can't always do on an iPhone. Three tries per email. */
@@ -280,13 +306,15 @@ export async function handleApp(env, req, url) {
     return u ? json({ ok: true }, 200, { "set-cookie": await session(env, u) }) : json({ error: rows.length ? "That code isn't right. Check the newest email." : "That code has run out. Ask for a new one." }, 400);
   }
   if (p === "/app/verify") {
+    // An old link just opens the app if they're signed in here. If not, the sign-in page says what happened.
+    const dead = async () => new Response(null, { status: 303, headers: { location: await user(env, req) ? "/app" : "/app#old", "cache-control": "no-store" } });
     if (req.method !== "POST") {
       const t = clip(url.searchParams.get("t"), 80), r = await env.DB.prepare("SELECT u.lang FROM app_tokens a JOIN users u ON u.email=a.email WHERE a.t=? AND a.exp>?").bind(t, Date.now()).first();
-      return r ? tapPage("/app/verify", t, r.lang || "en") : EXPIRED("changeovercrew.co.uk/app");
+      return r ? tapPage("/app/verify", t, r.lang || "en") : dead();
     }
     const row = await env.DB.prepare("DELETE FROM app_tokens WHERE t=? AND exp>? RETURNING email").bind(await formToken(req), Date.now()).first();
     const u = row && await signedIn(env, row.email);
-    if (!u) return EXPIRED("changeovercrew.co.uk/app");
+    if (!u) return dead();
     return new Response(null, { status: 303, headers: { location: "/app", "cache-control": "no-store", "set-cookie": await session(env, u) } });
   }
   if (!p.startsWith("/api/app/")) return null;
@@ -294,31 +322,10 @@ export async function handleApp(env, req, url) {
   if (!u) return json({ error: "login" }, 401);
   if (req.method !== "POST" && !["/api/app/me", "/api/app/push/key", "/api/app/alert"].includes(p)) return json({ error: "not found" }, 404); // changes are never made by a plain link
   const now = new Date().toISOString(), who = u.name || u.email;
+  if (p === "/api/app/me") return stay(await me(env, u), Number(/(?:^|; )cc_u=\d+\.(\d+)/.exec(req.headers.get("cookie"))[1]), STAY, () => session(env, u));
   const body = async () => { try { const d = await req.json(); return d && typeof d === "object" ? d : {}; } catch { return {}; } };
   { const pr = await pushRoutes(env, p, req, u, body, json); if (pr) return pr; }
 
-  if (p === "/api/app/me") {
-    if (u.role === "team") {
-      const jobs = await env.DB.prepare(`SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,CASE WHEN j.route='full' THEN 1 ELSE 0 END "full",CASE WHEN j.route='full' THEN COALESCE(j.crew_paid,'') ELSE '' END crew_paid,p.name pname,p.address,p.city,p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND j.status!='cancelled' ORDER BY j.date`).bind(u.id, ahead(-400)).all();
-      const meet = await meetings(env, "j.team_id=?", u.id);
-      const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, ahead(-1)).all();
-      let pr = await profileOf(env, u.id);
-      if (!pr.id) { await linkProfile(env, u.id, u.email); pr = await profileOf(env, u.id); }
-      // Address only once it's theirs. Notes can hold a door code, so they go again the day after the clean.
-      const jr = jobs.results.map(j => { const mine = j.status === "accepted" || j.status === "done", soon = mine && j.date >= ahead(-1); const m = meet.get(j.id); return { ...j, ...(m && { fee: m.fee, host: m.met ? { name: firstOf(m.hname), phone: m.hphone || "" } : null }), address: mine ? j.address : "", notes: soon ? j.notes : "", pnotes: soon ? j.pnotes : "" }; });
-      // A full-price clean on offer needs the agreement between them and us, unless they've already said yes to it.
-      const cv = jr.some(j => j.full && j.status === "offered") ? await coverOf(env) : null, sub = cv && isOn(cv) && u.sterms !== agreed(cv) ? { v: agreed(cv), list: cleanerTerms(big(cv.lim)) } : null;
-      return json({ sub, user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang }, jobs: jr, off: off.results.map(x => x.date), profile: pr.d, complete: profileComplete(pr.d), crew: await crewMe(env, u.id), msgs: await crewTalk(env, u.id) });
-    }
-    const props = await env.DB.prepare("SELECT id,name,address,city,country,ical_url,checkout_time,notes,last_sync,sync_note FROM properties WHERE user_id=? AND gone=0 ORDER BY id").bind(u.id).all();
-    const jobs = await env.DB.prepare(`SELECT j.id,j.property_id,j.date,j.checkout_time,j.next_checkin,j.status,j.source,j.notes,p.name pname,CASE WHEN ${JOB_ROUTE}='full' THEN 1 ELSE 0 END "full" FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users h ON h.id=j.host_id WHERE j.host_id=? AND p.gone=0 AND j.date>=? ORDER BY j.date`).bind(u.id, ahead(-400)).all();
-    const meet = await meetings(env, "j.host_id=?", u.id);
-    // When each step happened. Never who: a cleaner is only named by meetings(), once the clean is really booked.
-    const log = await env.DB.prepare("SELECT n.job_id,n.kind,MAX(n.at) at FROM news n JOIN jobs j ON j.id=n.job_id WHERE j.host_id=? AND j.date>=? AND n.kind IN ('booked','offered','yes','done','moved') GROUP BY n.job_id,n.kind").bind(u.id, ahead(-30)).all();
-    // The fee history would show a full-price customer what our share is, so they only get their invoices.
-    const way = await env.DB.prepare(`SELECT ${ROUTE} rt,EXISTS(SELECT 1 FROM invoices WHERE host_id=h.id AND route='full') had FROM users h WHERE h.id=?`).bind(u.id).first(), full = way.rt === "full";
-    return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang, full }, properties: props.results, jobs: jobs.results.map(j => ({ ...j, ...(m => m && { fee: m.fee, who: m.met ? { name: firstOf(m.tname), phone: m.tphone || "" } : null })(meet.get(j.id)), log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: full || way.had ? { owed: 0, log: [] } : await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
-  }
   if (p === "/api/app/msg" || p === "/api/app/team/msg") { // the second is what the app called it before
     const d = await body(); if (await over(env, "msg:" + u.id, 20, HOUR)) return json({ error: "That's a lot of messages. Please try again later." }, 429);
     const ok = await crewMsg(env, u.id, d.body); if (ok) await notifyAdmin(env, `Message from ${who}`, clip(d.body, 1500) + "\n\nReply in the app: " + env.SITE_URL + "/admin/crew"); return json({ ok, msgs: await crewTalk(env, u.id) });
