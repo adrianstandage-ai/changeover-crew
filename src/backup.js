@@ -2,7 +2,7 @@
    Left out on purpose: settings (it holds the key that signs logins), login tokens and phone-alert addresses.
    To put one back, see "Backups" in README.md. */
 export const KEEP_DAYS = 30;
-export const SAVED = ["contacts", "users", "profiles", "properties", "jobs", "team_off", "notices", "notice_rsp", "crew_msgs", "ledger", "money", "invoices", "areas"];
+export const SAVED = ["contacts", "users", "profiles", "properties", "jobs", "team_off", "notices", "notice_rsp", "crew_msgs", "ledger", "money", "invoices", "areas", "news"];
 
 export async function backup(env) {
   if (!env.BACKUPS) throw new Error("no backup bucket");

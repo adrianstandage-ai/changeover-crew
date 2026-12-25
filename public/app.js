@@ -68,12 +68,14 @@ function brandBar(){return'<div class="bar1"><span class="brand">Changeover<i>.<
 function head(h,p){return'<header class="hd"><div>'+brandBar()+'<h1>'+h+'</h1>'+(p?'<p>'+p+'</p>':"")+'</div></header>'}
 function headHome(team){return'<header class="hd big'+(team?" t":"")+'"><div>'+brandBar()+'<div class="gr">'+greet()+(firstName()?",":"")+'</div><h1>'+(E(firstName())||"Welcome")+'</h1></div></header>'}
 function pill(s){return'<span class="pill '+s+'">'+t("s_"+s)+'</span>'}
-function steps(st){if(st==="cancelled")return"";var S=["requested","offered","accepted","done"],N=["Finding","Offered","Confirmed","Done"],i=S.indexOf(st);return'<div class="tl">'+S.map(function(s,k){return'<span class="'+(k<=i?"on":"")+'"><i></i>'+N[k]+'</span>'}).join("")+'</div>'}
+/* Where a host's clean has got to, when each step happened, and what comes next. */
+function steps(st,log){if(st==="cancelled")return"";var S=["requested","offered","accepted","done"],K=["booked","offered","yes","done"],N=["Finding","Offered","Confirmed","Done"],i=S.indexOf(st),at=function(k){var n=(log||[]).filter(function(x){return x.k===K[k]})[0];return n&&k<=i?'<small>'+new Date(n.at).toLocaleDateString(LOC(),{day:"numeric",month:"short"})+'</small>':""};return'<div class="tl">'+S.map(function(s,k){return'<span class="'+(k<=i?"on":"")+'"><i></i>'+N[k]+at(k)+'</span>'}).join("")+'</div>'}
+function nextStep(j){return j.date<iso(new Date())?"":{requested:"We're finding your cleaner. It shows here as soon as one says yes.",offered:"We've asked a cleaner and we're waiting for their yes.",accepted:"Your cleaner is booked. It shows here when the clean is done."}[j.status]||""}
 function empty(ic,b,p,x){return'<div class="cd empty"><div class="ic">'+I(ic)+'</div><b>'+b+'</b>'+p+(x||"")+'</div>'}
 function rowHtml(ic,cls,b,s,btn){return'<div class="rw"><div class="ic '+cls+'">'+I(ic)+'</div><div><b>'+b+'</b><span>'+s+'</span></div>'+(btn||"")+'</div>'}
 function jobTop(j,k){return'<div class="nxh">'+dbadge(j.date)+'<div>'+(k?'<div class="k">'+k+'</div>':"")+'<h3>'+E(j.pname)+'</h3><div class="m">'+fmt(j.date)+(when(j.date)?", "+when(j.date):"")+'</div></div></div>'}
 function sameDay(j){return j.next_checkin==="same day"?'<span class="pill sd">'+t("sameday")+'</span>':""}
-function hostJob(j,ex,k){var open=!ex&&j.date>=iso(new Date())&&j.status!=="done"&&j.status!=="cancelled";return'<div class="cd'+(ex?" ex":"")+'">'+(ex?'<div class="exl">Example, not a real booking</div>':"")+jobTop(j,k)+'<div class="pls">'+pill(j.status)+sameDay(j)+'</div>'+(j.checkout_time?'<div class="ln">'+I("clock")+'<span>Guests out by '+E(j.checkout_time)+'</span></div>':"")+steps(j.status)+(!ex&&!open&&j.status!=="cancelled"?'<button class="b2 c w" style="margin-top:18px" data-a="again" data-id="'+j.id+'">'+I("calendar-plus")+'Book the same again</button>':"")+(open?'<button class="b2 x" data-a="cx" data-id="'+j.id+'">'+t("cancel")+'</button>':"")+'</div>'}
+function hostJob(j,ex,k){var open=!ex&&j.date>=iso(new Date())&&j.status!=="done"&&j.status!=="cancelled";return'<div class="cd'+(ex?" ex":"")+'">'+(ex?'<div class="exl">Example, not a real booking</div>':"")+jobTop(j,k)+'<div class="pls">'+pill(j.status)+sameDay(j)+'</div>'+(j.checkout_time?'<div class="ln">'+I("clock")+'<span>Guests out by '+E(j.checkout_time)+'</span></div>':"")+steps(j.status,j.log)+(!ex&&nextStep(j)?'<p class="nxs">'+nextStep(j)+'</p>':"")+(!ex&&!open&&j.status!=="cancelled"?'<button class="b2 c w" style="margin-top:18px" data-a="again" data-id="'+j.id+'">'+I("calendar-plus")+'Book the same again</button>':"")+(open?'<button class="b2 x" data-a="cx" data-id="'+j.id+'">'+t("cancel")+'</button>':"")+'</div>'}
 function teamJob(j,k){var place=[j.address,j.city].filter(Boolean).join(", "),notes=[j.pnotes,String(j.notes||"").replace("[gone] ","")].filter(Boolean).join("\n");
  return'<div class="cd">'+jobTop(j,k)+'<div class="pls">'+(j.status==="offered"?'<span class="pill offered">Waiting for your answer</span>':pill(j.status))+sameDay(j)+'</div>'+
  (j.checkout_time?'<div class="ln">'+I("clock")+'<span>Guests out by '+E(j.checkout_time)+(j.next_checkin&&j.next_checkin!=="same day"?". "+t("nextin")+" "+fmt(j.next_checkin):"")+'</span></div>':"")+
@@ -133,6 +135,7 @@ var PIMG=["living","bedroom","kitchen","sofa","view","bed2","kitchen2"];
 function hostHome(){var P=ME.properties,td=iso(new Date()),J=ME.jobs.filter(function(j){return j.date>=td&&j.status!=="cancelled"&&j.status!=="done"}).sort(function(x,y){return x.date<y.date?-1:1}),nx=J[0],
  wait=J.filter(function(j){return j.status==="requested"||j.status==="offered"}).length,conf=J.filter(function(j){return j.status==="accepted"}).length,
  done=[true,P.length>0,P.some(function(p){return p.ical_url}),ME.jobs.length>0],n=done.filter(Boolean).length,o="";
+ if(unread())o+=msgRow();
  o+=nx?hostJob(nx,false,"Next clean"):lastDone()?hostJob(lastDone(),false,"Last clean"):'<div class="cd"><h3>Let’s line up your first clean</h3><p class="m" style="margin-top:6px">It takes about two minutes.</p></div>';
  if(ivs("sent").length)o+=ivs("sent").map(ivRow).join("");else if(ME.fees&&ME.fees.owed>0)o+='<button class="rw" data-a="acct"><div class="ic am">'+I("banknote")+'</div><div><b>'+money(ME.fees.owed)+' to pay us</b><span>Tap to see your fees</span></div>'+I("chevron-right")+'</button>';
  if(J.length)o+='<div class="stats"><div><b>'+J.length+'</b>coming up</div><div><b>'+wait+'</b>finding a team</div><div><b>'+conf+'</b>confirmed</div></div>';
@@ -144,6 +147,7 @@ function hostHome(){var P=ME.properties,td=iso(new Date()),J=ME.jobs.filter(func
  o+=nudges();
  if(J.length>1)o+='<div class="h2">Coming up</div>'+J.slice(1,4).map(function(j){return hostJob(j)}).join("")+(J.length>4?'<button class="b2 l w" data-a="all">See all '+J.length+'</button>':"");
  if(!J.length&&!lastDone()){var ex=new Date();ex.setDate(ex.getDate()+3);o+='<div class="h2">What you will see</div>'+hostJob({date:iso(ex),pname:"Seaview Flat",status:"accepted",checkout_time:"11:00"},true)}
+ if(!unread())o+=msgRow();
  return headHome()+wrap(o)}
 function hostView(){
  if(view==="home")return hostHome();
@@ -174,16 +178,24 @@ function bookForm(from){if(!ME.properties.length){go("props");toast("Add a prope
 /* ---------- cleaners ---------- */
 function teamHome(){var c=ME.crew||{notices:[],earn:{}},e=c.earn||{},td=iso(new Date()),J=ME.jobs.filter(function(j){return j.date>=td&&(j.status==="accepted"||j.status==="offered")}).sort(function(a,b){return a.date<b.date?-1:1}),
  off=J.filter(function(j){return j.status==="offered"}),nx=J.filter(function(j){return j.status==="accepted"})[0],o="";
+ if(unread())o+=msgRow();
  o+='<button class="cd earn" data-a="earn"><div class="k">Earned this month</div><div class="big">'+money(e.month)+'</div><div class="sm"><div><b>'+(e.done||0)+'</b>cleans done</div><div><b>'+J.length+'</b>coming up</div>'+(e.total>0?'<div><b>'+money(e.total)+'</b>all time</div>':"")+'</div></button>';
  if(!ME.complete)o+=profileNudge();
  if(off.length)o+='<button class="rw off" data-a="gojobs"><div class="ic">'+I("sparkles")+'</div><div><b>'+off.length+' new clean'+(off.length>1?"s":"")+' offered to you</b><span>Tap to see and reply</span></div>'+I("chevron-right")+'</button>';
  o+=nx?teamJob(nx,"Next clean"):off.length?"":empty("calendar-days","Nothing booked yet","When we have a clean for you it shows here"+(subscribed?", and your phone buzzes.":"."));
  o+=nudges();
  var N=c.notices||[];if(N.length)o+='<div class="h2">Crew board</div>'+N.map(function(n){var th=n.kind==="thanks",cv=n.kind==="cover";return'<div class="cd"><div class="nxh"><div class="ic '+(th?"am":cv?"":"gn")+'">'+I(th?"heart":cv?"calendar-days":"megaphone")+'</div><div><h3>'+E(n.title)+'</h3></div></div>'+(n.body?'<p class="m" style="white-space:pre-wrap;margin-top:12px">'+E(n.body)+'</p>':"")+(cv?'<div class="row2"><button class="b2 '+(n.mine===1?"g":"l")+'" data-a="nyes" data-id="'+n.id+'" aria-pressed="'+(n.mine===1)+'">'+(n.mine===1?I("check"):"")+'I’m free</button><button class="b2 '+(n.mine===0?"":"l")+'" data-a="nno" data-id="'+n.id+'" aria-pressed="'+(n.mine===0)+'">'+(n.mine===0?I("check"):"")+'Not free</button></div>':"")+'</div>'}).join("");
- o+='<button class="rw" data-a="msg" style="margin-top:22px"><div class="ic gn">'+I("message-circle")+'</div><div><b>Message Adrian</b><span>Question, idea or problem</span></div>'+I("chevron-right")+'</button>';
+ if(!unread())o+=msgRow();
  return headHome(true)+wrap(o)}
 function profileNudge(){return'<button class="rw" data-a="gop"><div class="ic am">'+I("user-round")+'</div><div><b>Finish your profile</b><span>You need it before you can accept jobs.</span></div>'+I("chevron-right")+'</button>'}
-function msgForm(){sheet('<h2>Message Adrian</h2><p class="m">Question, idea, problem, or just hello. Adrian reads every one.</p><div class="q"><label class="vh" for="mb">Your message</label><textarea id="mb" rows="5"></textarea></div><button class="b2 c w" id="ms">Send'+I("send")+'</button>',function(){$("ms").onclick=function(){var v=$("mb").value;if(!v.trim())return;$("ms").disabled=true;api("/api/app/team/msg",{body:v}).then(function(r){if(r.error){$("ms").disabled=false;toast(r.error);return}closeSheet();toast("Sent. Adrian will get back to you.")}).catch(function(){$("ms").disabled=false;oops()})}})}
+/* Messages between this person and Adrian, both ways. */
+function unread(){return(ME.msgs||[]).filter(function(m){return m.us&&!m.seen}).length}
+function clockOf(s){var d=new Date(s);return(iso(d)===iso(new Date())?"":d.toLocaleDateString(LOC(),{day:"numeric",month:"short"})+", ")+d.toLocaleTimeString(LOC(),{hour:"2-digit",minute:"2-digit"})}
+function bubbles(){var l=ME.msgs||[];return l.length?l.map(function(m){return'<div class="bb'+(m.us?"":" me")+'"><p>'+E(m.body)+'</p><span>'+(m.us?"Adrian, ":"")+clockOf(m.at)+'</span></div>'}).join(""):'<p class="m">Question, idea, problem, or just hello. Adrian reads every one.</p>'}
+function msgRow(){var n=unread(),l=(ME.msgs||[]).filter(function(m){return m.us}).pop();return'<button class="rw'+(n?" off":"")+'" data-a="msg"'+(n?"":' style="margin-top:22px"')+'><div class="ic gn">'+I("message-circle")+'</div><div><b>'+(n?"Message from Adrian":"Message Adrian")+'</b><span class="one">'+(n?E(l.body):"Question, idea or problem")+'</span></div>'+I("chevron-right")+'</button>'}
+function msgForm(){sheet('<h2>Messages</h2><div class="bbs" id="bbs">'+bubbles()+'</div><div class="q" style="margin:18px 0 12px"><label class="vh" for="mb">Your message</label><textarea id="mb" rows="3" maxlength="1500" placeholder="Write to Adrian"></textarea></div><button class="b2 c w" id="ms">Send'+I("send")+'</button>',function(s){s.scrollTop=s.scrollHeight;
+ if(unread())api("/api/app/msg/seen",{}).then(function(){ME.msgs.forEach(function(m){if(m.us)m.seen=1});render()}).catch(function(){/* still shows as new next time */});
+ $("ms").onclick=function(){var v=$("mb").value;if(!v.trim())return;$("ms").disabled=true;api("/api/app/msg",{body:v}).then(function(r){$("ms").disabled=false;if(r.error){toast(r.error);return}ME.msgs=r.msgs;$("mb").value="";$("bbs").innerHTML=bubbles();s.scrollTop=s.scrollHeight;toast("Sent. Adrian will get back to you.")}).catch(function(){$("ms").disabled=false;oops()})}})}
 function teamView(){
  if(view==="home")return teamHome();
  if(view==="profile")return profileView();

@@ -22,12 +22,12 @@ async function passes(env, endpoints) {
 }
 const MAX_PUSH = 40; // the free plan allows 50 outside calls per visit; anyone past this still sees the alert in the app
 /* Save the alert text for these people, then wake their phones. Never throws. List of {id, title, body, tab}. */
-export async function notifyUsers(env, list) {
+export async function notifyUsers(env, list, max = MAX_PUSH) {
   try {
     list = list.filter(x => x.id); if (!list.length) return;
     const at = new Date().toISOString();
     await env.DB.batch(list.map(x => env.DB.prepare("INSERT INTO alerts(user_id,title,body,tab,at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET title=excluded.title,body=excluded.body,tab=excluded.tab,at=excluded.at").bind(x.id, x.title, x.body || "", x.tab || "cal", at)));
-    const subs = (await env.DB.prepare("SELECT endpoint FROM push_subs WHERE user_id IN (SELECT value FROM json_each(?)) ORDER BY at DESC LIMIT ?").bind(JSON.stringify(list.map(x => x.id)), MAX_PUSH).all()).results.map(s => s.endpoint);
+    const subs = (await env.DB.prepare("SELECT endpoint FROM push_subs WHERE user_id IN (SELECT value FROM json_each(?)) ORDER BY at DESC LIMIT ?").bind(JSON.stringify(list.map(x => x.id)), max).all()).results.map(s => s.endpoint);
     if (!subs.length) return;
     const pass = await passes(env, subs), dead = [];
     await Promise.all(subs.map(async e => {

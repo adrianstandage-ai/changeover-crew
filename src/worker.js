@@ -6,6 +6,8 @@ import { adminHtml } from "./admin.js";
 import { ensure } from "./schema.js";
 import { backup } from "./backup.js";
 import { publicAreas } from "./areas.js";
+import { evening, round } from "./news.js";
+import { areaPage, sitemap } from "./areapage.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
 import { makeInvoice, changeInvoice, sendInvoice } from "./invoices.js";
 import { handleApp, syncAll, appAdmin, profileComplete, erasePerson, mail, SKILLS } from "./app.js";
@@ -113,7 +115,7 @@ function guard(r) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
-    if (!(p.startsWith("/api/") || p.startsWith("/admin") || p.startsWith("/app/"))) return env.ASSETS.fetch(req);
+    if (!(p.startsWith("/api/") || p.startsWith("/admin") || p.startsWith("/app/") || p.startsWith("/areas/") || p === "/sitemap.xml")) return env.ASSETS.fetch(req);
     try { return guard(await route(req, env, url, p)); }
     catch (e) { console.error("Failed:", req.method, p, e && (e.stack || e.message)); return guard(json({ error: "Something went wrong. Please try again." }, 500)); }
   },
@@ -121,7 +123,7 @@ export default {
   // daily nudge: anyone with a follow-up date today or earlier who isn't won/lost
   async scheduled(event, env) {
     await ensure(env);
-    if (event.cron === "*/30 * * * *") { await syncAll(env); return; }
+    if (event.cron === "*/30 * * * *") { await (evening(event.scheduledTime || Date.now()) ? round(env) : syncAll(env)); return; }
     const today = new Date().toISOString().slice(0, 10);
     let saved = true; try { await backup(env); } catch (e) { saved = false; console.error("Backup failed:", e && e.message); }
     const r = await env.DB.prepare("SELECT kind,name,place,follow_up FROM contacts WHERE follow_up!='' AND follow_up<=? AND status NOT IN ('won','lost') ORDER BY follow_up").bind(today).all();
@@ -136,7 +138,7 @@ export default {
   }
 };
 
-const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew"];
+const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/msgs"];
 async function route(req, env, url, p) {
     await ensure(env);
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -156,6 +158,8 @@ async function route(req, env, url, p) {
       const r = await env.DB.prepare("SELECT id,name,pub_area,pub_exp,photo,chk_id,chk_ins,chk_ref FROM contacts WHERE kind='cleaner' AND status='won' AND pub=1 AND rtw='yes' AND (rtw_until='' OR rtw_until>=?) ORDER BY id LIMIT 60").bind(plusDays(0)).all();
       return json({ ok: true, teams: r.results.map(t => ({ id: t.id, first: String(t.name || "").trim().split(/\s+/)[0], area: t.pub_area || "", exp: t.pub_exp || "", photo: t.photo || "", id_chk: t.chk_id || "", ins: t.chk_ins || "", ref: t.chk_ref || "" })) });
     }
+    if (p.startsWith("/areas/")) return areaPage(env, url, p);
+    if (p === "/sitemap.xml") return sitemap(env, req);
     if (p === "/api/areas" && req.method === "GET") return publicAreas(env);
     if (p === "/api/coverage" && req.method === "GET") {
       if (await limited(env, req, "cov", 30, 600e3)) return json({ error: "Too many checks. Please try again in a few minutes." }, 429);
