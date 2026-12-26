@@ -36,6 +36,7 @@ function reply(p,b){
  if(p==="/api/app/team/respond"){answer(b);return{ok:true}}
  if(p==="/api/app/team/done"){S.job="done";did("day");return{ok:true}}
  if(p==="/api/app/team/week"){if(b.week===NW())setWeek(b);return{ok:true}}
+ if(p==="/api/app/team/school"){if(b.want)S.profile.school=b.want;if(b.dbs){S.profile.dbs=b.dbs;S.profile.dbskind=b.kind;S.profile.dbsdate=b.date}save();return{ok:true}}
  if(p==="/api/app/team/off"){S.off=b.on?S.off.concat(b.date):S.off.filter(function(d){return d!==b.date});save();return{ok:true}}
  if(p==="/api/app/team/profile"){Object.keys(b).forEach(function(k){S.profile[k]=b[k]});save();return{ok:true,complete:true}}
  if(p==="/api/app/profile"){S.profile.name=b.name;save();return{ok:true}}

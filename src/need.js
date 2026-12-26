@@ -58,7 +58,7 @@ export const linkKey = async (env, id) => (await sign(env, "fin" + id)).slice(0,
 /* Someone on the app keeps their answers there, so those win over what they first wrote on the join form. */
 export async function whole(env, c) {
   const p = parse(c.pd), ud = parse(c.ud); for (const k in ud) if (full(ud[k])) p[k] = ud[k];
-  const lang = c.lang === "ro" || (!c.lang && /rom[aâ]n/i.test(p.langs || "") && !/engl/i.test(p.langs || "")) ? "ro" : "en";
+  const lang = c.lang === "ro" || (!c.lang && (p.lang === "ro" || (/rom[aâ]n/i.test(p.langs || "") && !/engl/i.test(p.langs || "")))) ? "ro" : "en";
   return { ...c, p, town: c.town && !(p.towns || {})[c.town] ? c.town : "", lang, first: firstName(c.name || p.name || ""), need: needsOf(c, p), seen: insSeen(c), refs: refs(p), link: `${env.SITE_URL}/finish?c=${c.id}-${await linkKey(env, c.id)}` };
 }
 /* For the admin: what's missing for everyone, and the message ready to send. By contact id. */

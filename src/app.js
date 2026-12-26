@@ -459,6 +459,15 @@ export async function handleApp(env, req, url) {
       if (profileComplete(pr) && !profileComplete(ex.d)) await notifyAdmin(env, `${pr.name} finished their profile`, `${pr.area}. See them: ${env.SITE_URL}/admin#crew`);
       return json({ ok: true, complete: profileComplete(pr) });
     }
+    /* School cleaning: would they, and have they a DBS check. Asked once their insurance and right to work are sorted, and never before.
+       There's no school work yet, so nothing here may promise any or tell them to pay for a check. */
+    if (p === "/api/app/team/school") {
+      const d = await body(), ex = await profileOf(env, u.id), ok = await checksOf(env, u.id), n = {}; if (!ex.id || !ok.rtw || !ok.ins) return json({ error: "Please send us everything else first." }, 400);
+      if (["yes", "no"].includes(d.want)) n.school = d.want;
+      if (["yes", "no"].includes(d.dbs) && !(d.dbs === "no" && ex.d.dbs === "applying")) { n.dbs = d.dbs; n.dbskind = d.dbs === "yes" && ["basic", "enhanced"].includes(d.kind) ? d.kind : ""; n.dbsdate = d.dbs === "yes" && isDate(d.date) && d.date <= today() ? d.date : ""; }
+      if (!Object.keys(n).length) return json({ error: "Pick one first." }, 400);
+      await env.DB.prepare("UPDATE profiles SET data=json_patch(data,?) WHERE id=?").bind(JSON.stringify(n), ex.id).run(); return json({ ok: true });
+    }
     if (p === "/api/app/team/notice-reply") { const ok = await crewReply(env, u.id, await body()); if (ok) await notifyAdmin(env, `${who} replied to a notice`, "See who said what: " + env.SITE_URL + "/admin#inbox"); return json({ ok }); }
     if (p === "/api/app/team/done") {
       const j = await env.DB.prepare("UPDATE jobs SET status='done', updated_at=? WHERE id=? AND team_id=? AND status='accepted' AND date<=? RETURNING id,host_id,date,property_id").bind(now, num((await body()).id), u.id, ahead(1)).first();

@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { app, day, pair } from "./harness.mjs";
 
 const COVER = { who: "Test Insurer", no: "PL-1", lim: "1,000,000", from: day(-10), until: day(300), sub: true, el: "not", elon: day(0) };
+const NI = { tax: "ni", said: "run", day: day(0) };
 const adm = (S, p, path, body) => S.req("/api/admin/" + path, { cookie: p.admin, body });
 const me = async (S, c) => (await S.req("/api/app/me", { cookie: c })).j;
 const all = async (S, p) => (await S.req("/api/admin/app", { cookie: p.admin })).j;
 const cert = (S, p, more) => adm(S, p, "ins", { id: p.cid, who: "Cleaner Cover", lim: 2000000, until: day(200), seen: true, ip: "yes", ...more });
-const ready = async (S, p) => { await adm(S, p, "cover", COVER); await adm(S, p, "cover", { on: true }); await cert(S, p); };
+const ready = async (S, p) => { await adm(S, p, "cover", COVER); await adm(S, p, "cover", NI); await adm(S, p, "cover", { on: true }); await cert(S, p); };
 const quote = (S, p, more) => adm(S, p, "quote", { route: "full", to: "Lena Hall", place: "Mill Lane Hall", day: day(4), hrs: 3, price: 52.5, total: 70, team_id: p.tid, often: "Monday and Friday", what: "Main hall and kitchen", ...more });
 const WHO = { name: "Lena Hall", email: "lena@example.test", org: "Mill Lane Trust", phone: "07000000009", place: "Mill Lane Hall", address: "2 Mill Lane, Hook", postcode: "RG27 9AA", out: "09:00", bill: "The Office, Hook" };
 const yes = async (S, t, more) => { const q = (await S.req("/api/quote", { body: { t } })).j; return S.req("/api/quote/yes", { body: { t, terms: q.terms, ...WHO, ...more } }); };
@@ -46,11 +47,14 @@ test("a full-price clean can't be offered until everything is on record", async 
   const id = S.one("SELECT MAX(id) i FROM jobs").i, host = S.one("SELECT id FROM contacts WHERE kind='host'"); assert.equal(host, undefined);
   await adm(S, p, "save", { kind: "host", status: "won", name: "Host", email: "Host@example.test" }); const hid = S.one("SELECT id FROM contacts WHERE kind='host'").id;
   await adm(S, p, "route", { id: hid, route: "full" }); const offer = () => adm(S, p, "app/assign", { job_id: id, team_id: p.tid }), k = async () => ((await offer()).j.gaps || []).map(g => g.k);
-  assert.deepEqual(await k(), ["cover", "cover", "read", "ins"]); assert.deepEqual((await all(S, p)).gaps[id].map(g => g.k), ["cover", "cover", "read"]);
+  assert.deepEqual(await k(), ["cover", "cover", "ni", "read", "ins"]); assert.deepEqual((await all(S, p)).gaps[id].map(g => g.k), ["cover", "cover", "ni", "read"]);
   assert.equal((await adm(S, p, "cover", { on: true })).status, 400, "the limit goes in the terms, so insurance comes first");
-  await adm(S, p, "cover", { ...COVER, sub: false, el: "" }); assert.deepEqual(await k(), ["cover", "cover", "read", "ins"]);
-  await adm(S, p, "cover", { ...COVER, until: day(2) }); assert.deepEqual(await k(), ["cover", "read", "ins"]);
-  await adm(S, p, "cover", COVER); await adm(S, p, "cover", { on: true }); assert.deepEqual(await k(), ["cust", "ins"]);
+  await adm(S, p, "cover", { ...COVER, sub: false, el: "" }); assert.deepEqual(await k(), ["cover", "cover", "ni", "read", "ins"]);
+  await adm(S, p, "cover", { ...COVER, until: day(2) }); assert.deepEqual(await k(), ["cover", "ni", "read", "ins"]);
+  await adm(S, p, "cover", COVER); await adm(S, p, "cover", { on: true }); assert.deepEqual(await k(), ["ni", "cust", "ins"]);
+  // HMRC's answer: having to run it isn't enough until payroll is set up, and saving the insurance again doesn't lose it.
+  assert.equal((await adm(S, p, "cover", { tax: "ni", said: "run" })).status, 400); await adm(S, p, "cover", { tax: "ni", said: "todo", day: day(0) }); assert.deepEqual(await k(), ["ni", "cust", "ins"]);
+  await adm(S, p, "cover", NI); await adm(S, p, "cover", COVER); assert.deepEqual(await k(), ["cust", "ins"]);
   await cert(S, p, { lim: 500000 }); assert.deepEqual(await k(), ["cust", "ins"]); await cert(S, p, { until: day(3) }); assert.deepEqual(await k(), ["cust", "ins"]); await cert(S, p); assert.deepEqual(await k(), ["cust"]);
   S.db.prepare("UPDATE users SET fterms=? WHERE email='host@example.test'").run((await all(S, p)).cover.v); assert.equal((await offer()).status, 200);
   // The cleaner has to agree the subcontract, and a lapsed certificate stops a yes.
@@ -110,4 +114,12 @@ test("48 hours' notice, or an emergency, and nobody pays", async () => {
   const B = await app(), q = await pair(B), b = await booked(B, q, { day: day(1) }); await B.req("/api/app/job/cancel", { cookie: b.host, body: { id: b.id } });
   assert.equal((await bill(B, q, b.id)).status, 200, "a late cancel can still go on the month's invoice");
   await adm(B, q, "late", { id: b.id, late: "off" }); assert.match(B.mails.at(-1).body, /don't pay for this cancelled clean/); assert.deepEqual((await all(B, q)).stranded, [b.id]); assert.equal((await me(B, q.team)).late.length, 0); assert.equal((await adm(B, q, "crewpaid", { ids: [b.id] })).status, 409);
+});
+test("an after-builders clean stays fee-only until HMRC has answered", async () => {
+  await import("../src/worker.js"); const S = await app(), { builders } = await import("../src/full.js"); for (const w of ["After builders clean", "post-construction clean", "New build, inside", "Builders' clean", "after the refurbishment"]) assert.ok(builders(w), w); for (const w of ["Main hall and kitchen", "The Builders Arms, bar and toilets", "Clean after the playgroup", ""]) assert.ok(!builders(w), w);
+  const p = await pair(S), W = { what: "After-builders clean, whole house" }; await ready(S, p); assert.equal((await quote(S, p, W)).status, 400); assert.equal((await quote(S, p, { ...W, route: "" })).status, 200, "a fee is fine"); assert.equal((await quote(S, p)).status, 200);
+  // Added in the notes later, it still can't be offered.
+  const q = (await quote(S, p)).j.quote; await yes(S, q.t); const id = S.one("SELECT MAX(id) i FROM jobs").i, offer = () => adm(S, p, "app/assign", { job_id: id, team_id: p.tid }); S.db.prepare("UPDATE jobs SET notes='Builders clean please' WHERE id=?").run(id);
+  assert.deepEqual((await offer()).j.gaps.map(g => g.k), ["cis"]); await adm(S, p, "cover", { tax: "cis", said: "todo", day: day(0) }); assert.deepEqual((await offer()).j.gaps.map(g => g.k), ["cis"]);
+  await adm(S, p, "cover", { tax: "cis", said: "not", day: day(0) }); assert.equal((await offer()).status, 200); assert.equal((await quote(S, p, W)).status, 200);
 });
