@@ -41,27 +41,29 @@ const TEXT = {
     "Trebuie să verificăm și dacă ai dreptul de a munci în UK înainte de prima lucrare. Așa cere legea și facem asta pentru toată lumea. Adrian va stabili detaliile cu tine, așa că te rugăm să nu trimiți încă niciun act.",
     `Suntem la început, așa că nu putem promite câte lucrări vor fi. Dar putem oferi lucrări doar celor care ne-au dat toate aceste informații.\n\nAi trimis deja ceva? Mulțumim, ignoră partea aceea.${x.wa ? "" : " Te-ai răzgândit? Răspunde-ne și nu îți mai scriem."}\n\nMulțumim,\nAdrian\nChangeover Crew`]
 };
-/* x: {first, need, refs, link, rtw}. wa = the version for WhatsApp, when there's no email to send it to. */
+/* One extra question about a town, for a host we're talking to. It's on while the settings line `ask_town` holds a town, and never counts as missing. */
+const TOWN = { en: t => `One quick extra: would you travel to ${t} for a clean? There's a yes or no for it on the same page.`, ro: t => `Încă o întrebare: ai merge în ${t} pentru o curățenie? Poți răspunde cu da sau nu pe aceeași pagină.` };
+/* x: {first, need, refs, link, rtw, town}. wa = the version for WhatsApp, when there's no email to send it to. */
 export function letterFor(x, lang = "en", wa = false) {
   const l = ASK[lang] ? lang : "en", named = x.first && x.first !== "there", [title, open, photo, rtw, end] = TEXT[l]({ ...x, wa, hi: named ? " " + x.first : "", to: named ? x.first + ", h" : "H", list: x.need.map(k => "- " + ASK[l][k === "refs" && x.refs === 1 ? "ref1" : k]).join("\n") });
-  return { title, text: [open, ...(x.need.includes("insp") ? [photo] : []), ...(x.rtw ? [] : [rtw]), end].join("\n\n"), short: title };
+  return { title, text: [open, ...(x.town ? [TOWN[l](x.town)] : []), ...(x.need.includes("insp") ? [photo] : []), ...(x.rtw ? [] : [rtw]), end].join("\n\n"), short: title };
 }
 export const SAMPLE_ASK = { first: "Maria", need: ["insp", "hourly", "kit", "refs"], refs: 0, link: "https://changeovercrew.co.uk/finish?c=example" };
 
 export const PEOPLE = `SELECT c.id,c.name,c.email,c.phone,c.kit,c.hourly,c.chk_ins,c.chk_ref,c.ins,c.rtw,c.rtw_date,c.rtw_how,c.rtw_until,c.created_at,(SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd,u.id uid,u.lang,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) ud,
   (SELECT COUNT(*) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked,(SELECT MAX(at) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked_on,
-  (SELECT id FROM docs WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) doc,(SELECT at FROM docs WHERE contact_id=c.id AND seen='' ORDER BY id DESC LIMIT 1) cert
+  (SELECT id FROM docs WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) doc,(SELECT at FROM docs WHERE contact_id=c.id AND seen='' ORDER BY id DESC LIMIT 1) cert,(SELECT v FROM settings WHERE k='ask_town') town
   FROM contacts c LEFT JOIN users u ON u.role='team' AND u.off=0 AND u.email=lower(trim(c.email)) WHERE c.kind='cleaner' AND c.status!='lost'`;
 export const linkKey = async (env, id) => (await sign(env, "fin" + id)).slice(0, 24);
 /* Someone on the app keeps their answers there, so those win over what they first wrote on the join form. */
 export async function whole(env, c) {
   const p = parse(c.pd), ud = parse(c.ud); for (const k in ud) if (full(ud[k])) p[k] = ud[k];
   const lang = c.lang === "ro" || (!c.lang && /rom[aâ]n/i.test(p.langs || "") && !/engl/i.test(p.langs || "")) ? "ro" : "en";
-  return { ...c, p, lang, first: firstName(c.name || p.name || ""), need: needsOf(c, p), seen: insSeen(c), refs: refs(p), link: `${env.SITE_URL}/finish?c=${c.id}-${await linkKey(env, c.id)}` };
+  return { ...c, p, town: c.town && !(p.towns || {})[c.town] ? c.town : "", lang, first: firstName(c.name || p.name || ""), need: needsOf(c, p), seen: insSeen(c), refs: refs(p), link: `${env.SITE_URL}/finish?c=${c.id}-${await linkKey(env, c.id)}` };
 }
 /* For the admin: what's missing for everyone, and the message ready to send. By contact id. */
 export async function needList(env) {
-  const o = {}, off = (await env.DB.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(plusDays(0)).all()).results; for (const c of (await env.DB.prepare(PEOPLE + " ORDER BY c.id DESC LIMIT 500").all()).results) { const x = await whole(env, c); o[c.id] = { need: x.need, doc: x.doc || 0, cert: x.cert || "", link: x.link, insq: x.p.insq || "", asked: x.asked, asked_on: x.asked_on || "", wk: await weekAsk(env, x, off.filter(d => d.user_id === x.uid).map(d => d.date)), ...(x.need.length ? { mail: letterFor(x, x.lang), wa: letterFor(x, x.lang, true).text } : {}) }; }
+  const o = {}, off = (await env.DB.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(plusDays(0)).all()).results; for (const c of (await env.DB.prepare(PEOPLE + " ORDER BY c.id DESC LIMIT 500").all()).results) { const x = await whole(env, c); o[c.id] = { need: x.need, towns: x.p.towns || {}, doc: x.doc || 0, cert: x.cert || "", link: x.link, insq: x.p.insq || "", asked: x.asked, asked_on: x.asked_on || "", wk: await weekAsk(env, x, off.filter(d => d.user_id === x.uid).map(d => d.date)), ...(x.need.length ? { mail: letterFor(x, x.lang), wa: letterFor(x, x.lang, true).text } : {}) }; }
   return o;
 }
 /* Claimed in the sent list first, so two runs or a double tap can't email someone twice. */
@@ -99,7 +101,7 @@ export async function finishApi(env, req, url) {
   const [id, sig] = (url.searchParams.get("c") || "").split("-");
   if (!/^\d+$/.test(id) || !same(sig || "", await linkKey(env, id))) return json({ error: "Please ask Adrian for a new link." }, 400);
   const x = await one(env, Number(id)); if (!x) return json({ error: "Please ask Adrian for a new link." }, 400);
-  const show = y => ({ ok: true, first: y.first, lang: y.lang, need: y.need, refs: y.refs, told: !!y.p.insq, r1: !y.p.rate1, r2: !y.p.rate2 });
+  const show = y => ({ ok: true, first: y.first, lang: y.lang, need: y.need, town: y.town, refs: y.refs, told: !!y.p.insq, r1: !y.p.rate1, r2: !y.p.rate2 });
   if (req.method !== "POST") return json(show(x));
   let b; try { b = await req.json(); } catch { b = null; } if (!b || typeof b !== "object") return json({ error: "That didn't save. Please try again." }, 400);
   const has = k => x.need.includes(k), pick = (v, l) => (l.includes(v) ? v : ""), day = v => (/^20\d\d-\d\d-\d\d$/.test(v || "") ? v : ""), n = {}, c = {}, said = [];
@@ -114,6 +116,7 @@ export async function finishApi(env, req, url) {
   if (has("days") && b.avail && typeof b.avail === "object") { const a = {}; for (const d of ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]) { const s = Array.isArray(b.avail[d]) ? ["morning", "afternoon", "evening"].filter(v => b.avail[d].includes(v)) : []; if (s.length) a[d] = s; } if (Object.keys(a).length) { n.avail = a; said.push("Days: " + Object.keys(a).join(", ")); } }
   if (has("kit") && pick(b.kit, ["yes", "no"])) { n.kit = c.kit = b.kit; said.push("Own kit: " + b.kit); }
   if (has("drives") && pick(b.drives, ["yes", "no"])) { n.drives = b.drives; said.push("Drives: " + b.drives); }
+  if (x.town && pick(b.town, ["yes", "no"])) { n.towns = { [x.town]: b.town }; said.push(`Would travel to ${x.town}: ${b.town}`); }
   if (has("refs") && Array.isArray(b.refs)) {
     const free = [["r1n", "r1p"], ["r2n", "r2p"]].filter(([a, z]) => !(x.p[a] && x.p[z]));
     for (const r of b.refs.slice(0, free.length)) { const a = clip(r && r.n, 80), z = clip(r && r.p, 40); if (!a && !z) continue; if (!a || z.replace(/\D/g, "").length < 10) return json({ error: "Please give a name and a full phone number for each person." }, 400); const [k, q] = free.shift(); n[k] = a; n[q] = z; said.push(`Reference: ${a}, ${z}`); }
