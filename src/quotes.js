@@ -5,7 +5,7 @@
    They can only say yes to one once Adrian has read the two agreements and switched them on. Until then they can say they like it. */
 import { json, hex, clip, limited, over } from "./worker.js";
 import { bookCleans, mail } from "./app.js";
-import { PAYS, agreed, big, bothInsured, coverOf, customerTerms, isOn } from "./full.js";
+import { PAYS, agreed, big, bothInsured, builders, buildersOk, coverOf, customerTerms, isOn } from "./full.js";
 
 export const TERMS = "4"; // the version printed on public/host-terms.html. A test keeps them the same.
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
@@ -22,6 +22,7 @@ export async function saveQuote(env, d, feeFor) {
   if (!(price > 0 && price < 1e4) || !(hrs > 0 && hrs <= 24) || !isDay(d.day) || d.day < today()) return json({ error: "Check the day, the hours and the price." }, 400);
   const full = d.route === "full", total = Math.round((Number(d.total) || 0) * 100) / 100;
   if (full && !(total > price && total < 1e4)) return json({ error: "The customer's price has to be more than the cleaner's." }, 400);
+  if (full && builders(d.what) && !buildersOk(await coverOf(env))) return json({ error: "After-builders cleans stay fee-only until HMRC has answered. Quote it with a fee instead, or add their answer in Money." }, 400);
   if (full) d.free = false;
   const team = Number(d.team_id) || null, r = await env.DB.prepare("INSERT INTO quotes(t,to_name,place,day,hrs,price,fee,free,team_id,status,created_at,route,pay,often,what) VALUES(?,?,?,?,?,?,?,?,?,'sent',?,?,?,?,?) RETURNING *")
     .bind(hex(12), clip(d.to, 120), clip(d.place, 120), d.day, hrs, price, d.free ? 0 : full ? Math.round((total - price) * 100) / 100 : feeFor(price), d.free ? 1 : 0, team, now, full ? "full" : "", full && PAYS.includes(d.pay) ? d.pay : "", full ? clip(d.often, 120) : "", full ? clip(d.what, 600) : "").first();

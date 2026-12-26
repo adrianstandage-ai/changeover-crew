@@ -241,6 +241,14 @@ function nextWeek(){return addD(monOf(iso(new Date())),7)}
 /* Asked from Thursday, for the week that starts on Monday. */
 function askWeek(){var d=(new Date()).getDay();return!!ME.weeks&&(d>3||d===0)&&Object.keys((ME.profile||{}).avail||{}).length>0&&!saidFor(nextWeek())}
 function weekCard(){var w=nextWeek(),l=weekDays(w);return'<div class="cd ask"><div class="k">'+T("Next week, %1",wkSpan(w))+'</div><h3>'+(l.length?T("Are you free on %1?",dayNames(l)):T("You're not free next week. Is that right?"))+'</h3><div class="row2"><button class="b2 g" data-a="wsame" data-w="'+w+'">'+I("check")+T(l.length?"Yes, same days":"Yes, that's right")+'</button><button class="b2 l" data-a="wchg" data-w="'+w+'">'+T("No, change them")+'</button></div></div>'}
+/* School cleaning. Only once everything else is sorted, and below the things they have to do, because it can wait. */
+function askSchool(){return ME.complete&&ME.checks&&ME.checks.rtw&&ME.checks.ins&&!(ME.profile||{}).school}
+function schoolCard(){return'<div class="cd ask"><div class="k">'+T("When you have a minute")+'</div><h3>'+T("Would you be interested in cleaning schools, if we can get some?")+'</h3><p class="m">'+T("We don't have any school jobs yet. You'd need a DBS check for one, but please don't pay for a check now.")+'</p><div class="row2"><button class="b2 g" data-a="syes">'+I("check")+T("Yes, I would")+'</button><button class="b2 l" data-a="sno">'+T("No, thanks")+'</button></div></div>'}
+function saveSchool(b){return api("/api/app/team/school",b).then(function(r){if(r.error){toast(T(r.error));return false}return load().then(function(){return true})})}
+function dbsSheet(){var p=ME.profile||{},o=function(v,l){return'<label class="ch"><input type="radio" name="dk" value="'+v+'"><span>'+T(l)+'</span></label>'};
+ sheet('<h2>'+T("Have you already got a DBS check?")+'</h2><p class="m">'+T("It's fine if not. We only want to know.")+'</p><fieldset class="q"><legend class="vh">'+T("Have you already got a DBS check?")+'</legend><div class="chs col">'+o("no","No, not yet")+o("basic","Yes, a basic one")+o("enhanced","Yes, an enhanced one")+o("yes","Yes, but I'm not sure which")+'</div></fieldset><div class="q" id="dd" hidden><label class="l" for="ddt">'+T("The date on it, if you have it")+'</label><input id="ddt" type="date" max="'+iso(new Date())+'" value="'+E(p.dbsdate||"")+'"></div><button class="b2 c w" id="dks" disabled>'+T("Save")+'</button>',function(s){
+  var g=function(){var r=s.querySelector("[name=dk]:checked");return r?r.value:""};s.querySelectorAll("[name=dk]").forEach(function(r){r.onchange=function(){$("dd").hidden=g()==="no";$("dks").disabled=false}});
+  $("dks").onclick=function(){var k=g(),b=this;b.disabled=true;saveSchool({dbs:k==="no"?"no":"yes",kind:k,date:k==="no"?"":$("ddt").value}).then(function(ok){b.disabled=false;if(ok){closeSheet();toast(T("Thank you. We've saved that."))}}).catch(function(){b.disabled=false;oops()})}})}
 function saveWeek(w,b){return api("/api/app/team/week",Object.assign({week:w},b)).then(function(r){if(r.error){toast(T(r.error));return}toast(T("Thank you. Adrian can see it."));closeSheet();return load()})}
 function weekSheet(w){var days=weekDays(w);sheet('<h2>'+T("Which days are you free?")+'</h2><p class="m">'+T("Next week, %1",wkSpan(w))+". "+T("Tap a day to change it.")+'</p>'+dayPick(w,days,"")+'<button class="b2 c w" id="wks">'+T("Save my days")+'</button>',function(s){
  s.querySelectorAll(".wd button").forEach(function(b){b.onclick=function(){var on=!b.classList.contains("y");b.classList.toggle("y",on);b.setAttribute("aria-pressed",on);b.querySelector("use").setAttribute("href","/icons.svg#"+(on?"check":"minus"));days=on?days.concat(b.dataset.k):days.filter(function(k){return k!==b.dataset.k})}});
@@ -262,6 +270,7 @@ function teamHome(){var c=ME.crew||{notices:[],earn:{}},e=c.earn||{},td=iso(new 
  (ME.late||[]).filter(function(j){return!j.crew_paid||j.crew_paid>=iso(new Date(Date.now()-12096e5))}).forEach(function(j){o+='<div class="rw"><div class="ic am">'+I("banknote")+'</div><div><b>'+(j.price>0?money(j.price)+" ":"")+T(j.crew_paid?"paid":"still yours")+'</b><span>'+T("%1 was cancelled late.",E(j.pname)+", "+fmt(j.date))+" "+(j.crew_paid?T("We paid you on %1.",fmt(j.crew_paid)):T("We'll still pay you, unless you find other work for that time or they had an emergency."))+'</span></div></div>'});
  o+='<div class="gap"></div>';
  if(ME.complete&&ME.checks&&!ME.checks.rtw)o+='<button class="rw" data-a="gop"><div class="ic am">'+I("shield-check")+'</div><div><b>'+T("One check still to do")+'</b><span>'+T("We need to see your right to work. Adrian will arrange it with you.")+'</span></div>'+I("chevron-right")+'</button>';
+ if(askSchool())o+=schoolCard();
  if(e.done||e.total)o+='<button class="rw" data-a="earn"><div class="ic gn">'+I("wallet")+'</div><div><b>'+T("%1 earned this month",money(e.month))+'</b><span>'+N(e.done||0,"clean done","cleans done")+(e.total>0?", "+T("%1 in total",money(e.total)):"")+'</span></div>'+I("chevron-right")+'</button>';
  if(!unread())o+=msgRow();
  if(L==="en"&&!pick&&RUSER)o+=langRow();
@@ -380,6 +389,7 @@ function bindActs(root){root.querySelectorAll("[data-a]").forEach(function(b){b.
   if(a==="cant")cantSheet(id);
   if(a==="wsame")busy(saveWeek(b.dataset.w,{same:true}));
   if(a==="wchg")weekSheet(b.dataset.w);
+  if(a==="syes")busy(saveSchool({want:"yes"}).then(function(ok){if(ok)dbsSheet()}));if(a==="sno")busy(saveSchool({want:"no"}).then(function(ok){if(ok)toast(T("Thank you. We've saved that."))}));
   if(a==="wday"){var w=b.parentNode.dataset.w,dl=weekDays(w),k=b.dataset.k,on=dl.indexOf(k)<0;busy(api("/api/app/team/week",{week:w,days:on?dl.concat(k):dl.filter(function(x){return x!==k})}).then(function(r){if(r.error)toast(T(r.error));return load()}))}
   if(a==="nyes"||a==="nno")busy(api("/api/app/team/notice-reply",{id:id,yes:a==="nyes"}).then(function(){toast(T("Thanks, noted"));return load()}));
   if(a==="alr")turnOnAlerts()}})}

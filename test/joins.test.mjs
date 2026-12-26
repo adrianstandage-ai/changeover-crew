@@ -69,3 +69,16 @@ test("who sent a new cleaner is asked on the form, saved, and Adrian sees it", a
   const r = (await S.req("/api/admin/list", { cookie: await S.admin() })).j.rows.find(x => x.email === b.email); assert.equal(r.pf.refby, "Holly Example"); assert.match(r.details, /referred by Holly Example/); assert.ok(S.mails.some(m => m.to === "boss@example.test" && /referred by Holly Example/.test(m.body)));
 });
 test("the Romanian join link", async () => { const S = await app(), r = await S.req("/join-ro"); assert.deepEqual([r.status, r.headers.get("location")], [302, "/join?lang=ro"]); });
+test("someone who joins in Romanian is answered in Romanian, and only them", async () => {
+  const S = await app(), join = (email, lang) => S.req("/api/join", { body: { name: "Maria Test", phone: "07700900301", email, area: "RG21", consent: true, lang } }), to = e => S.mails.find(m => m.to === e);
+  await join("ro@example.test", "ro"); await join("en@example.test", "en"); await join("no@example.test");
+  assert.match(to("ro@example.test").body, /^Bună Maria,\n\nÎți mulțumim/); assert.match(to("ro@example.test").subject, /^Am primit/); for (const e of ["en", "no"]) assert.match(to(e + "@example.test").body, /^Hi Maria,/);
+  const nd = (await S.req("/api/admin/list", { cookie: await S.admin() })).j.rows, of = e => nd.find(r => r.email === e).nd.mail.text; assert.match(of("ro@example.test"), /^Bună/); assert.match(of("en@example.test"), /^Hi/);
+});
+test("school cleaning is asked only once everything else is sorted, and Adrian sees the answer", async () => {
+  const S = await app(), p = await pair(S), say = body => S.req("/api/app/team/school", { cookie: p.team, body }), prof = async () => (await me(S, p.team)).profile, before = await prof();
+  assert.equal((await say({ want: "yes" })).status, 400, "insurance not seen yet"); await S.req("/api/admin/ins", { cookie: p.admin, body: { id: p.cid, who: "Cover", lim: 2000000, until: day(200), seen: true } });
+  assert.equal((await say({ want: "maybe" })).status, 400); const n = S.mails.length; assert.equal((await say({ want: "yes" })).status, 200); assert.equal((await say({ dbs: "yes", kind: "enhanced", date: day(9) })).status, 200);
+  let x = await prof(); assert.deepEqual([x.school, x.dbs, x.dbskind, x.dbsdate], ["yes", "yes", "enhanced", ""], "a date still to come isn't kept"); await say({ dbs: "yes", kind: "basic", date: day(-30) }); x = await prof(); assert.deepEqual([x.dbskind, x.dbsdate], ["basic", day(-30)]);
+  assert.equal(x.phone, before.phone); await S.req("/api/app/team/profile", { cookie: p.team, body: before }); assert.equal((await prof()).school, "yes"); assert.equal(S.mails.length, n, "nobody is emailed"); assert.equal((await S.req("/api/app/team/school", { cookie: p.host, body: { want: "yes" } })).status >= 400, true);
+});

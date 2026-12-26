@@ -6,7 +6,7 @@
    On this route the work is our responsibility, so a clean can't be offered until gapsFor() finds nothing missing. */
 import { json, clip } from "./worker.js";
 
-const V = "3", isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || ""), today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+const V = "4", isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || ""), today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const LIVE = "COALESCE(json_extract(l.value,'$.state'),'')=''";
 /* SQL: a customer's route, from the users row `h`. */
 export const ROUTE = "COALESCE((SELECT c.route FROM contacts c WHERE c.kind='host' AND lower(trim(c.email))=h.email AND COALESCE(c.route,'')!='' LIMIT 1),'')";
@@ -58,7 +58,7 @@ export const cleanerTerms = lim => [
   "You're responsible for damage, injury or loss caused by you or anyone you send, including what we have to pay a customer because of it.",
   "Report any accident, damage or lost key to us the same day. Don't admit fault or agree money with the customer.",
   "We pay you weekly by bank transfer. Each payment covers cleans finished at least 48 hours earlier. We pay for good work even if the customer pays us late.",
-  "You look after your own tax. You deal with us, not the customer, about price and payment.",
+  "You look after your own income tax. For some jobs, like halls and offices, the law may say we have to take National Insurance from your pay. If so, we tell you before you say yes, take only what the law says, and show you how much. You deal with us, not the customer, about price and payment.",
   "Either of us can end this at any time. For jobs you've already accepted, please give 48 hours' notice.",
   "If we or the customer cancel a clean with less than 48 hours' notice, we still pay you your price for it, unless you find other work for that time or the customer had to close for an emergency. If we or the customer cancel with 48 hours' notice or more, or if you cancel, we don't pay you for that clean."
 ];
@@ -76,6 +76,10 @@ const save = (env, c) => env.DB.prepare("INSERT INTO settings(k,v) VALUES('cover
 const limit = v => { const n = Math.round(Number(String(v ?? "").replace(/[£,\s]/g, ""))); return n >= 1e5 && n <= 1e8 ? n : 0; };
 export async function saveCover(env, d) {
   const old = await coverOf(env);
+  if (d.tax !== undefined) { // what HMRC said, about "ni" (National Insurance) or "cis" (after-builders cleans): "not" ours to run, "todo" = ours but not set up, "run" = ours and it is
+    const k = d.tax === "cis" ? "cis" : "ni", v = ["not", "todo", "run"].includes(d.said) ? d.said : ""; if (v && (!isDay(d.day) || d.day > today())) return json({ error: "Add the day they told you." }, 400);
+    const c = { ...old, [k]: v, [k + "on"]: v ? d.day : "" }; await save(env, c); return json({ ok: true, cover: c });
+  }
   if (d.on !== undefined) { // the terms have been read
     if (d.on && !(old.lim > 0)) return json({ error: "Add your insurance first. Your cover limit goes in the terms." }, 400);
     const c = { ...old, on: d.on ? today() : "", onv: d.on ? V : "" }; await save(env, c); return json({ ok: true, cover: c });
@@ -86,7 +90,7 @@ export async function saveCover(env, d) {
   if (!isDay(c.from) || !isDay(c.until) || c.until <= c.from) return json({ error: "Check the start and end dates." }, 400);
   if (c.el && (!c.elon || c.elon > today())) return json({ error: "Add the day they told you about employers' liability." }, 400);
   if (!c.el) c.elon = "";
-  const all = { ...c, on: old.on || "", onv: old.onv || "" }; await save(env, all); return json({ ok: true, cover: all });
+  const all = { ...c, ni: old.ni || "", nion: old.nion || "", cis: old.cis || "", cison: old.cison || "", on: old.on || "", onv: old.onv || "" }; await save(env, all); return json({ ok: true, cover: all });
 }
 
 /* ---------- a cleaner's insurance ---------- */
@@ -109,14 +113,20 @@ const insOf = x => { try { return JSON.parse(x.ins) || null; } catch { return nu
 const insOk = (i, c, date) => !!(i && i.until >= date && i.lim >= (c.lim || 0));
 
 /* ---------- what's missing before a full-price clean ---------- */
+const taxOk = v => v === "not" || v === "run";
+/* The inside clean when building work finishes is in the Construction Industry Scheme (HMRC manual CISR14110). If the customer pays us in full and we pay the cleaner,
+   Adrian might have to run it, so those stay fee-only until HMRC has answered. Spotted from the words in the quote or the clean's notes. */
+export const builders = s => /\bafter[- ]?(the )?(build|refurb|renovat|construction)|\bpost[- ]?(build|construction|refurb|renovation)|\bbuilders?['’]?s?['’]? (final )?clean|\bnew[- ]?build|\bconstruction clean|\bsparkle clean|\bbuilding work/i.test(String(s || ""));
+export const buildersOk = c => taxOk(c.cis);
 const tail = p => { const d = String(p || "").replace(/\D/g, ""); return d.length > 9 ? d.slice(-10) : ""; };
 /* jobs: [{id, date, host_id, team_id}]. Gives back { id: [{k, t}] }, only for cleans with something missing. */
 export async function gapsFor(env, jobs) {
   const out = {}; if (!jobs.length) return out;
-  const [cv, hosts, teams, people] = await env.DB.batch([coverQuery(env),
+  const [cv, hosts, teams, people, words] = await env.DB.batch([coverQuery(env),
     env.DB.prepare("SELECT id,fterms FROM users WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...new Set(jobs.map(j => j.host_id))])),
     env.DB.prepare("SELECT u.id,lower(u.email) email,(SELECT json_extract(data,'$.phone') FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) phone FROM users u WHERE u.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...new Set(jobs.map(j => j.team_id).filter(Boolean))])),
-    env.DB.prepare("SELECT lower(trim(email)) email,phone,ins FROM contacts WHERE kind='cleaner' AND COALESCE(ins,'')!=''")]);
+    env.DB.prepare("SELECT lower(trim(email)) email,phone,ins FROM contacts WHERE kind='cleaner' AND COALESCE(ins,'')!=''"),
+    env.DB.prepare("SELECT j.id,COALESCE(j.notes,'')||' '||COALESCE((SELECT group_concat(what,' ') FROM quotes WHERE job_id=j.id),'') w FROM jobs j WHERE j.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(jobs.map(j => j.id)))]);
   const c = coverRow(cv);
   for (const j of jobs) {
     const g = [], add = (k, t) => g.push({ k, t });
@@ -126,6 +136,9 @@ export async function gapsFor(env, jobs) {
       if (j.date < c.from || j.date > c.until) add("cover", "Your insurance doesn't cover this day");
     }
     if (!c.el) add("cover", "An answer on employers' liability insurance");
+    // Someone who cleans anything but a private home can be treated as employed for National Insurance, even when self-employed (HMRC manual ESM4018).
+    if (!taxOk(c.ni)) add("ni", c.ni === "todo" ? "Payroll, set up for National Insurance" : "HMRC's answer on National Insurance");
+    if (!taxOk(c.cis) && builders((words.results.find(w => w.id === j.id) || {}).w)) add("cis", c.cis === "todo" ? "The Construction Industry Scheme, set up for after-builders cleans" : "HMRC's answer on after-builders cleans. Until then, keep it fee-only");
     if (!isOn(c)) add("read", "Read the two agreements and switch them on");
     else if ((hosts.results.find(h => h.id === j.host_id) || {}).fterms !== agreed(c)) add("cust", "Their yes to your terms, from a one-invoice quote");
     if (j.team_id) {
