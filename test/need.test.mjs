@@ -92,3 +92,10 @@ test("a to-do sits in Needs you, and the morning email nags until it's ticked", 
   for (let i = 0; i < 2; i++) { const m = await S.morning(); assert.match(m.late.join(), /Ring the insurer\. You were going to do this yesterday, and it still isn't done\. Why\? Nobody can be sent/); assert.equal(m.soon.length, 0); }
   await save({ id, done: true }); assert.equal((await list()).length, 0); assert.equal((await S.morning()).late.length, 0); await save({ id, done: false }); assert.equal((await list()).length, 1); await save({ id, del: true }); assert.equal((await list()).length, 0); assert.equal((await save({ id, done: true })).status, 404);
 });
+test("a question about a town rides along with what's missing, and isn't asked again once answered", async () => {
+  const { S, A, add, row, link } = await start(), id = add("Maria Test", "maria@example.test", HALF), done = add("Ela Test", "ela@example.test", { ...HALF, towns: { Farnborough: "no" } });
+  assert.doesNotMatch((await row(id)).nd.mail.text, /travel/); S.db.prepare("INSERT INTO settings(k,v) VALUES('ask_town','Farnborough')").run();
+  const r = await row(id); assert.match(r.nd.mail.text, /would you travel to Farnborough for a clean\?/); assert.match(r.nd.wa, /Farnborough/); assert.ok(!r.nd.need.includes("town")); assert.doesNotMatch((await row(done)).nd.mail.text, /Farnborough/);
+  const u = await link(id); assert.equal((await S.req(u)).j.town, "Farnborough"); await S.req(u, { body: { town: "maybe", kit: "yes" } }); assert.deepEqual((await row(id)).nd.towns, {});
+  const a = (await S.req(u, { body: { town: "yes" } })).j; assert.equal(a.town, ""); assert.deepEqual((await row(id)).nd.towns, { Farnborough: "yes" }); assert.match(S.mails.at(-1).body, /Would travel to Farnborough: yes/);
+});
