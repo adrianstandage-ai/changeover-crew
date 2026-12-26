@@ -32,34 +32,36 @@ const ASK = {
   ro: { email: "Adresa ta de email, pentru aplicație", ins: "Asigurarea de răspundere civilă (public liability). Ai nevoie de ea înainte de prima lucrare", insp: "O poză cu certificatul tău de asigurare de răspundere civilă (public liability)", price: "Prețul tău pentru curățenie între oaspeți, la 1 dormitor și la 2 dormitoare", hourly: "Tariful tău pe oră pentru curățenie regulată, de exemplu săli comunitare și birouri", days: "Zilele și orele în care poți lucra", kit: "Dacă ai echipament de curățenie propriu", drives: "Dacă ai permis și conduci", refs: "Două persoane pe care le putem suna și care știu cum lucrezi", ref1: "Încă o persoană pe care o putem suna și care știe cum lucrezi" }
 };
 const TEXT = {
-  en: x => [`${x.to}ere's what we need before your first job`, `Hi${x.hi},\n\nThanks for joining Changeover Crew. Before we can give you a job, we still need:\n\n${x.list}\n\nIt takes about two minutes. Tap here and fill in what's missing:\n${x.link}`,
+  en: x => [`${x.to}ere's what we need before your first job`, `Hi${x.hi},\n\n${x.lead || "Thanks for joining Changeover Crew. Before we can give you a job, we still need:"}\n\n${x.list}\n\nIt takes about two minutes. Tap here and fill in what's missing:\n${x.link}`,
     x.wa ? "You can add the photo of your insurance certificate on that page too, or send it here." : "You can add the photo of your insurance certificate on that page too, or reply to this email with it.",
     "We also have to check your right to work before your first job. It's the law and we do it for everyone. Adrian will arrange it with you, so please don't send any ID yet.",
-    `We're just starting out, so we can't promise how much work there'll be. But we can only offer jobs to people who have given us all of this.\n\nAlready sent something? Thank you, just ignore that part.${x.wa ? "" : " Changed your mind? Reply and tell us, and we won't write again."}\n\nThanks,\nAdrian\nChangeover Crew`],
-  ro: x => [`${x.hi ? x.first + ", i" : "I"}ată ce ne trebuie înainte de prima ta lucrare`, `Bună${x.hi},\n\nMulțumim că te-ai înscris la Changeover Crew. Înainte să îți putem da o lucrare, mai trebuie să ne trimiți sau să ne spui:\n\n${x.list}\n\nDurează cam două minute. Apasă aici și completează ce lipsește:\n${x.link}`,
+    `Nothing's booked yet. I'm out finding customers now, and once I've got your bits you'll be ready when a job comes in. We can only offer jobs to people who have given us all of this.\n\nAlready sent something? Thank you, just ignore that part.${x.wa ? "" : " Changed your mind? Reply and tell us, and we won't write again."}\n\nThanks,\nAdrian\nChangeover Crew`],
+  ro: x => [`${x.hi ? x.first + ", i" : "I"}ată ce ne trebuie înainte de prima ta lucrare`, `Bună${x.hi},\n\n${x.lead || "Mulțumim că te-ai înscris la Changeover Crew. Înainte să îți putem da o lucrare, mai trebuie să ne trimiți sau să ne spui:"}\n\n${x.list}\n\nDurează cam două minute. Apasă aici și completează ce lipsește:\n${x.link}`,
     x.wa ? "Poți adăuga poza cu certificatul de asigurare tot pe pagina aceea sau o poți trimite aici." : "Poți adăuga poza cu certificatul de asigurare tot pe pagina aceea sau o poți trimite ca răspuns la acest email.",
     "Trebuie să verificăm și dacă ai dreptul de a munci în UK înainte de prima lucrare. Așa cere legea și facem asta pentru toată lumea. Adrian va stabili detaliile cu tine, așa că te rugăm să nu trimiți încă niciun act.",
-    `Suntem la început, așa că nu putem promite câte lucrări vor fi. Dar putem oferi lucrări doar celor care ne-au dat toate aceste informații.\n\nAi trimis deja ceva? Mulțumim, ignoră partea aceea.${x.wa ? "" : " Te-ai răzgândit? Răspunde-ne și nu îți mai scriem."}\n\nMulțumim,\nAdrian\nChangeover Crew`]
+    `Încă nu avem nicio lucrare rezervată. Acum caut clienți, iar după ce primesc de la tine ce lipsește, vei fi gata când apare o lucrare. Putem oferi lucrări doar celor care ne-au dat toate aceste informații.\n\nAi trimis deja ceva? Mulțumim, ignoră partea aceea.${x.wa ? "" : " Te-ai răzgândit? Răspunde-ne și nu îți mai scriem."}\n\nMulțumim,\nAdrian\nChangeover Crew`]
 };
 /* One extra question about a town, for a host we're talking to. It's on while the settings line `ask_town` holds a town, and never counts as missing. */
 const TOWN = { en: t => `One quick extra: would you travel to ${t} for a clean? There's a yes or no for it on the same page.`, ro: t => `Încă o întrebare scurtă: ai merge până la ${t} pentru o lucrare de curățenie? Poți răspunde cu da sau nu pe aceeași pagină.` };
-/* x: {first, need, refs, link, rtw, town}. wa = the version for WhatsApp, when there's no email to send it to. */
+/* Someone Adrian is already talking to can have their own opening: the settings line `ask_lead` holds {"<contact id>": {title, text}}, used for their first ask only. */
+/* x: {first, need, refs, link, rtw, town, lead, subject}. wa = the version for WhatsApp, when there's no email to send it to. */
 export function letterFor(x, lang = "en", wa = false) {
   const l = ASK[lang] ? lang : "en", named = x.first && x.first !== "there", [title, open, photo, rtw, end] = TEXT[l]({ ...x, wa, hi: named ? " " + x.first : "", to: named ? x.first + ", h" : "H", list: x.need.map(k => "- " + ASK[l][k === "refs" && x.refs === 1 ? "ref1" : k]).join("\n") });
-  return { title, text: [open, ...(x.town ? [TOWN[l](x.town)] : []), ...(x.need.includes("insp") ? [photo] : []), ...(x.rtw ? [] : [rtw]), end].join("\n\n"), short: title };
+  return { title: x.subject || title, text: [open, ...(x.town ? [TOWN[l](x.town)] : []), ...(x.need.includes("insp") ? [photo] : []), ...(x.rtw ? [] : [rtw]), end].join("\n\n"), short: x.subject || title };
 }
 export const SAMPLE_ASK = { first: "Maria", need: ["insp", "hourly", "kit", "refs"], refs: 0, link: "https://changeovercrew.co.uk/finish?c=example" };
 
 export const PEOPLE = `SELECT c.id,c.name,c.email,c.phone,c.kit,c.hourly,c.chk_ins,c.chk_ref,c.ins,c.rtw,c.rtw_date,c.rtw_how,c.rtw_until,c.created_at,(SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd,u.id uid,u.lang,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) ud,
   (SELECT COUNT(*) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked,(SELECT MAX(at) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked_on,
-  (SELECT id FROM docs WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) doc,(SELECT at FROM docs WHERE contact_id=c.id AND seen='' ORDER BY id DESC LIMIT 1) cert,(SELECT v FROM settings WHERE k='ask_town') town
+  (SELECT id FROM docs WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) doc,(SELECT at FROM docs WHERE contact_id=c.id AND seen='' ORDER BY id DESC LIMIT 1) cert,(SELECT v FROM settings WHERE k='ask_town') town,(SELECT json_extract(v,'$."'||c.id||'"') FROM settings WHERE k='ask_lead') own
   FROM contacts c LEFT JOIN users u ON u.role='team' AND u.off=0 AND u.email=lower(trim(c.email)) WHERE c.kind='cleaner' AND c.status!='lost'`;
 export const linkKey = async (env, id) => (await sign(env, "fin" + id)).slice(0, 24);
 /* Someone on the app keeps their answers there, so those win over what they first wrote on the join form. */
 export async function whole(env, c) {
   const p = parse(c.pd), ud = parse(c.ud); for (const k in ud) if (full(ud[k])) p[k] = ud[k];
   const lang = c.lang === "ro" || (!c.lang && (p.lang === "ro" || (/rom[aâ]n/i.test(p.langs || "") && !/engl/i.test(p.langs || "")))) ? "ro" : "en";
-  return { ...c, p, town: c.town && !(p.towns || {})[c.town] ? c.town : "", lang, first: firstName(c.name || p.name || ""), need: needsOf(c, p), seen: insSeen(c), refs: refs(p), link: `${env.SITE_URL}/finish?c=${c.id}-${await linkKey(env, c.id)}` };
+  const own = c.asked ? {} : parse(c.own);
+  return { ...c, p, lead: own.text || "", subject: own.title || "", town: c.town && !(p.towns || {})[c.town] ? c.town : "", lang, first: firstName(c.name || p.name || ""), need: needsOf(c, p), seen: insSeen(c), refs: refs(p), link: `${env.SITE_URL}/finish?c=${c.id}-${await linkKey(env, c.id)}` };
 }
 /* For the admin: what's missing for everyone, and the message ready to send. By contact id. */
 export async function needList(env) {
@@ -82,8 +84,14 @@ export async function askRound(env, t = Date.now()) {
   return n;
 }
 const one = async (env, id) => { const c = await env.DB.prepare(PEOPLE + " AND c.id=?").bind(id).first(); return c ? whole(env, c) : null; };
-/* Adrian asks one person from their page in the admin. */
+export const missingFor = async (env, id) => ((await one(env, id)) || { need: [] }).need;
+/* Adrian asks one person from their page in the admin. `wa` = he says he's sent it by WhatsApp, which we can't see, so it's only noted down. */
 export async function askNow(env, d) {
+  if (d.wa) {
+    const c = await env.DB.prepare(PEOPLE + " AND c.id=?").bind(Number(d.id) || 0).first(); if (!c) return json({ error: "This person has been deleted." }, 404);
+    await env.DB.prepare("INSERT INTO outbox(at,email,contact_id,kind,subject,ok) SELECT ?,'',?,'c_need_you','What we still need, by WhatsApp',1 WHERE NOT EXISTS(SELECT 1 FROM outbox WHERE contact_id=? AND kind='c_need_you' AND at>? AND COALESCE(ok,1)=1)").bind(new Date().toISOString(), c.id, c.id, new Date(Date.now() - 10 * 60e3).toISOString()).run();
+    return json({ ok: true });
+  }
   if (Array.isArray(d.ids)) { // everyone he was shown, each with their own message. Anyone emailed in the last few days is left alone.
     const ids = [...new Set(d.ids.map(Number))].slice(0, 12), l = (await env.DB.prepare(PEOPLE + " AND trim(COALESCE(c.email,''))!='' AND c.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all()).results;
     const r = await Promise.all(l.map(async c => { const x = await whole(env, c); return x.need.length ? sendTo(env, x, 5 * 864e5, true) : null; })); return json({ ok: true, sent: r.filter(v => v === true).length, bad: r.filter(v => v === false).length });
