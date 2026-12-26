@@ -42,7 +42,7 @@ const TEXT = {
     `Suntem la început, așa că nu putem promite câte lucrări vor fi. Dar putem oferi lucrări doar celor care ne-au dat toate aceste informații.\n\nAi trimis deja ceva? Mulțumim, ignoră partea aceea.${x.wa ? "" : " Te-ai răzgândit? Răspunde-ne și nu îți mai scriem."}\n\nMulțumim,\nAdrian\nChangeover Crew`]
 };
 /* One extra question about a town, for a host we're talking to. It's on while the settings line `ask_town` holds a town, and never counts as missing. */
-const TOWN = { en: t => `One quick extra: would you travel to ${t} for a clean? There's a yes or no for it on the same page.`, ro: t => `Încă o întrebare: ai merge în ${t} pentru o curățenie? Poți răspunde cu da sau nu pe aceeași pagină.` };
+const TOWN = { en: t => `One quick extra: would you travel to ${t} for a clean? There's a yes or no for it on the same page.`, ro: t => `Încă o întrebare scurtă: ai merge până la ${t} pentru o lucrare de curățenie? Poți răspunde cu da sau nu pe aceeași pagină.` };
 /* x: {first, need, refs, link, rtw, town}. wa = the version for WhatsApp, when there's no email to send it to. */
 export function letterFor(x, lang = "en", wa = false) {
   const l = ASK[lang] ? lang : "en", named = x.first && x.first !== "there", [title, open, photo, rtw, end] = TEXT[l]({ ...x, wa, hi: named ? " " + x.first : "", to: named ? x.first + ", h" : "H", list: x.need.map(k => "- " + ASK[l][k === "refs" && x.refs === 1 ? "ref1" : k]).join("\n") });
