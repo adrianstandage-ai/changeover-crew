@@ -99,3 +99,32 @@ test("a question about a town rides along with what's missing, and isn't asked a
   const u = await link(id); assert.equal((await S.req(u)).j.town, "Farnborough"); await S.req(u, { body: { town: "maybe", kit: "yes" } }); assert.deepEqual((await row(id)).nd.towns, {});
   const a = (await S.req(u, { body: { town: "yes" } })).j; assert.equal(a.town, ""); assert.deepEqual((await row(id)).nd.towns, { Farnborough: "yes" }); assert.match(S.mails.at(-1).body, /Would travel to Farnborough: yes/);
 });
+test("someone Adrian is already talking to gets their own opening, the first time only", async () => {
+  const { S, A, add, row } = await start(), id = add("Maria Test", "maria@example.test", HALF), other = add("Ela Test", "ela@example.test", HALF);
+  S.db.prepare("INSERT INTO settings(k,v) VALUES('ask_lead',?)").run(JSON.stringify({ [id]: { title: "Maria, the easy way to answer me", text: "Thanks for getting back to me." } }));
+  const m = (await row(id)).nd; assert.equal(m.mail.title, "Maria, the easy way to answer me"); assert.match(m.mail.text, /^Hi Maria,\n\nThanks for getting back to me\.\n\n- /); assert.match(m.wa, /getting back to me/); assert.match(m.mail.text, /\/finish\?c=/);
+  assert.match((await row(other)).nd.mail.text, /Thanks for joining/); await S.req("/api/admin/ask", A({ id })); assert.match(S.mails.at(-1).body, /getting back to me/); assert.match((await row(id)).nd.mail.text, /Thanks for joining/);
+});
+test("a WhatsApp Adrian says he sent is noted, sends nothing, and leaves them out of the next round of emails", async () => {
+  const { S, p, A, add, row } = await start(), id = add("Maria Test", "maria@example.test", HALF), n = S.mails.length;
+  assert.equal((await S.req("/api/admin/ask", { cookie: p.team, body: { id, wa: true } })).status, 401); for (let i = 0; i < 2; i++) assert.equal((await S.req("/api/admin/ask", A({ id, wa: true }))).j.ok, true);
+  const x = (await row(id)).nd; assert.equal(x.asked, 1); assert.ok(x.asked_on); assert.equal((await S.req("/api/admin/ask", A({ ids: [id] }))).j.sent, 0); assert.equal(S.mails.length, n);
+  const l = (await S.req("/api/admin/app/sent", { cookie: p.admin })).j.sent.filter(o => o.kind !== "login"); assert.deepEqual([l.length, l[0].name, l[0].subject], [1, "Maria Test", "What we still need, by WhatsApp"]);
+});
+test("Adrian writes an email in the app: it goes once, is listed, and only Adrian can", async () => {
+  const { S, p, A, add, to } = await start(), M = "maria@example.test", id = add("Maria Test", M, HALF), no = add("No Email", "", HALF), w = b => S.req("/api/admin/write", A(b));
+  for (const cookie of [undefined, p.host, p.team]) assert.equal((await S.req("/api/admin/write", { cookie, body: { id, text: "x" } })).status, 401);
+  assert.equal((await w({ id, text: " " })).status, 400); assert.equal((await w({ id: no, text: "Hi" })).status, 400); assert.equal((await w({ id: 9999, text: "Hi" })).status, 404); assert.equal(to(M).length, 0);
+  assert.equal((await w({ id, subject: "Your\nhours", text: "Hi Maria" })).j.ok, true); assert.deepEqual([to(M).length, to(M)[0].subject, to(M)[0].body], [1, "Your hours", "Hi Maria"]); assert.equal((await w({ id, text: "Hi Maria" })).status, 409); assert.equal(to(M).length, 1);
+  const l = (await S.req("/api/admin/app/sent", { cookie: p.admin })).j.sent.filter(o => o.kind !== "login"); assert.deepEqual([l.length, l[0].kind, l[0].contact_id, l[0].ok], [1, "you", id, 1]); assert.doesNotMatch(JSON.stringify(l), /Hi Maria/);
+});
+test("finishing a job about someone always lines up their next one, and undo puts it all back", async () => {
+  const { S, p, A, add, row } = await start(), day = n => new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE", { timeZone: "Europe/London" }), list = async () => (await S.req("/api/admin/app", { cookie: p.admin })).j.todos, save = b => S.req("/api/admin/todo", A(b));
+  const id = add("Maria Test", "", HALF), t = Number(S.db.prepare("INSERT INTO todos(title,note,due,go,done_at) VALUES('WhatsApp Maria','Hi Maria',?,'wa:+447700900301','')").run(day(0)).lastInsertRowid);
+  const r = (await save({ id: t, done: true, said: "yes" })).j; let l = await list(); assert.deepEqual([r.who, l.length, l[0].title, l[0].go, l[0].due], ["Maria", 1, "Ask Maria for what's missing", "need:" + id, day(1)]); assert.match((await row(id)).notes, /WhatsApp Maria, said yes\.$/);
+  await save({ id: t, done: false, next: r.next, said: "yes" }); l = await list(); assert.deepEqual([l.length, l[0].id, (await row(id)).notes], [1, t, ""]);
+  await save({ id: t, done: true, said: "yes" }); assert.equal((await save({ id: t, done: true, said: "yes" })).j.next, undefined, "a double tap adds nothing"); l = await list(); assert.equal(l.length, 1);
+  await save({ id: l[0].id, done: true, said: "sent" }); l = await list(); assert.deepEqual([l.length, l[0].title, l[0].go, l[0].due], [1, "Did Maria reply?", "need:" + id, day(2)]); assert.equal((await row(id)).nd.asked, 1);
+  await save({ id: l[0].id, done: true, said: "no" }); l = await list(); assert.deepEqual([l.length, l[0].title, l[0].go, l[0].due], [1, "Check in with Maria", "c:" + id, day(30)]);
+  await save({ id: l[0].id, del: true }); const a = Number(S.db.prepare("INSERT INTO todos(title,due,go,done_at) VALUES('Ask','2027-01-01','ask','')").run().lastInsertRowid); await save({ id: a, done: true }); l = await list(); assert.deepEqual([l.length, l[0].go, l[0].due], [1, "ask", day(5)]); assert.equal(S.mails.filter(m => m.to !== "boss@example.test" && /Maria/.test(m.body)).length, 0);
+});

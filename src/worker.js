@@ -15,7 +15,7 @@ import { askNow, askRound, finishApi, needList } from "./need.js";
 import { halfTen, readyRound } from "./ready.js";
 import { thursday, weekAdmin, weekApi, weekRound } from "./week.js";
 import { saveTodo } from "./todo.js";
-import { KEEP_SENT, saveNoted } from "./outbox.js";
+import { KEEP_SENT, saveNoted, writeTo } from "./outbox.js";
 import { areaPage, sitemap } from "./areapage.js";
 import { complain, routine, tick } from "./plan.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
@@ -346,6 +346,7 @@ async function route(req, env, url, p) {
       return json({ rows, statuses: STATUSES, ver: version(env) });
     }
     if (p === "/api/admin/todo" && req.method === "POST") return saveTodo(env, await req.json());
+    if (p === "/api/admin/write" && req.method === "POST") return writeTo(env, await req.json());
     if (p === "/api/admin/ask" && req.method === "POST") return askNow(env, await req.json());
     if (p === "/api/admin/doc" && req.method === "GET") return docFile(env, url);
     if (p === "/api/admin/docno" && req.method === "POST") return docNo(env, await req.json());
