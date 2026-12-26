@@ -42,7 +42,7 @@ const TEXT = {
     `Suntem la început, așa că nu putem promite câte lucrări vor fi. Dar putem oferi lucrări doar celor care ne-au dat toate aceste informații.\n\nAi trimis deja ceva? Mulțumim, ignoră partea aceea.${x.wa ? "" : " Te-ai răzgândit? Răspunde-ne și nu îți mai scriem."}\n\nMulțumim,\nAdrian\nChangeover Crew`]
 };
 /* One extra question about a town, for a host we're talking to. It's on while the settings line `ask_town` holds a town, and never counts as missing. */
-const TOWN = { en: t => `One quick extra: would you travel to ${t} for a clean? There's a yes or no for it on the same page.`, ro: t => `Încă o întrebare: ai merge în ${t} pentru o curățenie? Poți răspunde cu da sau nu pe aceeași pagină.` };
+const TOWN = { en: t => `One quick extra: would you travel to ${t} for a clean? There's a yes or no for it on the same page.`, ro: t => `Încă o întrebare scurtă: ai merge până la ${t} pentru o lucrare de curățenie? Poți răspunde cu da sau nu pe aceeași pagină.` };
 /* x: {first, need, refs, link, rtw, town}. wa = the version for WhatsApp, when there's no email to send it to. */
 export function letterFor(x, lang = "en", wa = false) {
   const l = ASK[lang] ? lang : "en", named = x.first && x.first !== "there", [title, open, photo, rtw, end] = TEXT[l]({ ...x, wa, hi: named ? " " + x.first : "", to: named ? x.first + ", h" : "H", list: x.need.map(k => "- " + ASK[l][k === "refs" && x.refs === 1 ? "ref1" : k]).join("\n") });
@@ -58,7 +58,7 @@ export const linkKey = async (env, id) => (await sign(env, "fin" + id)).slice(0,
 /* Someone on the app keeps their answers there, so those win over what they first wrote on the join form. */
 export async function whole(env, c) {
   const p = parse(c.pd), ud = parse(c.ud); for (const k in ud) if (full(ud[k])) p[k] = ud[k];
-  const lang = c.lang === "ro" || (!c.lang && /rom[aâ]n/i.test(p.langs || "") && !/engl/i.test(p.langs || "")) ? "ro" : "en";
+  const lang = c.lang === "ro" || (!c.lang && (p.lang === "ro" || (/rom[aâ]n/i.test(p.langs || "") && !/engl/i.test(p.langs || "")))) ? "ro" : "en";
   return { ...c, p, town: c.town && !(p.towns || {})[c.town] ? c.town : "", lang, first: firstName(c.name || p.name || ""), need: needsOf(c, p), seen: insSeen(c), refs: refs(p), link: `${env.SITE_URL}/finish?c=${c.id}-${await linkKey(env, c.id)}` };
 }
 /* For the admin: what's missing for everyone, and the message ready to send. By contact id. */
