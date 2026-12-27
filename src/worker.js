@@ -254,7 +254,7 @@ async function route(req, env, url, p) {
       const c = { name: clip(d.name, 120), business: clip(d.business, 160), email: clip(d.email, 200), phone: clip(d.phone, 60), place: clip(d.place, 160), country: clip(d.country, 80), details: clip(d.details, 2000), source: clip(d.source, 80) };
       if (!c.name || (!c.email && !c.phone)) return json({ error: "Please give a name and an email or phone." }, 400);
       if (c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) return json({ error: "That email doesn't look right." }, 400);
-      const now = new Date().toISOString(), hall = kind === "host" && d.site === "hall", what = hall ? "hall or office" : kind === "host" && d.site === "builders" ? "after-builders clean" : kind; // from /halls: they want one invoice. Adrian can change it on the person
+      const now = new Date().toISOString(), hall = kind === "host" && d.site === "hall", what = hall ? "hall or office" : kind === "host" && d.site === "builders" ? "after-builders clean" : kind === "host" && d.site === "home" ? "home cleaning" : kind; // from /halls: they want one invoice. Adrian can change it on the person
       const r = await env.DB.prepare("INSERT INTO contacts(kind,name,business,email,phone,place,country,details,source,created_at,updated_at,kit,route) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
         .bind(kind, c.name, c.business, c.email, c.phone, c.place, c.country, c.details, c.source, now, now, ["host", "cleaner", "unsure"].includes(d.kit) ? d.kit : "", hall ? "full" : "").run();
       try {

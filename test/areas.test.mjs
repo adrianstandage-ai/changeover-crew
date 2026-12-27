@@ -61,4 +61,6 @@ test("a hall's enquiry lands with the hosts, set to one invoice; an ordinary one
   assert.match(S.mails[0].subject, /hall or office/); assert.match(S.mails[1].subject, /New host/);
   assert.equal((await send({ kind: "host", site: "builders" })).status, 200); // /after-builders: fee only, never one invoice
   assert.equal(S.all("SELECT COALESCE(route,'') r FROM contacts ORDER BY id DESC LIMIT 1")[0].r, ""); assert.match(S.mails[3].subject, /after-builders clean/);
+  assert.equal((await send({ kind: "host", site: "home", kit: "host" })).status, 200); // /home-cleaning: fee only too, and it keeps whose hoover it is
+  assert.deepEqual({ ...S.all("SELECT kind,COALESCE(route,'') r,kit FROM contacts ORDER BY id DESC LIMIT 1")[0] }, { kind: "host", r: "", kit: "host" }); assert.match(S.mails[4].subject, /home cleaning/);
 });
