@@ -56,14 +56,20 @@ async function post(env, to, subject, text, like, html) {
 }
 
 export const SKILLS = ["bed", "linen", "restock", "turn", "photos", "dmg", "keys", "tub", "deep", "fin", "out"];
+/* What they've got and how they get there. The old yes or no is worked out from these, so answers from before still count and nothing else has to change. */
+export const KITS = ["mop", "cloths", "gloves", "prods", "hoover"], RIDES = ["own", "lift", "bus", "foot"];
+export function kitRide(d) {
+  const all = Array.isArray(d.kits) ? d.kits : [], kits = KITS.filter(k => all.includes(k)), ride = RIDES.includes(d.ride) ? d.ride : "", yn = v => (["yes", "no"].includes(v) ? v : "");
+  return { ...(kits.length || all.includes("none") ? { kits } : {}), ...(ride && { ride }), kit: kits.length ? "yes" : all.includes("none") ? "no" : yn(d.kit), drives: ride ? (ride === "own" ? "yes" : "no") : yn(d.drives) };
+}
 export function cleanProfile(d) {
   const c = (s, n) => String(s == null ? "" : s).trim().slice(0, n), pick = (v, l) => (l.includes(v) ? v : "");
   const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], SL = ["morning", "afternoon", "evening"], av = {};
   for (const k of DAYS) { const x = Array.isArray(d.avail && d.avail[k]) ? d.avail[k].filter(s => SL.includes(s)) : []; if (x.length) av[k] = x; }
-  return { name: c(d.name, 120), phone: c(d.phone, 40), email: c(d.email, 200), area: c(d.area, 80), country: c(d.country, 40), langs: c(d.langs, 120), drives: pick(d.drives, ["yes", "no"]), avail: av, cant: c(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: c(d.rate, 80), kit: pick(d.kit, ["yes", "no"]), dbs: pick(d.dbs, ["yes", "no", "applying"]), dbsdate: c(d.dbsdate, 10), sk: (Array.isArray(d.sk) ? d.sk : []).filter(k => SKILLS.includes(k)), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: c(d.expnote, 400), weekly: pick(d.weekly, ["0", "1-5", "5-10", "10+"]), rate1: c(d.rate1, 40), rate2: c(d.rate2, 40), hourly: c(d.hourly, 20), r1n: c(d.r1n, 80), r1p: c(d.r1p, 40), r2n: c(d.r2n, 80), r2p: c(d.r2p, 40) };
+  return { name: c(d.name, 120), phone: c(d.phone, 40), email: c(d.email, 200), area: c(d.area, 80), country: c(d.country, 40), langs: c(d.langs, 120), avail: av, cant: c(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: c(d.rate, 80), dbs: pick(d.dbs, ["yes", "no", "applying"]), dbsdate: c(d.dbsdate, 10), sk: (Array.isArray(d.sk) ? d.sk : []).filter(k => SKILLS.includes(k)), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: c(d.expnote, 400), weekly: pick(d.weekly, ["0", "1-5", "5-10", "10+"]), rate1: c(d.rate1, 40), rate2: c(d.rate2, 40), hourly: c(d.hourly, 20), r1n: c(d.r1n, 80), r1p: c(d.r1p, 40), r2n: c(d.r2n, 80), r2p: c(d.r2p, 40), ...kitRide(d) };
 }
 /* Only overwrite answers that were actually sent, so saving one screen never wipes the rest. */
-function mergeProfile(old, d) { const n = cleanProfile(d), out = { ...(old || {}) }; for (const k in n) if (k in d || !(k in out)) out[k] = n[k]; return out; }
+function mergeProfile(old, d) { const n = cleanProfile(d), out = { ...(old || {}) }; for (const k in n) if (k in d || !(k in out) || (k === "kit" && n.kits) || (k === "drives" && n.ride)) out[k] = n[k]; return out; }
 export function profileComplete(d) { return !!(d && d.name && d.phone && d.area && d.avail && Object.keys(d.avail).length && d.extra && d.load && (d.rate || d.rate1 || d.rate2 || d.hourly) && d.ins && d.drives); }
 const notifyAdmin = (env, s, t) => mail(env, env.ADMIN_EMAIL, s, t + `\n\n${env.SITE_URL}/admin`);
 

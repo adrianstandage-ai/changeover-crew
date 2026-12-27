@@ -9,7 +9,7 @@ var KEY="run",real=window.fetch.bind(window);
 function iso(n){var d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function toMon(){return-((new Date()).getDay()+6)%7}
 function fresh(){return{lang:"en",need:["insp","hourly","kit","refs"],refs:0,cert:false,inn:false,job:"offered",today:false,off:[],week:null,msgs:[],done:{},code:String(100000+Math.floor(Math.random()*9e5)),
- profile:{name:"Maria Example",phone:"07700 900123",area:"RG21",drives:"yes",avail:{mon:["morning","afternoon"],wed:["morning","afternoon"],fri:["morning"]},extra:"5-10",load:"some",rate1:"£45",rate2:"£60",hourly:"£18",ins:"yes",kit:"yes",laundry:"yes",pid:"yes",exp:"1-3",sk:["bed","linen"],r1n:"Ann Example",r1p:"07700 900124",r2n:"Bea Example",r2p:"07700 900125"}}}
+ profile:{name:"Maria Example",phone:"07700 900123",area:"RG21",drives:"yes",ride:"own",avail:{mon:["morning","afternoon"],wed:["morning","afternoon"],fri:["morning"]},extra:"5-10",load:"some",rate1:"£45",rate2:"£60",hourly:"£18",ins:"yes",kit:"yes",laundry:"yes",pid:"yes",exp:"1-3",sk:["bed","linen"],r1n:"Ann Example",r1p:"07700 900124",r2n:"Bea Example",r2p:"07700 900125"}}}
 var S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}if(!S)S=fresh();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){/* private window */}}
 function did(k){S.done[k]=1;save();bar()}
@@ -24,7 +24,7 @@ function answer(b){S.job=b.accept?"accepted":"no";did("offer")}
 function setWeek(b){var d=b.same?usual():K.filter(function(k){return(b.days||[]).indexOf(k)>-1||booked().indexOf(k)>-1});S.week={days:d,same:String(d)===String(usual())};did("week");return S.week}
 function reply(p,b){
  if(p==="/api/finish"){if(b){var n=function(k){return S.need.indexOf(k)>-1},got=function(k){S.need=S.need.filter(function(x){return x!==k})};
-   if(n("hourly")&&b.hourly){if(!/\d/.test(b.hourly))return{error:"Please write your prices as numbers."};got("hourly")}if(n("kit")&&b.kit)got("kit");
+   if(n("hourly")&&b.hourly){if(!/\d/.test(b.hourly))return{error:"Please write your prices as numbers."};got("hourly")}if(n("kit")&&(b.kits||[]).length)got("kit");
    if(n("refs")){var full=(b.refs||[]).filter(function(r){return r.n&&String(r.p).replace(/\D/g,"").length>9}),half=(b.refs||[]).some(function(r){return(r.n||r.p)&&!(r.n&&String(r.p).replace(/\D/g,"").length>9)});if(half)return{error:"Please give a name and a full phone number for each person."};S.refs=Math.min(2,S.refs+full.length);if(S.refs>1)got("refs")}
    save();did("need")}return{ok:true,first:"Maria",lang:S.lang,need:S.need,refs:S.refs,told:false,r1:false,r2:false}}
  if(p==="/api/doc"||p==="/api/app/team/doc"){S.cert=true;S.need=S.need.filter(function(x){return x!=="insp"});did("need");return{ok:true,need:S.need}}

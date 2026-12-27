@@ -45,9 +45,10 @@ function payload(){
  if(kind==='host'){var br=[['Property',val('Beds')],['Changeovers',val('Turns')],['Needs',val('Extra')]].filter(function(x){return x[1]}).map(function(x){return x[0]+': '+x[1]+'.'}).join(' '),k=val('Kit');
   return{kind:'host',website:val('website'),name:val('Name'),place:val('Where'),country:val('Country'),email:val('Email'),phone:val('Phone'),source:val('Found us'),kit:k,
    details:'Cleaning for: '+val('Needs')+'. How often: '+val('Often')+'. Starts: '+(val('Starts')||'-')+'. Target price per clean: '+(val('Budget')||'-')+'. '+[br,val('Details')].filter(Boolean).join(' ')+' Kit: '+(k==='host'?'host supplies':k==='cleaner'?'cleaner brings':'not sure')+'.'}}
- var o={avail:{},sk:[]};['website','name','phone','email','area','country','langs','drives','cant','extra','load','rate','laundry','kit','dbs','ins','pid','exp','expnote','refby','weekly','r1n','r1p','r2n','r2p'].forEach(function(k){o[k]=val(k)});
+ var o={avail:{},sk:[],kits:[]};['website','name','phone','email','area','country','langs','ride','cant','extra','load','rate','laundry','dbs','ins','pid','exp','expnote','refby','weekly','r1n','r1p','r2n','r2p'].forEach(function(k){o[k]=val(k)});
  o.rate1=money(val('rate1'));o.rate2=money(val('rate2'));o.hourly=money(val('hourly'));o.dbsdate=o.dbs==='yes'?val('dbsdate'):'';o.consent=f.elements.consent.checked;o.lang=/^ro/.test(document.documentElement.lang)?'ro':'en';
  f.querySelectorAll('.ag input:checked').forEach(function(c){(o.avail[c.dataset.d]=o.avail[c.dataset.d]||[]).push(c.dataset.s)});
+ f.querySelectorAll('input[data-kit]:checked').forEach(function(c){o.kits.push(c.dataset.kit)});
  f.querySelectorAll('input[data-k]:checked').forEach(function(c){o.sk.push(c.dataset.k)});return o}
 function finish(){sent=true;try{sessionStorage.removeItem(KEY)}catch(x){}
  var L=kind==='host'?['We read it and reply as soon as we can.','We look for cleaning teams that fit your place.','You start with a trial clean.']:['A quick call with Adrian','Two references','One paid trial clean'];
