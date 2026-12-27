@@ -27,7 +27,7 @@ test("each cleaner is asked for their own gaps, twice at most, a week apart", as
   const { S, add, to, on } = await start(), M = "maria@example.test"; await on(); add("Maria Test", M, HALF); add("New Person", "new@example.test", HALF, new Date().toISOString()); add("No Email", "", HALF);
   await S.cron("*/30 * * * *", TEN() + 30 * 60e3); assert.equal(to(M).length, 0, "only at ten"); const n = S.mails.length;
   await S.cron("*/30 * * * *", TEN()); await S.cron("*/30 * * * *", TEN()); assert.equal(to(M).length, 1); assert.equal(to("new@example.test").length, 0, "they only joined today");
-  const m = to(M)[0]; assert.match(m.subject, /^Maria, here's what we need/); assert.match(m.body, /photo of your public liability/); assert.match(m.body, /own cleaning kit/); assert.doesNotMatch(m.body, /1 bed|whether you drive/i); assert.match(m.body, /\/finish\?c=\d+-\w{24}/); assert.ok(S.mails.slice(n).every(x => x.to !== ""));
+  const m = to(M)[0]; assert.match(m.subject, /^Maria, here's what we need/); assert.match(m.body, /photo of your public liability/); assert.match(m.body, /What cleaning kit you have/); assert.doesNotMatch(m.body, /1 bed|whether you drive/i); assert.match(m.body, /\/finish\?c=\d+-\w{24}/); assert.ok(S.mails.slice(n).every(x => x.to !== ""));
   const back = d => S.db.prepare("UPDATE outbox SET at=? WHERE kind='c_need'").run(new Date(Date.now() - d * 864e5).toISOString());
   back(3); await S.cron("*/30 * * * *", TEN()); assert.equal(to(M).length, 1); back(8); await S.cron("*/30 * * * *", TEN()); assert.equal(to(M).length, 2); back(20); await S.cron("*/30 * * * *", TEN()); assert.equal(to(M).length, 2, "never a third time");
 });
@@ -131,4 +131,18 @@ test("finishing a job about someone always lines up their next one, and undo put
 test("the send button gets back who got it, who didn't, and never emails anyone twice", async () => {
   const { S, A, add, to } = await start(), a = add("Maria Test", "maria@example.test", HALF), b = add("Ela Test", "ela@example.test", HALF), ask = () => S.req("/api/admin/ask", A({ ids: [a, b] }));
   const [x, y] = await Promise.all([ask(), ask()]); assert.equal(x.j.sent + y.j.sent, 2); assert.equal(x.j.list.length, 2); assert.deepEqual((await ask()).j.list.map(r => r.ok), [null, null]); assert.deepEqual([to("maria@example.test").length, to("ela@example.test").length], [1, 1]);
+});
+test("kit is ticks and travel is more than a car, and old yes or no answers stay", async () => {
+  const { S, p, A, add, row, link } = await start(), pf = async id => (await row(id)).pf;
+  const id = add("Maria Test", "maria@example.test", { ...HALF, drives: "" }), u = await link(id); assert.deepEqual((await S.req(u)).j.more, { kit: false, ride: false });
+  await S.req(u, { body: { kits: ["mop", "gloves", "rocket"], ride: "lift" } }); let x = await row(id); assert.deepEqual([x.pf.kits, x.pf.kit, x.kit, x.pf.ride, x.pf.drives], [["mop", "gloves"], "yes", "yes", "lift", "no"]); assert.ok(!x.nd.need.includes("kit") && !x.nd.need.includes("drives")); assert.match(S.mails.at(-1).body, /Kit: mop and bucket, gloves\nGetting there: someone gives them a lift/);
+  await S.req(u, { body: { kits: ["hoover"], ride: "own", hourly: "18" } }); assert.deepEqual((await pf(id)).kits, ["mop", "gloves"], "answered once, not changed by an old link");
+  const old = add("Ela Test", "ela@example.test", { ...HALF, kit: "no", drives: "no" }), v = await link(old), g = (await S.req(v)).j; assert.deepEqual(g.more, { kit: true, ride: true }); assert.ok(!g.need.includes("kit") && !g.need.includes("drives"), "a plain no isn't missing"); assert.deepEqual([(await pf(old)).kit, (await pf(old)).drives], ["no", "no"]);
+  assert.equal((await S.req("/api/admin/kit", { cookie: p.team, body: { id: old, ride: "bus" } })).status, 401); assert.equal((await S.req("/api/admin/kit", A({ id: old }))).status, 400); await S.req("/api/admin/kit", A({ id: old, kits: ["none"], ride: "bus" })); x = await row(old); assert.deepEqual([x.pf.kits, x.pf.kit, x.pf.ride, x.pf.drives], [[], "no", "bus", "no"]);
+  const yes = add("Ann Test", "ann@example.test", { ...HALF, kit: "yes" }); await S.req("/api/admin/kit", A({ id: yes, ride: "own" })); assert.deepEqual([(await pf(yes)).kit, (await pf(yes)).kits, (await pf(yes)).drives], ["yes", undefined, "yes"]);
+  await S.req("/api/app/team/profile", { cookie: p.team, body: { kits: ["mop", "prods"], ride: "foot" } }); const t = JSON.parse(S.one("SELECT data FROM profiles WHERE user_id=(SELECT id FROM users WHERE email='clean@example.test') ORDER BY id DESC LIMIT 1").data); assert.deepEqual([t.kits, t.kit, t.ride, t.drives, t.name], [["mop", "prods"], "yes", "foot", "no", "Test Cleaner"]);
+});
+test("the join form saves kit ticks and a lift", async () => {
+  const S = await app(), r = await S.req("/api/join", { body: { name: "Kim Test", phone: "07700900401", email: "kim@example.test", area: "RG21", consent: true, avail: { mon: ["morning"] }, kits: ["cloths", "none"], ride: "bus" } }); assert.equal(r.status, 200, JSON.stringify(r.j));
+  const d = JSON.parse(S.one("SELECT data FROM profiles ORDER BY id DESC LIMIT 1").data); assert.deepEqual([d.kits, d.kit, d.ride, d.drives, S.one("SELECT kit FROM contacts ORDER BY id DESC LIMIT 1").kit], [["cloths"], "yes", "bus", "no", "yes"]);
 });

@@ -3,7 +3,7 @@
    Starts OFF like every automatic message: Adrian turns on "What we still need from you" in the admin. */
 import { json, sign, same, limited, clip, firstName } from "./worker.js";
 import { plusDays } from "./rtw.js";
-import { mail } from "./app.js";
+import { mail, kitRide } from "./app.js";
 import { isOn } from "./news.js";
 import { weekAsk } from "./week.js";
 
@@ -28,8 +28,8 @@ export function needsOf(c, p) {
   return o;
 }
 const ASK = {
-  en: { email: "Your email address, for the app", ins: "Public liability insurance. You need this before your first job", insp: "A photo of your public liability insurance certificate", price: "Your price for a 1 bed and a 2 bed clean", hourly: "Your hourly rate for regular cleaning, like halls and offices", days: "The days and times you can work", kit: "Whether you have your own cleaning kit", drives: "Whether you drive", refs: "Two people we can ring who know your cleaning", ref1: "One more person we can ring who knows your cleaning" },
-  ro: { email: "Adresa ta de email, pentru aplicație", ins: "Asigurarea de răspundere civilă (public liability). Ai nevoie de ea înainte de prima lucrare", insp: "O poză cu certificatul tău de asigurare de răspundere civilă (public liability)", price: "Prețul tău pentru curățenie între oaspeți, la 1 dormitor și la 2 dormitoare", hourly: "Tariful tău pe oră pentru curățenie regulată, de exemplu săli comunitare și birouri", days: "Zilele și orele în care poți lucra", kit: "Dacă ai echipament de curățenie propriu", drives: "Dacă ai permis și conduci", refs: "Două persoane pe care le putem suna și care știu cum lucrezi", ref1: "Încă o persoană pe care o putem suna și care știe cum lucrezi" }
+  en: { email: "Your email address, for the app", ins: "Public liability insurance. You need this before your first job", insp: "A photo of your public liability insurance certificate", price: "Your price for a 1 bed and a 2 bed clean", hourly: "Your hourly rate for regular cleaning, like halls and offices", days: "The days and times you can work", kit: "What cleaning kit you have. Some of it is fine", drives: "How you'd get to a clean. A lift or the bus is fine", refs: "Two people we can ring who know your cleaning", ref1: "One more person we can ring who knows your cleaning" },
+  ro: { email: "Adresa ta de email, pentru aplicație", ins: "Asigurarea de răspundere civilă (public liability). Ai nevoie de ea înainte de prima lucrare", insp: "O poză cu certificatul tău de asigurare de răspundere civilă (public liability)", price: "Prețul tău pentru curățenie între oaspeți, la 1 dormitor și la 2 dormitoare", hourly: "Tariful tău pe oră pentru curățenie regulată, de exemplu săli comunitare și birouri", days: "Zilele și orele în care poți lucra", kit: "Ce echipament de curățenie ai. E în regulă și dacă nu ai tot", drives: "Cum ai ajunge la o lucrare. E în regulă și cu autobuzul sau dacă te duce cineva", refs: "Două persoane pe care le putem suna și care știu cum lucrezi", ref1: "Încă o persoană pe care o putem suna și care știe cum lucrezi" }
 };
 const TEXT = {
   en: x => [`${x.to}ere's what we need before your first job`, `Hi${x.hi},\n\n${x.lead || "Thanks for joining Changeover Crew. Before we can give you a job, we still need:"}\n\n${x.list}\n\nIt takes about two minutes. Tap here and fill in what's missing:\n${x.link}`,
@@ -102,6 +102,21 @@ export async function askNow(env, d) {
   const ok = await sendTo(env, x, 10 * 60e3, true); return ok === null ? json({ error: "You asked them a few minutes ago." }, 409) : json({ ok });
 }
 
+const KITW = { mop: "mop and bucket", cloths: "cloths and brushes", gloves: "gloves", prods: "cleaning products", hoover: "hoover" }, RIDEW = { own: "own car", lift: "someone gives them a lift", bus: "bus", foot: "walks or cycles" };
+/* A plain "no" from the old form is worth asking about once more: it often means a mop but no hoover, or a friend who drives. It never counts as missing. */
+const more = x => ({ kit: x.p.kit === "no" && !x.p.kits, ride: x.p.drives === "no" && !x.p.ride });
+/* Their newest answers, on the join form's copy and the app's. */
+const answers = (D, x, n) => [D.prepare("UPDATE profiles SET data=json_patch(data,?) WHERE id=(SELECT MAX(id) FROM profiles WHERE contact_id=?)").bind(JSON.stringify(n), x.id),
+  ...(x.uid ? [D.prepare("UPDATE profiles SET data=json_patch(data,?) WHERE id=(SELECT MAX(id) FROM profiles WHERE user_id=?) AND COALESCE(contact_id,0)!=?").bind(JSON.stringify(n), x.uid, x.id)] : [])];
+const firstRow = (D, x, now) => D.prepare("INSERT INTO profiles(contact_id,data,created_at) SELECT ?,json_object('name',?,'phone',?),? WHERE NOT EXISTS(SELECT 1 FROM profiles WHERE contact_id=?)").bind(x.id, x.name || "", x.phone || "", now, x.id);
+/* Adrian fills in what they told him on the phone. */
+export async function saveKit(env, d) {
+  const x = await one(env, Number(d.id) || 0), k = kitRide({ kits: d.kits, ride: d.ride }), n = {}, now = new Date().toISOString(), D = env.DB; if (!x) return json({ error: "This person has been deleted." }, 404);
+  if (k.kits) { n.kits = k.kits; n.kit = k.kit; } if (k.ride) { n.ride = k.ride; n.drives = k.drives; }
+  if (!Object.keys(n).length) return json({ error: "Tick what they told you." }, 400);
+  await D.batch([firstRow(D, x, now), ...answers(D, x, n), D.prepare("UPDATE contacts SET kit=COALESCE(?,kit),updated_at=? WHERE id=?").bind(n.kit || null, now, x.id)]); return json({ ok: true });
+}
+
 /* The page behind the link. It says what's missing and saves the answers, and never shows what they've already told us.
    Only missing answers can be filled in, so an old link can't change anyone's prices. */
 export async function finishApi(env, req, url) {
@@ -109,7 +124,7 @@ export async function finishApi(env, req, url) {
   const [id, sig] = (url.searchParams.get("c") || "").split("-");
   if (!/^\d+$/.test(id) || !same(sig || "", await linkKey(env, id))) return json({ error: "Please ask Adrian for a new link." }, 400);
   const x = await one(env, Number(id)); if (!x) return json({ error: "Please ask Adrian for a new link." }, 400);
-  const show = y => ({ ok: true, first: y.first, lang: y.lang, need: y.need, town: y.town, refs: y.refs, told: !!y.p.insq, r1: !y.p.rate1, r2: !y.p.rate2 });
+  const show = y => ({ ok: true, first: y.first, lang: y.lang, need: y.need, town: y.town, refs: y.refs, more: more(y), told: !!y.p.insq, r1: !y.p.rate1, r2: !y.p.rate2 });
   if (req.method !== "POST") return json(show(x));
   let b; try { b = await req.json(); } catch { b = null; } if (!b || typeof b !== "object") return json({ error: "That didn't save. Please try again." }, 400);
   const has = k => x.need.includes(k), pick = (v, l) => (l.includes(v) ? v : ""), day = v => (/^20\d\d-\d\d-\d\d$/.test(v || "") ? v : ""), n = {}, c = {}, said = [];
@@ -122,8 +137,9 @@ export async function finishApi(env, req, url) {
   if ((has("insp") || n.ins === "yes") && (clip(b.inswho, 80) || day(b.insuntil))) { n.insq = [clip(b.inswho, 80), day(b.insuntil) && "ends " + b.insuntil].filter(Boolean).join(", "); said.push("Insurer: " + n.insq); }
   for (const [k, need, w] of [["rate1", "price", "1 bed"], ["rate2", "price", "2 bed"], ["hourly", "hourly", "An hour"]]) if (has(need) && !x.p[k] && clip(b[k], 20)) { if (!/\d/.test(b[k])) return json({ error: "Please write your prices as numbers." }, 400); n[k] = clip(b[k], 20); said.push(`${w}: ${n[k]}`); }
   if (has("days") && b.avail && typeof b.avail === "object") { const a = {}; for (const d of ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]) { const s = Array.isArray(b.avail[d]) ? ["morning", "afternoon", "evening"].filter(v => b.avail[d].includes(v)) : []; if (s.length) a[d] = s; } if (Object.keys(a).length) { n.avail = a; said.push("Days: " + Object.keys(a).join(", ")); } }
-  if (has("kit") && pick(b.kit, ["yes", "no"])) { n.kit = c.kit = b.kit; said.push("Own kit: " + b.kit); }
-  if (has("drives") && pick(b.drives, ["yes", "no"])) { n.drives = b.drives; said.push("Drives: " + b.drives); }
+  const k = kitRide(b), m = more(x);
+  if ((has("kit") || m.kit) && k.kit) { n.kit = c.kit = k.kit; if (k.kits) n.kits = k.kits; said.push("Kit: " + (k.kits ? k.kits.map(v => KITW[v]).join(", ") || "none yet" : k.kit)); }
+  if ((has("drives") || m.ride) && k.drives) { n.drives = k.drives; if (k.ride) n.ride = k.ride; said.push("Getting there: " + (RIDEW[k.ride] || (k.drives === "yes" ? "drives" : "no car"))); }
   if (x.town && pick(b.town, ["yes", "no"])) { n.towns = { [x.town]: b.town }; said.push(`Would travel to ${x.town}: ${b.town}`); }
   if (has("refs") && Array.isArray(b.refs)) {
     const free = [["r1n", "r1p"], ["r2n", "r2p"]].filter(([a, z]) => !(x.p[a] && x.p[z]));
@@ -131,11 +147,9 @@ export async function finishApi(env, req, url) {
   }
   if (!said.length && b.doc) return json(show(x)); // they only sent the certificate, which is already here
   if (!said.length) return json({ error: "Nothing filled in yet." }, 400);
-  const now = new Date().toISOString(), js = JSON.stringify(n), D = env.DB;
+  const now = new Date().toISOString(), D = env.DB;
   await D.batch([
-    D.prepare("INSERT INTO profiles(contact_id,data,created_at) SELECT ?,json_object('name',?,'phone',?),? WHERE NOT EXISTS(SELECT 1 FROM profiles WHERE contact_id=?)").bind(x.id, x.name || "", x.phone || "", now, x.id),
-    D.prepare("UPDATE profiles SET data=json_patch(data,?) WHERE id=(SELECT MAX(id) FROM profiles WHERE contact_id=?)").bind(js, x.id),
-    ...(x.uid ? [D.prepare("UPDATE profiles SET data=json_patch(data,?) WHERE id=(SELECT MAX(id) FROM profiles WHERE user_id=?) AND COALESCE(contact_id,0)!=?").bind(js, x.uid, x.id)] : []),
+    firstRow(D, x, now), ...answers(D, x, n),
     ...Object.keys(c).map(k => D.prepare(`UPDATE contacts SET ${k}=?,updated_at=? WHERE id=?`).bind(c[k], now, x.id))
   ]);
   const y = await one(env, x.id) || x;
