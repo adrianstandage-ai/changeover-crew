@@ -17,7 +17,8 @@ import { thursday, weekAdmin, weekApi, weekRound } from "./week.js";
 import { saveTodo } from "./todo.js";
 import { KEEP_SENT, saveNoted, writeTo } from "./outbox.js";
 import { areaPage, sitemap } from "./areapage.js";
-import { complain, routine, tick } from "./plan.js";
+import { complain, tick } from "./plan.js";
+import { eight, hello } from "./hello.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
 import { quoteApi, quoteHtml, quoteOff, saveQuote } from "./quotes.js";
 import { saveCover, saveIns, saveRoute, crewPaid, holdJob, setLate } from "./full.js";
@@ -59,10 +60,11 @@ const STAY = 30 * 864e5;
 async function adminCookie(env) { const exp = Date.now() + STAY; return `cc_s=${exp}.${await adminSig(env, exp, await adminVer(env))}; Path=/; Max-Age=${STAY / 1000}; HttpOnly; Secure; SameSite=Lax`; }
 /* Opening the app keeps you signed in: once a login is more than a day old, it's swapped for a fresh one. */
 export async function stay(r, exp, full, fresh) { if (r.status === 200 && exp - Date.now() < full - 864e5) r.headers.append("set-cookie", await fresh()); return r; }
-export async function sendMail(env, to, subject, text) {
+export async function sendMail(env, to, subject, text, html) {
   const from = env.FROM_EMAIL, bd = "b" + hex(8);
   const raw = [`From: ${encH(env.SITE_NAME)} <${from}>`, `To: <${to}>`, `Subject: ${encH(subject)}`, `Message-ID: <${hex(12)}@${from.split("@")[1]}>`, `Date: ${new Date().toUTCString()}`, "MIME-Version: 1.0",
-    'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", b64(text)].join("\r\n");
+    ...(html ? [`Content-Type: multipart/alternative; boundary="${bd}"`, "", ...[["plain", text], ["html", html]].flatMap(([k, v]) => ["--" + bd, `Content-Type: text/${k}; charset="UTF-8"`, "Content-Transfer-Encoding: base64", "", b64(v)]), `--${bd}--`, ""]
+      : ['Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", b64(text)])].join("\r\n");
   await env.MAIL.send(new EmailMessage(from, to, raw));
 }
 /* True once `key` has been used `max` times inside the window. One database call, and safe when many arrive together. */
@@ -149,27 +151,14 @@ export default {
 async function timed(event, env) {
     if (event.cron === "*/30 * * * *") {
       await queuedTests(env); await noteOnce(env);
+      if (eight(event.scheduledTime || Date.now())) { await hello(env, event.scheduledTime || Date.now()); return; } // the calendars wait for the next visit
       if (!evening(event.scheduledTime || Date.now())) { if (morning(event.scheduledTime || Date.now())) await askRound(env, event.scheduledTime || Date.now()); if (halfTen(event.scheduledTime || Date.now()) && await readyRound(env, event.scheduledTime || Date.now())) return; if (thursday(event.scheduledTime || Date.now()) && await weekRound(env, event.scheduledTime || Date.now())) return; await syncAll(env); return; } // a visit that sends the weekly question leaves the calendars for the next one
       await round(env); await nag(env); return;
     }
     await nag(env);
-    const today = new Date().toISOString().slice(0, 10);
     let saved = true; try { await backup(env); } catch (e) { saved = false; console.error("Backup failed:", e && e.message); }
     try { await env.DB.batch([env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString()), env.DB.prepare("DELETE FROM weeks WHERE week<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString().slice(0, 10))]); } catch (e) { console.error("Sent list not tidied:", e && e.name); }
-    // "extras": the back office's 7:45 email lists who to follow up and who's new, so this one only goes for what that can't see.
-    const all = env.MORNING_EMAIL !== "extras";
-    const r = await env.DB.prepare("SELECT kind,name,place,follow_up FROM contacts WHERE follow_up!='' AND follow_up<=? AND status NOT IN ('won','lost') ORDER BY follow_up").bind(today).all();
-    const n = all ? r.results : [];
-    const fresh = await env.DB.prepare("SELECT COUNT(*) c FROM contacts WHERE status='new'").first();
-    const inc = await env.DB.prepare("SELECT u.name,u.email,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) pd FROM users u WHERE u.role='team' AND u.off=0 AND u.created_at<?").bind(new Date(Date.now() - 864e5).toISOString()).all();
-    const incs = inc.results.filter(u => { let d = null; try { d = u.pd ? JSON.parse(u.pd) : null; } catch { /* none */ } return !profileComplete(d); });
-    const rtw = await rtwNotes(env, today);
-    const news = all ? fresh.c : 0;
-    // Until the back office puts the planning in its own morning email, it goes in this one.
-    let plan = { late: [], soon: [] }; if (env.PLAN_EMAIL !== "office") try { plan = await routine(env); } catch (e) { console.error("Plan not read:", e && e.message); }
-    if (!n.length && !news && !incs.length && !rtw.length && !plan.late.length && !plan.soon.length && saved) return;
-    await sendMail(env, env.ADMIN_EMAIL, `Changeover Crew: ${[!saved && "backup didn't save", plan.late.length && `${plan.late.length} late`, plan.soon.length && `${plan.soon.length} to sort this week`, all && `${n.length} to follow up, ${news} new`, rtw.length && `${rtw.length} right to work to check`, incs.length && `${incs.length} ${incs.length === 1 ? "profile" : "profiles"} unfinished`].filter(Boolean).join(", ")}`,
-      (saved ? "" : "Today's backup did NOT save. Please tell Claude.\n\n") + (plan.late.length ? "LATE, and you haven't done it yet:\n\n" + plan.late.map(x => "- " + x).join("\n\n") + "\n\n" : "") + (plan.soon.length ? "To sort in the next week:\n" + plan.soon.map(x => "- " + x).join("\n") + "\n\n" : "") + (rtw.length ? "Right to work, please check:\n" + rtw.join("\n") + "\n\n" : "") + (incs.length ? "Cleaners who have not finished their app profile:\n" + incs.map(u => `- ${u.name || u.email}`).join("\n") + "\n\n" : "") + (n.length ? "Follow up today:\n" + n.map(x => `- ${x.name} (${x.kind}${x.place ? ", " + x.place : ""}) due ${x.follow_up}`).join("\n") + "\n\n" : "") + (news ? `${news} still marked New.\n\n` : "") + `Open the list: ${env.SITE_URL}/admin`);
+    if (!saved) await sendMail(env, env.ADMIN_EMAIL, "Changeover Crew: backup didn't save", "Today's backup did NOT save. Please tell Claude.");
 }
 
 /* A reminder that fails must never stop the backup or the messages. */
