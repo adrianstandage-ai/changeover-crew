@@ -400,7 +400,7 @@ window.CC_RO={
 "Gloves": "Mănuși",
 "Cleaning products": "Produse de curățenie",
 "Hoover": "Aspirator",
-"None of these yet": "Încă nimic din acestea",
+"None of these yet": "Deocamdată nimic din acestea",
 "How would you get to a clean?": "Cum ai ajunge la o lucrare de curățenie?",
 "My own car": "Cu mașina mea",
 "Someone gives me a lift": "Mă duce cineva cu mașina",
