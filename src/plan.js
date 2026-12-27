@@ -10,6 +10,7 @@ import { json, sendMail } from "./worker.js";
 import { ensure } from "./schema.js";
 import { listTodos } from "./todo.js";
 import { sentLines } from "./outbox.js";
+import { helloOn } from "./hello.js";
 import { canWork, covers } from "./rtw.js";
 import { notifyUser } from "./push.js";
 import { tellAbout } from "./news.js";
@@ -135,6 +136,10 @@ export async function routine(env, now) {
   const late = mine.filter(t => t.n < 0).map(t => `${t.title}${t.dot} You were going to do this ${t.n === -1 ? "yesterday" : "by " + say(t.due)}, and it still isn't done. Why?${why(t)}`), soon = mine.filter(t => t.n >= 0 && t.n < 7).map(t => `${t.title}${t.dot} ${t.n ? "By " + near(t.due, T) : "Today"}.${why(t)}`);
   return { late: late.concat(l.filter(o => o.st.late > 0).sort((a, b) => a.j.left - b.j.left).map(o => line(plan.today, o))), soon: soon.concat(l.filter(o => !o.st.late && gap(o.st.due, plan.today) < 7).map(o => line(plan.today, o))) };
 }
+/* The clean steps due by today, for our own morning email. The urgent ones have an email of their own. */
+export async function dueNow(env, now) {
+  const plan = await planFor(env, now); return open(plan).filter(o => !stage(o) && o.st.due <= plan.today).map(({ j, st }) => ({ t: `${st.t}${st.t.includes(j.place) ? "" : ", " + j.place}${more(st)}`, why: st.why, late: st.late || 0, to: "clean-" + j.id }));
+}
 const OPENER = { close: "These should be done by now and they're not. What's stopping you?", last: "It's tomorrow, and this still isn't done. Why? Please stop and sort it now.", today: "It's today, and this still isn't done. Drop everything else." };
 /* The urgent half. Each problem is emailed once at each stage: overdue and close, the day before, and on the day. */
 export async function complain(env, now = Date.now()) {
@@ -151,7 +156,7 @@ export async function complain(env, now = Date.now()) {
   return l.length;
 }
 
-/* The back office reads the routine half through this, for its morning email. Only our own Workers can call it. No addresses, door codes or prices. */
+/* The back office reads the routine half through this. `own` = our eight o'clock email has it, so theirs leaves it out. Only our own Workers can call it. No addresses, door codes or prices. */
 export class Plan extends WorkerEntrypoint {
-  async morning() { await ensure(this.env); const r = await routine(this.env); try { r.sent = await sentLines(this.env); } catch { r.sent = []; } return r; }
+  async morning() { await ensure(this.env); const r = await routine(this.env); try { r.sent = await sentLines(this.env); } catch { r.sent = []; } try { if (await helloOn(this.env)) r.own = true; } catch { /* they keep it */ } return r; }
 }

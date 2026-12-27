@@ -68,14 +68,13 @@ test("if the email fails to go, it tries again next time", async () => {
 test("the routine half is for the morning email, and the urgent half never repeats in it", async () => {
   const { S, p } = await setup(); clean(S, p, 1); clean(S, p, 6); clean(S, p, 14); const m = await S.morning();
   assert.equal(m.late.length, 1); assert.match(m.late[0], /4 days late/); assert.equal(m.soon.length, 1); assert.match(m.soon[0], /Pick a cleaner/); for (const x of [...m.late, ...m.soon]) assert.ok(x.length <= 300, x);
-  await S.cron("0 8 * * *"); assert.match(S.mails.at(-1).body, /LATE, and you haven't done it yet/);
-  const T = (await setup({ vars: { PLAN_EMAIL: "office", MORNING_EMAIL: "extras" } })), n = clean(T.S, T.p, 6); assert.ok(n); await T.S.cron("0 8 * * *"); assert.equal(T.S.mails.length, 0, "the back office has it");
+  await S.eight(); const e = S.mails.at(-1); assert.match(e.body, /It's been waiting 4 days/); assert.match(e.body, /\/admin#clean-\d+/); assert.doesNotMatch(e.body, /4321|Secret Street/);
 });
 test("everything sorted means no email at all", async () => {
-  const { S, p } = await setup({ vars: { MORNING_EMAIL: "extras" } }), id = clean(S, p, 1, { status: "accepted" }); S.db.prepare("INSERT INTO invoices(host_id,status,lines) VALUES((SELECT host_id FROM jobs WHERE id=?),'paid',?)").run(id, JSON.stringify([{ job: id }])); await tick(S, p, id, "told");
-  await S.cron("0 8 * * *"); await S.cron(undefined, evening()); assert.deepEqual(S.mails.map(m => m.subject), []);
+  const { S, p } = await setup(), id = clean(S, p, 1, { status: "accepted" }); S.db.prepare("INSERT INTO invoices(host_id,status,lines) VALUES((SELECT host_id FROM jobs WHERE id=?),'paid',?)").run(id, JSON.stringify([{ job: id }])); await tick(S, p, id, "told");
+  await S.cron("0 8 * * *"); await S.eight(); await S.cron(undefined, evening()); assert.deepEqual(S.mails.map(m => m.subject), []);
 });
 test("a very busy fortnight stays inside the free plan's limits", async () => {
   const { S, p } = await setup(); for (let i = 0; i < 300; i++) clean(S, p, i % 24, { status: ["requested", "offered", "accepted"][i % 3] });
-  await S.cron("0 8 * * *"); assert.ok(S.last.queries <= 45, S.last.queries + " queries"); assert.equal((await S.req("/api/admin/app", { cookie: p.admin })).status, 200);
+  await S.cron("0 8 * * *"); assert.ok(S.last.queries <= 45, S.last.queries + " queries"); await S.eight(); assert.ok(S.last.queries <= 45, S.last.queries + " queries"); assert.equal((await S.req("/api/admin/app", { cookie: p.admin })).status, 200);
 });

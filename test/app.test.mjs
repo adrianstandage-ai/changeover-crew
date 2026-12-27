@@ -220,13 +220,13 @@ test("permission must cover the day of the clean", async () => {
 test("an old offer can't be accepted without the check, but nothing is cancelled and Adrian is told", async () => {
   const S = await app(), p = await pair(S), { id } = await book(S, p); await offer(S, p, id); await clear(S, p);
   assert.equal((await respond(S, p, id)).j.code, "rtw"); assert.equal(status(S, id), "offered"); assert.match(S.mails.at(-1).subject, /right to work/);
-  await S.cron("0 8 * * *"); assert.match(S.mails.at(-1).body, /right to work not checked/);
+  await S.eight(); assert.match(S.mails.at(-1).body, /right to work not checked/);
   assert.equal((await respond(S, p, id, false)).j.ok, true, "they can still say no");
 });
 test("a booked clean stays booked when a check runs out, and the morning email says so", async () => {
   const S = await app(), p = await pair(S), { id } = await book(S, p); await offer(S, p, id); await respond(S, p, id);
   await S.req("/api/admin/rtw", { cookie: p.admin, body: { id: p.cid, how: "share", date: day(0), until: day(1), by: "T", seen: true } });
-  await S.cron("0 8 * * *"); assert.equal(status(S, id), "accepted"); assert.match(S.mails.at(-1).body, /permission to work ends/); assert.match(S.mails.at(-1).body, /booked at Seaview/);
+  await S.eight(); assert.equal(status(S, id), "accepted"); assert.match(S.mails.at(-1).body, /permission to work ends/); assert.match(S.mails.at(-1).body, /booked at Seaview/);
 });
 test("the Teams page only shows checked cleaners, and never the check itself", async () => {
   const S = await app(), p = await pair(S); await S.req("/api/admin/save", { cookie: p.admin, body: { id: p.cid, pub: 1, was: { pub: 0 } } });
