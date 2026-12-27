@@ -94,7 +94,7 @@ export async function askNow(env, d) {
   }
   if (Array.isArray(d.ids)) { // everyone he was shown, each with their own message. Anyone emailed in the last few days is left alone.
     const ids = [...new Set(d.ids.map(Number))].slice(0, 12), l = (await env.DB.prepare(PEOPLE + " AND trim(COALESCE(c.email,''))!='' AND c.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all()).results;
-    const r = await Promise.all(l.map(async c => { const x = await whole(env, c); return x.need.length ? sendTo(env, x, 5 * 864e5, true) : null; })); return json({ ok: true, sent: r.filter(v => v === true).length, bad: r.filter(v => v === false).length });
+    const r = await Promise.all(l.map(async c => { const x = await whole(env, c); return { id: x.id, ok: x.need.length ? await sendTo(env, x, 5 * 864e5, true) : null }; })); return json({ ok: true, sent: r.filter(v => v.ok === true).length, bad: r.filter(v => v.ok === false).length, list: r });
   }
   const x = await one(env, Number(d.id) || 0); if (!x) return json({ error: "This person has been deleted." }, 404);
   if (!x.need.length) return json({ error: "Nothing is missing for them now." }, 400);

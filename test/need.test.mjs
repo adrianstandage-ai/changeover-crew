@@ -128,3 +128,7 @@ test("finishing a job about someone always lines up their next one, and undo put
   await save({ id: l[0].id, done: true, said: "no" }); l = await list(); assert.deepEqual([l.length, l[0].title, l[0].go, l[0].due], [1, "Check in with Maria", "c:" + id, day(30)]);
   await save({ id: l[0].id, del: true }); const a = Number(S.db.prepare("INSERT INTO todos(title,due,go,done_at) VALUES('Ask','2027-01-01','ask','')").run().lastInsertRowid); await save({ id: a, done: true }); l = await list(); assert.deepEqual([l.length, l[0].go, l[0].due], [1, "ask", day(5)]); assert.equal(S.mails.filter(m => m.to !== "boss@example.test" && /Maria/.test(m.body)).length, 0);
 });
+test("the send button gets back who got it, who didn't, and never emails anyone twice", async () => {
+  const { S, A, add, to } = await start(), a = add("Maria Test", "maria@example.test", HALF), b = add("Ela Test", "ela@example.test", HALF), ask = () => S.req("/api/admin/ask", A({ ids: [a, b] }));
+  const [x, y] = await Promise.all([ask(), ask()]); assert.equal(x.j.sent + y.j.sent, 2); assert.equal(x.j.list.length, 2); assert.deepEqual((await ask()).j.list.map(r => r.ok), [null, null]); assert.deepEqual([to("maria@example.test").length, to("ela@example.test").length], [1, 1]);
+});
