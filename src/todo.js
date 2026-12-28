@@ -24,12 +24,13 @@ async function nextFor(env, t, c, said) {
 }
 async function finish(env, t, said) {
   const D = env.DB, now = new Date().toISOString(), c = SAID[said] ? await whoFor(env, t.go) : null;
-  const n = c ? await nextFor(env, t, c, said) : t.go === "ask" ? { title: "See who still hasn't answered", go: "ask", note: "", due: plusDays(5) } : null;
+  const who = !c && said === "sent" && /^wa:/.test(t.go) && (/^WhatsApp (\S+)/.exec(t.title) || [])[1];
+  const n = c ? await nextFor(env, t, c, said) : who ? { title: `Did ${who} reply?`, go: t.go, note: "", due: plusDays(2) } : t.go === "ask" ? { title: "See who still hasn't answered", go: "ask", note: "", due: plusDays(5) } : null;
   const r = await D.batch([D.prepare("UPDATE todos SET done_at=? WHERE id=?").bind(now, t.id),
     ...(n ? [D.prepare("INSERT INTO todos(title,note,due,go,made_at,done_at) SELECT ?,?,?,?,?,'' WHERE NOT EXISTS(SELECT 1 FROM todos WHERE go=? AND COALESCE(done_at,'')='') RETURNING id").bind(n.title, n.note, n.due, n.go, now, n.go)] : []),
     ...(c ? [D.prepare("UPDATE contacts SET notes=trim(COALESCE(notes,'')||char(10)||?,char(10)),updated_at=? WHERE id=?").bind(line(t, said), now, c.id)] : [])]);
   if (c && said === "sent" && /^need:/.test(t.go) && c.phone) await askNow(env, { id: c.id, wa: true });
-  const made = n && r[1].results[0]; return json({ ok: true, ...(made && { next: made.id, due: n.due, who: c ? firstName(c.name) : "" }) });
+  const made = n && r[1].results[0]; return json({ ok: true, ...(made && { next: made.id, due: n.due, who: c ? firstName(c.name) : who || "" }) });
 }
 async function reopen(env, t, d) {
   const D = env.DB, c = SAID[d.said] ? await whoFor(env, t.go) : null;
@@ -37,7 +38,17 @@ async function reopen(env, t, d) {
     ...(c ? [D.prepare("UPDATE contacts SET notes=trim(replace(notes,?,''),char(10)) WHERE id=?").bind(line(t, d.said), c.id)] : [])]);
   return json({ ok: true });
 }
+/* A WhatsApp sent from anywhere but a job (a new cleaner, say) still gets its next step. */
+async function messaged(env, phone) {
+  const D = env.DB, now = new Date().toISOString(), ph = digits(phone), c = ph && await whoFor(env, `wa:${ph}`);
+  if (!c) return json({ ok: true });
+  const f = firstName(c.name).replace(/^there$/, "them");
+  await D.batch([D.prepare("UPDATE contacts SET status=CASE WHEN status='new' THEN 'contacted' ELSE status END,notes=trim(COALESCE(notes,'')||char(10)||?,char(10)),updated_at=? WHERE id=?").bind(line({ title: "WhatsApp" }, "sent"), now, c.id),
+    D.prepare("INSERT INTO todos(title,note,due,go,made_at,done_at) SELECT ?,?,?,?,?,'' WHERE NOT EXISTS(SELECT 1 FROM todos WHERE go IN (?,?) AND COALESCE(done_at,'')='')").bind(`Did ${f} reply?`, `Hi ${f === "them" ? "there" : f}, just checking you got my message. Adrian, Changeover Crew`, plusDays(2), `c:${c.id}`, now, `c:${c.id}`, `need:${c.id}`)]);
+  return json({ ok: true, who: f });
+}
 export async function saveTodo(env, d) {
+  if (d.messaged) return messaged(env, d.messaged);
   const id = Number(d.id) || 0, now = new Date().toISOString(), D = env.DB;
   if (d.del) { await D.prepare("DELETE FROM todos WHERE id=?").bind(id).run(); return json({ ok: true }); }
   if ("done" in d) { const t = await D.prepare("SELECT * FROM todos WHERE id=?").bind(id).first(); return !t ? json({ error: "That one has gone. Refresh and have another look." }, 404) : !d.done ? reopen(env, t, d) : t.done_at ? json({ ok: true }) : finish(env, t, d.said); }

@@ -75,10 +75,12 @@ function missing(x){var p=x.p,m=[];
  return m}
 function load(){return Promise.all([api("/api/admin/list"),api("/api/admin/match"),api("/api/admin/app/crew").then(function(c){return api("/api/admin/app").then(function(a){return[a,c]})})]).then(function(r){
   if(r[0].ver&&r[0].ver!==VER){var k="cc_v_"+r[0].ver,seen=1;try{seen=sessionStorage.getItem(k);sessionStorage.setItem(k,"1")}catch(e){/* skip */}if(!seen&&!sheetOpen()){location.reload();return}}
-  DATA={rows:r[0].rows,match:r[1],app:r[2][0],crew:r[2][1]};CL={};PAST=null;at=Date.now();build();render();if(!sheetOpen())askSent()})}
+  DATA={rows:r[0].rows,match:r[1],app:r[2][0],crew:r[2][1]};CL={};PAST=null;at=Date.now();build();render();askSent()})}
 function again(){return load().catch(oops)}
 /* Coming back to the tab after a while fetches fresh data, and the new page after an update. */
-document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&DATA&&!askSent()&&Date.now()-at>6e4&&!sheetOpen()&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName))load().catch(function(e){if(e.message==="login")login()})});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&DATA&&!askSent(true)&&Date.now()-at>6e4&&!sheetOpen()&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName))load().catch(function(e){if(e.message==="login")login()})});
+/* Samsung's pop-up and split screen can leave the page "visible" the whole time, so coming back is also noticed by focus. */
+window.addEventListener("focus",function(){if(DATA)askSent(true)});window.addEventListener("pageshow",function(){if(DATA)askSent(true)});
 
 /* ---------- messages ---------- */
 function hello(x){var f=first(x.name);if(x.kind==="host")return"Hi "+f+", it's Adrian from Changeover Crew. Thanks for telling us about your place"+(x.place?" in "+x.place:"")+". When is a good time for a quick chat?";if(x.status==="new"&&asks(x).length)return askText(x);return x.status==="new"?"Hi "+f+", it's Adrian from Changeover Crew. Thanks for joining us. When is a good time for a quick call?":"Hi "+f+", it's Adrian from Changeover Crew. "}
@@ -113,12 +115,15 @@ function mailSheet(x,t,w){sheet('<h2>Email '+E(first(x.name))+'</h2><p class="m"
 /* ---------- "Did you send it?" ---------- */
 /* We can't see inside WhatsApp, so opening it never finishes a job. We remember which one it was, even if the phone closes the app, and ask when he's back. */
 var PK="cc_sent";
-function opened(a){try{localStorage.setItem(PK,JSON.stringify({w:a.dataset.w,at:Date.now()}))}catch(e){/* private window */}}
-function askSent(){var o=null;try{o=JSON.parse(localStorage.getItem(PK)||"null")}catch(e){/* skip */}if(!o||Date.now()-o.at<800)return false;try{localStorage.removeItem(PK)}catch(e){/* skip */}if(Date.now()-o.at>12*36e5)return false;
- var p=o.w.split(":"),t=p[0]==="td"?DATA.app.todos.filter(function(y){return y.id===Number(p[1])})[0]:p[0]==="st"?job(p[1]):find("c"+p[1]);if(!t)return false;var tid=p[0]==="ask"&&Number(p[2]);
+function opened(a){try{localStorage.setItem(PK,JSON.stringify({w:a.dataset.w||"msg:"+a.href.split("/")[3].split("?")[0],at:Date.now()}))}catch(e){/* private window */}}
+/* The question stays until it's answered, so pressing back or closing it by mistake can't lose it. `back` = he's just come back to the app. */
+var ASKED=0;
+function forget(w){try{var o=JSON.parse(localStorage.getItem(PK)||"null");if(o&&(!w||o.w===w))localStorage.removeItem(PK)}catch(e){/* skip */}}
+function askSent(back){var o=null;try{o=JSON.parse(localStorage.getItem(PK)||"null")}catch(e){/* skip */}if(!o||Date.now()-o.at<800||(ASKED===o.at&&(!back||sheetOpen())))return false;if(Date.now()-o.at>12*36e5){forget();return false}
+ var p=o.w.split(":"),t=p[0]==="msg"?PP.filter(function(y){return y.phone&&digits(y.phone)===p[1]})[0]||null:p[0]==="td"?DATA.app.todos.filter(function(y){return y.id===Number(p[1])})[0]:p[0]==="st"?job(p[1]):find("c"+p[1]);if(!t){forget();return false}ASKED=o.at;var tid=p[0]==="ask"&&Number(p[2]);
  sheet('<div class="dn">'+I("message-circle")+'<h2>Did you send it?</h2><p class="m">'+E(p[0]==="td"?t.title:p[0]==="st"?"The plan for "+t.pname+" on "+fmt(t.date):"Your WhatsApp to "+t.name)+'</p><button class="b2 g w" id="sy">'+I("check")+'Yes, done</button><button class="b2 l w" id="sn">Not yet</button></div>',function(){
-  $("sy").onclick=function(){if(!tid)closeSheet();sentIt(o.w)};$("sn").onclick=function(){if(tid)askAll(tid);else closeSheet();toast("No problem. It's still on your list")}});return true}
-function sentIt(w){var p=w.split(":");if(p[0]==="td")return todoDone(Number(p[1]),"sent");if(p[0]==="st")return tickOff(p[1],p[2]);
+  $("sy").onclick=function(){forget(o.w);if(!tid)closeSheet();sentIt(o.w)};$("sn").onclick=function(){forget(o.w);if(tid)askAll(tid);else closeSheet();toast(p[0]==="msg"?"No problem":"No problem. It's still on your list")}});return true}
+function sentIt(w){forget(w);var p=w.split(":");if(p[0]==="msg")return api("/api/admin/todo",{messaged:p[1]}).then(function(r){if(r.error){toast(r.error);return}return finished(r.who?"Saved. I'll ask if "+r.who+" replied":"Saved")}).catch(oops);if(p[0]==="td")return todoDone(Number(p[1]),"sent");if(p[0]==="st")return tickOff(p[1],p[2]);
  var tid=Number(p[2]);return api("/api/admin/ask",{id:Number(p[1]),wa:true}).then(function(r){SENT=null;if(r.error){toast(r.error);return}return again().then(function(){if(!tid)toast("Saved. You've asked them");else if(asksLeft())askAll(tid);else{closeSheet();todoDone(tid)}})}).catch(oops)}
 /* A job is finished: say so, offer Undo, and bring the next one up. */
 function finished(m,undo){return again().then(function(){if(view!=="today"||sheetOpen()){toast(m,undo);return}var n=document.querySelector("#nd~.cd,#nd~.rw"),b=n&&(n.querySelector(".stp b")||n.querySelector(".bd b")||n.querySelector("b")),due=n&&n.dataset.due;
@@ -271,11 +276,11 @@ function todoCard(t){var st={late:todoLate(t),due:t.due},x=todoWho(t),nd=x&&/^ne
 function todoSheet(t){t=t||{due:plus(1)};sheet('<h2>'+(t.id?"Change this to-do":"Remind me to do something")+'</h2><p class="m">It stays in Needs you until you tap Done. Once it\'s late, your morning email asks why.</p>'+fld("t_t","What needs doing",t.title,"text",'maxlength="140"')+fld("t_d","Do it by",t.due,"date")+area("t_n","Note",t.note,2)+'<p class="er" id="te" role="alert"></p><button class="b2 c w" id="ts">Save</button>'+(t.id?'<button class="b2 x" id="tx">'+I("trash-2")+'Delete it</button>':""),function(){
   var send=function(b,o,m){busy(b,api("/api/admin/todo",o)).then(function(r){if(r.error){$("te").textContent=r.error;return}closeSheet();toast(m);again()})};
   $("ts").onclick=function(){send(this,{id:t.id,title:$("t_t").value,due:$("t_d").value,note:$("t_n").value},"Saved")};if($("tx"))twice($("tx"),"Tap again to delete it",function(b){send(b,{id:t.id,del:true},"Deleted")})})}
-function todoDone(id,said){return api("/api/admin/todo",{id:id,done:true,said:said}).then(function(r){if(r.error){toast(r.error);return again()}return finished(r.next&&r.who?"Done. "+r.who+" is back on your list "+near(r.due):"Done",function(){api("/api/admin/todo",{id:id,done:false,next:r.next,said:said}).then(function(q){toast(q.error||"Back on your list");return again()}).catch(oops)})}).catch(oops)}
+function todoDone(id,said){forget("td:"+id);return api("/api/admin/todo",{id:id,done:true,said:said}).then(function(r){if(r.error){toast(r.error);return again()}return finished(r.next&&r.who?"Done. "+r.who+" is back on your list "+near(r.due):"Done",function(){api("/api/admin/todo",{id:id,done:false,next:r.next,said:said}).then(function(q){toast(q.error||"Back on your list");return again()}).catch(oops)})}).catch(oops)}
 /* The person a to-do is about, if there is one. */
 function todoWho(t){var m=/^(?:c|need):(\d+)$/.exec(t.go||""),n=/^wa:/.test(t.go||"")&&digits(t.go);return m?find("c"+m[1])||null:n?PP.filter(function(x){return x.c&&x.phone&&digits(x.phone).slice(-10)===n.slice(-10)})[0]||null:null}
 /* One tap says how it went, and that decides what comes next for them. */
-function todoEnd(b,t){var x=t&&todoWho(t);if(!x){busy(b,todoDone(Number(b.dataset.k)));return}
+function todoEnd(b,t){var x=t&&todoWho(t);if(!x){busy(b,todoDone(Number(b.dataset.k),/^wa:/.test(t&&t.go||"")?"sent":undefined));return}
  sheet('<div class="dn">'+I("message-circle")+'<h2>What did '+E(first(x.name))+' say?</h2><p class="m">We\'ll line up what\'s next with them.</p><button class="b2 g w" data-s="yes">'+I("check")+'Said yes</button><button class="b2 l w" data-s="sent">No reply yet</button><button class="b2 l w" data-s="no">Said no for now</button></div>',function(o){
   o.querySelectorAll("[data-s]").forEach(function(y){y.onclick=function(){closeSheet();todoDone(t.id,y.dataset.s)}})})}
 /* Every cleaner who still owes us something, with their own message to read first. Emails go together, the rest by WhatsApp. */
@@ -986,7 +991,7 @@ var A={
   busy(b,saveC(x.c,{hourly:v})).then(function(){toast(v?"Saved: £"+v+" an hour":"Hourly rate cleared");if(sheetOpen())reopen(x);else render()})},
  lf:function(b){LF=b.dataset.f;render()},led:function(b){editL(LED.rows.filter(function(r){return r.id===Number(b.dataset.id)})[0])}
 };
-document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-a],a[href]");if(b&&b.dataset.w&&b.href)opened(b);if(!b||!b.dataset.a||b.disabled)return;A[b.dataset.a](b)});
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-a],a[href]");if(b&&b.href&&(b.dataset.w||/^https:\/\/wa\.me\//.test(b.href)))opened(b);if(!b||!b.dataset.a||b.disabled)return;A[b.dataset.a](b)});
 var C={
  way:function(i){setWay(i.value,"")},pay:function(i){setWay("full",i.value)},
  status:function(i){var x=cur();saveC(x.c,{status:i.value}).then(function(){toast(ST[i.value]);reopen(x)}).catch(function(e){oops(e);if(e.say)reopen(x)})},
@@ -1000,7 +1005,7 @@ document.addEventListener("toggle",function(e){if(e.target.id==="dn")M.o1=e.targ
 
 /* A reminder email opens straight on the clean it's about. */
 var cl=/^#(clean|todo|p)-(\d+)$/.exec(location.hash);
-function begin(){var k=cl&&cl[1],i=cl&&cl[2],j=k==="clean"&&job(i),x=k==="p"&&find("c"+i),t=k==="todo"&&document.querySelector('.pln[data-td="'+i+'"]');cl=null;if(j)jobSheet(j);else if(x)A.open({dataset:{k:x.key}});else if(t){t.scrollIntoView({block:"center"});t.classList.add("nxt")}else if(k==="todo")toast("That one's already done");else return CCI.welcome()}
+function begin(){var k=cl&&cl[1],i=cl&&cl[2],j=k==="clean"&&job(i),x=k==="p"&&find("c"+i),t=k==="todo"&&document.querySelector('.pln[data-td="'+i+'"]');cl=null;if(j)jobSheet(j);else if(x)A.open({dataset:{k:x.key}});else if(t){t.scrollIntoView({block:"center"});t.classList.add("nxt")}else if(k==="todo")toast("That one's already done");else return sheetOpen()?0:CCI.welcome()}
 
 /* ---------- sign in ---------- */
 function login(){shown="";R.innerHTML='<div class="login"><div class="ph"></div><div class="tx"><div class="brand">Changeover<i>.</i>Crew</div><div style="padding-bottom:28px"><h1>Admin</h1><p style="font-size:18px">Your people, cleans and messages.</p></div></div><div class="cd1"><div><p class="m">Type your email. We send you an 8-digit code. You stay signed in after that.</p><form id="lf" novalidate style="display:block"><div class="q" style="margin-bottom:14px"><label class="l" for="em">Email</label><input id="em" type="email" autocomplete="email" inputmode="email"></div><button class="b2 c w" id="sb" type="submit" style="min-height:62px;font-size:20px">Send me a code'+I("arrow-right")+'</button></form><p id="lm" role="status"></p><form id="cf" novalidate hidden><div class="q" style="margin:18px 0 14px"><label class="l" for="cd">Type the 8-digit code from the email</label><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="9"></div><button class="b2 c w" id="cb" type="submit" style="min-height:62px;font-size:20px">Sign in</button></form></div></div></div>';
