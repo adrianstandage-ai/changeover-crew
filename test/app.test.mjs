@@ -333,3 +333,13 @@ test("no clean can be offered until 18 or over is ticked, and the join form asks
   assert.match((await offer(S, p, id)).j.error, /18 or over/);
   assert.equal((await S.req("/api/join", { body: { ...PROFILE, email: "kid@example.test", consent: true } })).status, 400);
 });
+test("a home customer gets home wording, and can see their clean and message us", async () => {
+  const S = await app(), p = await pair(S), get = async () => (await S.req("/api/app/me", { cookie: p.host })).j;
+  assert.equal((await get()).user.home, false);
+  await S.req("/api/app/home", { cookie: p.host, body: {} }); await S.req("/api/app/home", { cookie: p.host, body: {} });
+  const { id } = await book(S, p); await offer(S, p, id); await respond(S, p, id);
+  const me = await get(); assert.equal(me.user.home, true); assert.equal(me.jobs[0].status, "accepted");
+  assert.equal((await S.req("/api/app/team/jobs", { cookie: p.host })).status === 200, false);
+  assert.equal((await S.req("/api/app/msg", { cookie: p.host, body: { body: "Hi Adrian" } })).j.ok, true);
+  assert.equal((await S.req("/api/app/me", { cookie: p.team })).j.jobs[0].home, 1);
+});

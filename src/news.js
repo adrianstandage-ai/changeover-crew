@@ -3,7 +3,7 @@
    A 'told' line is one message we sent: who to, about which day, and whether the email was accepted (ok). It holds no wording or address. */
 import { json, clip, firstName } from "./worker.js";
 import { notifyUsers } from "./push.js";
-import { mail, SAY } from "./app.js";
+import { mail, SAY, isHome } from "./app.js";
 import { jobLink } from "./joblink.js";
 import { letterFor, SAMPLE_ASK } from "./need.js";
 import { weekLetter, sampleWeek } from "./week.js";
@@ -54,7 +54,10 @@ export const MSGS = {
     it: j => [`Nuovi dettagli: ${j.pname}`, `L'host ha cambiato i dettagli per ${j.pname}, la tua pulizia di ${day(j.date, "it")}. Gli ospiti escono entro le ${j.checkout_time || "11:00"}.\n\nRileggi le note nell'app.`] }
 };
 const OPEN = { en: "Open the app: ", ro: "Deschide aplicația: ", it: "Apri l'app: " };
-const words = (k, j, lang) => { if (MSGS[k].whole) return MSGS[k].whole(MSGS[k].sample(), lang); const [title, text] = (MSGS[k][lang] || MSGS[k].en)(j), l = MSGS[k][lang] ? lang : "en"; return { title, text: text + `\n\n${j.link ? SAY[l] + j.link : OPEN[l] + app + (j.id && MSGS[k].to === "team" ? "#job-" + j.id : "")}\n\nChangeover Crew`, short: text.split("\n")[0] }; };
+/* A home has no guests, so the same message says when to start instead. The Romanian and Italian lines aren't checked by a native speaker yet. */
+const HOMELY = [[/after your guests leave at (\S+?)\./, "from $1."], [/Guests are out by ([^,.]+)(, and new guests arrive the same day)?\./, "Start from $1."], [/Oaspeții pleacă până la ([^,]+?)(, iar alți oaspeți sosesc în aceeași zi)?\.(?=\n|$)/, "Curățenia este de la $1."], [/Gli ospiti escono entro le ([^,]+?)(, e i nuovi ospiti arrivano lo stesso giorno)?\.(?=\n|$)/, "La pulizia è dalle $1."]];
+const homely = (j, t) => j.home ? HOMELY.reduce((s, [a, b]) => s.replace(a, b), t) : t;
+const words = (k, j, lang) => { if (MSGS[k].whole) return MSGS[k].whole(MSGS[k].sample(), lang); const [title, raw] = (MSGS[k][lang] || MSGS[k].en)(j), text = homely(j, raw), l = MSGS[k][lang] ? lang : "en"; return { title, text: text + `\n\n${j.link ? SAY[l] + j.link : OPEN[l] + app + (j.id && MSGS[k].to === "team" ? "#job-" + j.id : "")}\n\nChangeover Crew`, short: text.split("\n")[0] }; };
 const switches = async env => { try { return JSON.parse(await env.DB.prepare("SELECT v FROM settings WHERE k='msgs'").first("v") || "{}"); } catch { return {}; } };
 
 export const isOn = async (env, k) => !!(await switches(env))[k];
@@ -78,7 +81,7 @@ export async function tell(env, key, list) {
   try { if (!list.length || !(await switches(env))[key]) return 0; return await send(env, key, await claim(env, key, list)); }
   catch (e) { console.error("Message not sent:", key, e && e.name); return 0; }
 }
-const JOB = "SELECT j.id,j.date,j.checkout_time,j.next_checkin,p.name pname,u.id who,u.email,u.lang FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users u ON u.off=0 AND u.id=";
+const JOB = `SELECT j.id,j.date,j.checkout_time,j.next_checkin,p.name pname,u.id who,u.email,u.lang,${isHome("j.host_id")} home FROM jobs j JOIN properties p ON p.id=j.property_id JOIN users u ON u.off=0 AND u.id=`;
 export const tellAbout = async (env, key, ids) => { try { if (!(await switches(env))[key]) return 0; } catch { return 0; } return tell(env, key, (await env.DB.prepare(`${JOB}${MSGS[key].to === "host" ? "j.host_id" : "j.team_id"} WHERE j.id IN (SELECT value FROM json_each(?)) ORDER BY j.date LIMIT 12`).bind(JSON.stringify(ids)).all()).results); };
 
 /* The evening round: 5:30, 6:30 and 7:30 in London, up to 14 people a time (the free plan allows 50 outside calls a visit). */

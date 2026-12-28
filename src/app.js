@@ -58,6 +58,8 @@ async function post(env, to, subject, text, like, html) {
 export const SKILLS = ["bed", "linen", "restock", "turn", "photos", "dmg", "keys", "tub", "deep", "fin", "out"];
 /* What they've got and how they get there. The old yes or no is worked out from these, so answers from before still count and nothing else has to change. */
 export const KITS = ["mop", "cloths", "gloves", "prods", "hoover"], RIDES = ["own", "lift", "bus", "foot"];
+/* A home customer has no guests and no booking calendar. They came through the home cleaning page, or signed in at /app#home. */
+export function isHome(id) { return `(EXISTS(SELECT 1 FROM settings WHERE k='home:'||${id}) OR EXISTS(SELECT 1 FROM users hu JOIN contacts hc ON lower(trim(hc.email))=hu.email WHERE hu.id=${id} AND hc.kind='host' AND hc.source='Home cleaning page'))`; }
 export function kitRide(d) {
   const all = Array.isArray(d.kits) ? d.kits : [], kits = KITS.filter(k => all.includes(k)), ride = RIDES.includes(d.ride) ? d.ride : "", yn = v => (["yes", "no"].includes(v) ? v : "");
   return { ...(kits.length || all.includes("none") ? { kits } : {}), ...(ride && { ride }), kit: kits.length ? "yes" : all.includes("none") ? "no" : yn(d.kit), drives: ride ? (ride === "own" ? "yes" : "no") : yn(d.drives) };
@@ -282,7 +284,7 @@ async function meetings(env, where, uid) {
 /* Everything the app shows one person. */
 async function me(env, u) {
   if (u.role === "team") {
-    const jobs = await env.DB.prepare(`SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,CASE WHEN j.route='full' THEN 1 ELSE 0 END "full",CASE WHEN j.route='full' THEN COALESCE(j.crew_paid,'') ELSE '' END crew_paid,p.name pname,p.address,p.city,p.notes pnotes FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND (j.status!='cancelled' OR ${OWED}) ORDER BY j.date`).bind(u.id, ahead(-400)).all();
+    const jobs = await env.DB.prepare(`SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,CASE WHEN j.route='full' THEN 1 ELSE 0 END "full",CASE WHEN j.route='full' THEN COALESCE(j.crew_paid,'') ELSE '' END crew_paid,p.name pname,p.address,p.city,p.notes pnotes,${isHome("j.host_id")} home FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND (j.status!='cancelled' OR ${OWED}) ORDER BY j.date`).bind(u.id, ahead(-400)).all();
     const meet = await meetings(env, "j.team_id=?", u.id);
     const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, ahead(-1)).all();
     let pr = await profileOf(env, u.id);
@@ -299,8 +301,8 @@ async function me(env, u) {
   // When each step happened. Never who: a cleaner is only named by meetings(), once the clean is really booked.
   const log = await env.DB.prepare("SELECT n.job_id,n.kind,MAX(n.at) at FROM news n JOIN jobs j ON j.id=n.job_id WHERE j.host_id=? AND j.date>=? AND n.kind IN ('booked','offered','yes','done','moved') GROUP BY n.job_id,n.kind").bind(u.id, ahead(-30)).all();
   // The fee history would show a full-price customer what our share is, so they only get their invoices.
-  const way = await env.DB.prepare(`SELECT ${ROUTE} rt,EXISTS(SELECT 1 FROM invoices WHERE host_id=h.id AND route='full') had FROM users h WHERE h.id=?`).bind(u.id).first(), full = way.rt === "full";
-  return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang, full }, properties: props.results, jobs: jobs.results.map(({ price, ...j }) => ({ ...j, ...(m => m && { fee: m.fee, ...(m.met && !full && !j.full && price > 0 && { pay: price }), who: m.met ? { name: firstOf(m.tname), phone: m.tphone || "" } : null })(meet.get(j.id)), log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: full || way.had ? { owed: 0, log: [] } : await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
+  const way = await env.DB.prepare(`SELECT ${isHome("h.id")} home,${ROUTE} rt,EXISTS(SELECT 1 FROM invoices WHERE host_id=h.id AND route='full') had FROM users h WHERE h.id=?`).bind(u.id).first(), full = way.rt === "full";
+  return json({ user: { id: u.id, role: u.role, name: u.name, email: u.email, lang: u.lang, full, home: !!way.home }, properties: props.results, jobs: jobs.results.map(({ price, ...j }) => ({ ...j, ...(m => m && { fee: m.fee, ...(m.met && !full && !j.full && price > 0 && { pay: price }), who: m.met ? { name: firstOf(m.tname), phone: m.tphone || "" } : null })(meet.get(j.id)), log: log.results.filter(n => n.job_id === j.id).map(({ kind, at }) => ({ k: kind, at })) })), msgs: await crewTalk(env, u.id), terms: TERMS, fees: full || way.had ? { owed: 0, log: [] } : await feesOf(env, u.email), invoices: await hostInvoices(env, u.id) });
 }
 
 /* A cleaner says yes or no to a clean on offer, from the app or from the link in their email (src/joblink.js). d: {id, accept, sub} */
@@ -395,6 +397,7 @@ export async function handleApp(env, req, url) {
   if (p === "/api/app/profile") { const d = await body(); await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(clip(d.name, 120), u.id).run(); return json({ ok: true }); }
 
   if (u.role === "host") {
+    if (p === "/api/app/home") { await env.DB.prepare("INSERT OR IGNORE INTO settings(k,v) VALUES(?,'1')").bind("home:" + u.id).run(); return json({ ok: true }); }
     if (p === "/api/app/invoice/paid") return hostSaysPaid(env, u, await body());
     const mine = id => env.DB.prepare("SELECT * FROM properties WHERE id=? AND user_id=? AND gone=0").bind(num(id), u.id).first();
     if (p === "/api/app/property") {
@@ -506,7 +509,7 @@ export async function appAdmin(env, req, url) {
   if (p === "/api/admin/app") {
     const sites = websites(env), D = env.DB, [users, jobs, off, props, money, came, each, areas, invoices, stranded, quotes, news, cover, sent, todos, weeks, weekOn] = await D.batch([
       D.prepare("SELECT id,email,role,name,lang,terms,terms_on,fterms,fterms_on,sterms,sterms_on FROM users WHERE off=0 ORDER BY id"),
-      D.prepare(`SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname, ${JOB_ROUTE} rt FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? OR (j.route='full' AND (j.status='done' OR ${OWED}) AND COALESCE(j.crew_paid,'')='') ORDER BY j.date LIMIT 2000`).bind(ahead(-60)),
+      D.prepare(`SELECT j.*, p.name pname, p.city, p.country, p.address, h.email hemail, h.name hname, ${isHome("j.host_id")} home, ${JOB_ROUTE} rt FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN users h ON h.id=j.host_id WHERE j.date>=? OR (j.route='full' AND (j.status='done' OR ${OWED}) AND COALESCE(j.crew_paid,'')='') ORDER BY j.date LIMIT 2000`).bind(ahead(-60)),
       D.prepare("SELECT user_id,date FROM team_off WHERE date>=?").bind(today()),
       D.prepare("SELECT id,user_id,name,address,city,country,checkout_time,notes,last_sync,sync_note,CASE WHEN COALESCE(ical_url,'')='' THEN 0 ELSE 1 END cal FROM properties WHERE gone=0 ORDER BY name LIMIT 2000"),
       D.prepare("SELECT contact_id,kind,amount,at FROM money ORDER BY at DESC,id DESC LIMIT 1000"),
