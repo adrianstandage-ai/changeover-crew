@@ -146,3 +146,12 @@ test("the join form saves kit ticks and a lift", async () => {
   const S = await app(), r = await S.req("/api/join", { body: { name: "Kim Test", phone: "07700900401", email: "kim@example.test", area: "RG21", consent: true, avail: { mon: ["morning"] }, kits: ["cloths", "none"], ride: "bus" } }); assert.equal(r.status, 200, JSON.stringify(r.j));
   const d = JSON.parse(S.one("SELECT data FROM profiles ORDER BY id DESC LIMIT 1").data); assert.deepEqual([d.kits, d.kit, d.ride, d.drives, S.one("SELECT kit FROM contacts ORDER BY id DESC LIMIT 1").kit], [["cloths"], "yes", "bus", "no", "yes"]);
 });
+test("someone who isn't a contact yet still gets a next step after a WhatsApp", async () => {
+  const { S, A } = await start(), t = Number(S.db.prepare("INSERT INTO todos(title,note,due,go,done_at) VALUES('WhatsApp Jackie Test about cleaning','Hi Jackie','2027-01-01','wa:07700900999','')").run().lastInsertRowid);
+  const r = (await S.req("/api/admin/todo", A({ id: t, done: true, said: "sent" }))).j; assert.equal(r.who, "Jackie"); assert.deepEqual({ ...S.one("SELECT title,go FROM todos WHERE id=?", r.next) }, { title: "Did Jackie reply?", go: "wa:07700900999" });
+});
+test("a WhatsApp from outside a job marks them contacted and asks in two days if they replied", async () => {
+  const { S, A } = await start(), id = Number(S.db.prepare("INSERT INTO contacts(kind,name,phone,status,created_at,updated_at) VALUES('cleaner','Tina Test','07700 900888','new','2027-01-01','2027-01-01')").run().lastInsertRowid);
+  for (let n = 0; n < 2; n++) assert.equal((await S.req("/api/admin/todo", A({ messaged: "447700900888" }))).j.who, "Tina");
+  assert.equal(S.one("SELECT status FROM contacts WHERE id=?", id).status, "contacted"); assert.equal(S.all("SELECT 1 x FROM todos WHERE go=? AND title='Did Tina reply?'", `c:${id}`).length, 1);
+});
