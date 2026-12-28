@@ -8,7 +8,7 @@ import { crewMe, crewTalk, crewReply, crewMsg, crewAdminData, crewPost, crewPric
 import { noted, sentCount, sentList } from "./outbox.js";
 import { listTodos } from "./todo.js";
 import { areaAdmin } from "./areas.js";
-import { canWork, checksOf, NEED } from "./rtw.js";
+import { canWork, grown, checksOf, NEED } from "./rtw.js";
 import { listQuotes, TERMS } from "./quotes.js";
 import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from "./invoices.js";
 import { FIX_ROUTE, JOB_ROUTE, ROUTE, agreed, cleanerTerms, customerTerms, big, coverOf, coverQuery, coverRow, gapsFor, isOn, OWED } from "./full.js";
@@ -541,6 +541,7 @@ export async function appAdmin(env, req, url) {
     const to = num(d.team_id), t = to ? await env.DB.prepare("SELECT id FROM users WHERE id=? AND role='team' AND off=0").bind(to).first() : null;
     if (to && !t) return json({ error: "That cleaner isn't on the app." }, 400);
     if (to && to === j.team_id && j.status !== "requested") return json({ ok: true });
+    if (to && !(await grown(env, to))) return json({ error: "Tick 18 or over on their page first.", code: "age" }, 400);
     if (to && !(await canWork(env, to, j.date))) return json({ error: NEED, code: "rtw" }, 400);
     if (to && j.rt === "full") { const g = (await gapsFor(env, [{ ...j, team_id: to }]))[j.id]; if (g) return json({ error: "This one can't be offered yet. Still missing: " + g.map(x => x.t).join(". ") + ".", code: "gaps", gaps: g }, 400); }
     const done = await env.DB.prepare(`UPDATE jobs SET team_id=?, status=?, route=${FIX_ROUTE}, updated_at=? WHERE id=? AND status IN ('requested','offered','accepted')`).bind(to || null, to ? "offered" : "requested", now, j.id).run();

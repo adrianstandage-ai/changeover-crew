@@ -15,7 +15,17 @@ const mine = (list, u) => { const t = tail(u.phone); return list.filter(c => (c.
 const CHECKED = "SELECT lower(trim(email)) email,phone,rtw,rtw_date,rtw_how,rtw_until FROM contacts WHERE kind='cleaner' AND rtw='yes'";
 const PHONE = "(SELECT json_extract(data,'$.phone') FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) phone";
 
+/* Jobs are for over-18s only: they tick it when they join, or Adrian ticks it for them. No date of birth is kept. */
+export async function grown(env, uid) {
+  const [u, c, p] = await env.DB.batch([env.DB.prepare(`SELECT lower(u.email) email,${PHONE} FROM users u WHERE u.id=?`).bind(uid), env.DB.prepare("SELECT id,lower(trim(email)) email,phone FROM contacts WHERE kind='cleaner'"),
+    env.DB.prepare("SELECT user_id,contact_id FROM profiles WHERE json_extract(data,'$.adult')='yes'")]);
+  if (!u.results[0]) return false;
+  const ids = new Set(mine(c.results, u.results[0]).map(x => x.id));
+  return p.results.some(x => x.user_id === uid || ids.has(x.contact_id));
+}
+
 export async function canWork(env, uid, date) {
+  if (!(await grown(env, uid))) return false;
   const [u, c] = await env.DB.batch([env.DB.prepare(`SELECT lower(u.email) email,${PHONE} FROM users u WHERE u.id=?`).bind(uid), env.DB.prepare(CHECKED)]);
   return !!u.results[0] && mine(c.results, u.results[0]).some(x => covers(x, date));
 }

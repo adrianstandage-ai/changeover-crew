@@ -11,7 +11,7 @@ import { ensure } from "./schema.js";
 import { listTodos } from "./todo.js";
 import { sentLines } from "./outbox.js";
 import { helloOn } from "./hello.js";
-import { canWork, covers } from "./rtw.js";
+import { canWork, grown, covers } from "./rtw.js";
 import { notifyUser } from "./push.js";
 import { tellAbout } from "./news.js";
 import { JOB_ROUTE, gapsFor } from "./full.js";
@@ -112,6 +112,7 @@ export async function tick(env, d) {
   if (["yes", "after"].includes(k) && !d.on) return json({ error: "That's saved on the clean now." }, 400);
   if (k === "yes" && st.ok || k === "after" && st.ok) return json({ ok: true, n: 1 });
   if (k === "yes") { // they told Adrian themselves, so it's saved as if they'd tapped Yes
+    if (!(await grown(env, j.team_id))) return json({ error: "Tick 18 or over on their page first." }, 400);
     if (!(await canWork(env, j.team_id, j.date))) return json({ error: "Check their right to work first." }, 400);
     const r = await env.DB.prepare("UPDATE jobs SET status='accepted',updated_at=? WHERE id=? AND team_id=? AND status='offered' RETURNING host_id").bind(new Date().toISOString(), id, j.team_id).first();
     if (!r) return json({ error: "That clean has changed. Refresh and have another look." }, 409);

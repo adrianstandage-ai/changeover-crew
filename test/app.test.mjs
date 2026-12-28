@@ -99,7 +99,7 @@ test("deleting a person clears their details everywhere", async () => {
   const all = JSON.stringify(["contacts", "users", "properties", "jobs", "profiles"].map(t => S.all("SELECT * FROM " + t))); assert.doesNotMatch(all, /host@example|Secret|Key under/i);
 });
 test("deleting a duplicate entry keeps the person's app login", async () => {
-  const S = await app(), p = await pair(S), j = { ...PROFILE, email: "clean@example.test", consent: true }; await S.req("/api/join", { body: j }); await S.req("/api/join", { body: j });
+  const S = await app(), p = await pair(S), j = { ...PROFILE, email: "clean@example.test", over18: true, consent: true }; await S.req("/api/join", { body: j }); await S.req("/api/join", { body: j });
   await S.req("/api/admin/delete", { cookie: p.admin, body: { id: S.one("SELECT MAX(id) i FROM contacts").i } }); assert.equal((await S.req("/api/app/me", { cookie: p.team })).status, 200);
 });
 
@@ -123,6 +123,7 @@ test("moving a clean to another cleaner tells the first one", async () => {
   await S.req("/api/admin/app/user", { cookie: p.admin, body: { email: "c2@example.test", role: "team", name: "Two" } });
   const c2 = (await S.req("/api/admin/save", { cookie: p.admin, body: { kind: "cleaner", name: "Two", email: "c2@example.test" } })).j.row.id;
   await S.req("/api/admin/rtw", { cookie: p.admin, body: { id: c2, how: "passport", date: day(0), by: "T", seen: true } });
+  await S.req("/api/admin/adult", { cookie: p.admin, body: { id: c2 } });
   const n = S.mails.length; await offer(S, p, id, S.one("SELECT id FROM users WHERE email='c2@example.test'").id);
   assert.deepEqual(S.mails.slice(n).map(m => m.to).sort(), ["c2@example.test", "clean@example.test"]);
   await offer(S, p, id, S.one("SELECT id FROM users WHERE email='host@example.test'").id); assert.notEqual(S.one("SELECT team_id t FROM jobs WHERE id=?", id).t, 1, "a host can't be given a clean");
@@ -136,12 +137,12 @@ test("double-tapping Book makes one clean", async () => {
   const S = await app(), p = await pair(S); await Promise.all([1, 2, 3].map(() => book(S, p))); assert.equal(S.all("SELECT 1 FROM jobs").length, 1);
 });
 test("a cleaner's join answers carry over into the app", async () => {
-  const S = await app(), admin = await S.admin(); await S.req("/api/join", { body: { ...PROFILE, email: "New@example.test", consent: true, sk: ["bed"] } });
+  const S = await app(), admin = await S.admin(); await S.req("/api/join", { body: { ...PROFILE, email: "New@example.test", over18: true, consent: true, sk: ["bed"] } });
   await S.req("/api/admin/app/user", { cookie: admin, body: { email: "new@example.test", role: "team" } });
   const me = (await S.req("/api/app/me", { cookie: await S.signin("new@example.test") })).j; assert.equal(me.complete, true); assert.deepEqual(me.profile.sk, ["bed"]);
 });
 test("a form can't be used to send strangers a web link in our name", async () => {
-  const S = await app(); await S.req("/api/join", { body: { ...PROFILE, name: "https://evil.test/win now", email: "victim@example.test", consent: true } });
+  const S = await app(); await S.req("/api/join", { body: { ...PROFILE, name: "https://evil.test/win now", email: "victim@example.test", over18: true, consent: true } });
   assert.doesNotMatch(S.mails.find(m => m.to === "victim@example.test").body, /evil/);
 });
 
@@ -325,4 +326,10 @@ test("a host sees what to pay their cleaner only once the clean is really booked
   const S = await app(), p = await pair(S), [a] = await booked(S, p, 3), mine = async () => (await S.req("/api/app/me", { cookie: p.host })).j.jobs.find(j => j.id === a); S.db.prepare("UPDATE jobs SET price=45 WHERE id=?").run(a); S.db.exec("UPDATE users SET terms=9 WHERE role='host'");
   let j = await mine(); assert.equal(j.pay, undefined); assert.equal(j.price, undefined);
   const v = (await bill(S, p, [{ id: a, price: 45 }])).j.invoice; await sendIt(S, p, v); await act(S, p, v, "paid"); j = await mine(); assert.ok(j.who); assert.equal(j.pay, 45); assert.equal(j.price, undefined);
+});
+test("no clean can be offered until 18 or over is ticked, and the join form asks", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p);
+  S.db.exec("UPDATE profiles SET data=json_remove(data,'$.adult')");
+  assert.match((await offer(S, p, id)).j.error, /18 or over/);
+  assert.equal((await S.req("/api/join", { body: { ...PROFILE, email: "kid@example.test", consent: true } })).status, 400);
 });

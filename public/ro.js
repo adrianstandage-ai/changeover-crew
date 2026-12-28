@@ -449,6 +449,9 @@ window.CC_RO={
 "Name": "Nume",
 "Phone": "Telefon",
 "Please choose one.": "Te rugăm să alegi o variantă.",
+/* 18+ lines, 28 Dec: not yet checked by a native speaker. */
+"I’m 18 or over": "Am cel puțin 18 ani",
+"Please tick to say you’re 18 or over. We can only give work to adults.": "Bifează că ai cel puțin 18 ani. Putem da de lucru doar adulților.",
 "Please tick the box so we can store your details.": "Te rugăm să bifezi căsuța ca să putem păstra datele tale.",
 "Please fill this in.": "Te rugăm să completezi.",
 "Please give a full mobile number, with at least 10 digits.": "Te rugăm să scrii un număr de mobil complet, cu cel puțin 10 cifre.",

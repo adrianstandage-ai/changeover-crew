@@ -143,7 +143,7 @@ test("kit is ticks and travel is more than a car, and old yes or no answers stay
   await S.req("/api/app/team/profile", { cookie: p.team, body: { kits: ["mop", "prods"], ride: "foot" } }); const t = JSON.parse(S.one("SELECT data FROM profiles WHERE user_id=(SELECT id FROM users WHERE email='clean@example.test') ORDER BY id DESC LIMIT 1").data); assert.deepEqual([t.kits, t.kit, t.ride, t.drives, t.name], [["mop", "prods"], "yes", "foot", "no", "Test Cleaner"]);
 });
 test("the join form saves kit ticks and a lift", async () => {
-  const S = await app(), r = await S.req("/api/join", { body: { name: "Kim Test", phone: "07700900401", email: "kim@example.test", area: "RG21", consent: true, avail: { mon: ["morning"] }, kits: ["cloths", "none"], ride: "bus" } }); assert.equal(r.status, 200, JSON.stringify(r.j));
+  const S = await app(), r = await S.req("/api/join", { body: { name: "Kim Test", phone: "07700900401", email: "kim@example.test", area: "RG21", over18: true, consent: true, avail: { mon: ["morning"] }, kits: ["cloths", "none"], ride: "bus" } }); assert.equal(r.status, 200, JSON.stringify(r.j));
   const d = JSON.parse(S.one("SELECT data FROM profiles ORDER BY id DESC LIMIT 1").data); assert.deepEqual([d.kits, d.kit, d.ride, d.drives, S.one("SELECT kit FROM contacts ORDER BY id DESC LIMIT 1").kit], [["cloths"], "yes", "bus", "no", "yes"]);
 });
 test("someone who isn't a contact yet still gets a next step after a WhatsApp", async () => {

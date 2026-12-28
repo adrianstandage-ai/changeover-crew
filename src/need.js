@@ -117,6 +117,11 @@ export async function saveKit(env, d) {
   await D.batch([firstRow(D, x, now), ...answers(D, x, n), D.prepare("UPDATE contacts SET kit=COALESCE(?,kit),updated_at=? WHERE id=?").bind(n.kit || null, now, x.id)]); return json({ ok: true });
 }
 
+export async function saveAdult(env, d) {
+  const x = await one(env, Number(d.id) || 0), now = new Date().toISOString(), D = env.DB; if (!x) return json({ error: "This person has been deleted." }, 404);
+  await D.batch([firstRow(D, x, now), ...answers(D, x, { adult: "yes" })]); return json({ ok: true });
+}
+
 /* The page behind the link. It says what's missing and saves the answers, and never shows what they've already told us.
    Only missing answers can be filled in, so an old link can't change anyone's prices. */
 export async function finishApi(env, req, url) {
