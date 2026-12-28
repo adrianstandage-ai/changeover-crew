@@ -11,6 +11,7 @@ import { ensure } from "./schema.js";
 import { listTodos } from "./todo.js";
 import { sentLines } from "./outbox.js";
 import { helloOn } from "./hello.js";
+import { isHome } from "./app.js";
 import { canWork, grown, covers } from "./rtw.js";
 import { notifyUser } from "./push.js";
 import { tellAbout } from "./news.js";
@@ -30,7 +31,7 @@ const HOLD = c => `If you hear nothing by two days before, tell ${c} it's on hol
    must = can't be ticked by hand, because the real thing is one tap away in the app and ticking would hide a problem.
    Ticking "yes" or "after" does the real thing: it records the cleaner's yes, or marks the clean done. */
 const STEPS = {
-  who: { days: 10, must: () => 1, t: () => "Pick a cleaner", no: x => `Nobody is booked to clean ${x.place}`, why: x => x.full ? `${x.h} would have nobody cleaning that day.` : `${x.h}'s next guests would walk into a dirty place.`,
+  who: { days: 10, must: () => 1, t: () => "Pick a cleaner", no: x => `Nobody is booked to clean ${x.place}`, why: x => x.full || x.home ? `${x.h} would have nobody cleaning that day.` : `${x.h}'s next guests would walk into a dirty place.`,
     now: (x, l) => l > 3 ? "Offer it today, so there's time to ask someone else if they say no." : l > 1 ? "Offer it, then ring them. If it's a no, go straight to the next one." : `Ring round now. If nobody can do it, tell ${x.h} today so they can find someone.` },
   yes: { days: 7, must: x => x.full, t: x => `Get a yes from ${x.c}`, no: x => `${x.c} hasn't said yes to ${x.place}`, why: x => `If it's a no, you need time to find someone else, or ${x.h} has no cleaner.`,
     now: (x, l) => l > 3 ? `Nudge ${x.c}. No answer by tomorrow? Offer it to someone else.` : `Ring ${x.c}, don't text. No answer in a couple of hours? Offer it to someone else.` },
@@ -52,7 +53,7 @@ const mark = (k, j) => (["ins", "told"].includes(k) ? `${j.date}/${j.team_id}` :
 
 const JOBS = `SELECT j.id,j.date,j.status,j.team_id,j.host_id,j.property_id,j.created_at,${JOB_ROUTE} rt,p.name place,
   CASE WHEN trim(COALESCE(p.address,''))='' THEN 'addr' WHEN trim(COALESCE(p.notes,''))='' AND trim(COALESCE(j.notes,''))='' THEN 'in' ELSE '' END way,
-  h.name hname,h.email hemail,h.terms,t.name tname,lower(t.email) temail,t.off toff,
+  h.name hname,h.email hemail,h.terms,${isHome("j.host_id")} home,t.name tname,lower(t.email) temail,t.off toff,
   (SELECT json_extract(data,'$.phone') FROM profiles WHERE user_id=t.id AND json_valid(data) ORDER BY id DESC LIMIT 1) tphone,
   (SELECT c.pay_when FROM contacts c WHERE c.kind='host' AND lower(trim(c.email))=h.email AND c.route='full' LIMIT 1) pay_when,
   (SELECT CASE WHEN i.status='sent' AND COALESCE(i.told_on,'')!='' THEN 'told' ELSE i.status END FROM invoices i,json_each(i.lines) l WHERE i.host_id=j.host_id AND i.status IN ('sent','paid','free') AND COALESCE(json_extract(l.value,'$.state'),'')='' AND json_extract(l.value,'$.job')=j.id LIMIT 1) inv,
@@ -77,7 +78,7 @@ export async function planFor(env, now = Date.now()) {
     const left = gap(j.date, T), full = j.rt === "full", yes = j.status === "accepted", c = j.team_id ? first(j.tname || j.temail, "the cleaner") : "";
     const mine = people.results.filter(p => (p.email && p.email === j.temail) || (tail(j.tphone) && tail(p.phone) === tail(j.tphone)));
     const s = { ins: j.team_id ? insured(mine, j.date) : "", way: j.way, pay: j.noted ? "paid" : j.inv === "sent" ? "sent" : j.inv || "none", paper: (gaps[j.id] || []).map(g => g.t.charAt(0).toLowerCase() + g.t.slice(1)).join(", ") };
-    const x = { place: j.place, when: near(j.date, T), h: first(j.hname || j.hemail, "the host"), c, s, full };
+    const x = { place: j.place, when: near(j.date, T), h: first(j.hname || j.hemail, "the host"), c, s, full, home: j.home };
     const keys = left < 0 ? ["after"] : ORDER.filter(k => k !== "after" && (k === "paper" || !["ins", "terms"].includes(k) || !full) && (k !== "paper" || full) && !(k === "pay" && full && j.pay_when === "after"));
     const seen = { who: !!j.team_id, yes, rtw: mine.some(p => covers(p, j.date)), ins: s.ins === "ok", paper: !gaps[j.id], way: !j.way, terms: Number(j.terms) >= 4, pay: s.pay === "paid" || s.pay === "free", told: auto, after: false };
     const from = { yes: j.offered_at, pay: j.yes_at, told: j.yes_at }, steps = keys.map(k => {
