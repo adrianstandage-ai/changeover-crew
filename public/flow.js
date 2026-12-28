@@ -19,7 +19,7 @@ function err(q,m){clearErr(q);q.classList.add('bad');var s=document.createElemen
 var OKM=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 function check(s){var bad=null;s.querySelectorAll('.q').forEach(function(q){clearErr(q);var m='',r=q.dataset.req;
   if(r==='pick'&&!q.querySelector('input:checked'))m='Please choose one.';
-  else if(r==='tick'&&!q.querySelector('input:checked'))m='Please tick the box so we can store your details.';
+  else if(r==='tick'&&!q.querySelector('input:checked'))m=q.dataset.msg||'Please tick the box so we can store your details.';
   else if(r==='text'&&!q.querySelector('input').value.trim())m='Please fill this in.';
   else if(r==='phone'&&q.querySelector('input').value.replace(/\D/g,'').length<10)m='Please give a full mobile number, with at least 10 digits.';
   else if(r==='email'&&!OKM.test(q.querySelector('input').value.trim()))m='Please give a valid email address.';
@@ -46,7 +46,7 @@ function payload(){
   return{kind:'host',website:val('website'),name:val('Name'),place:val('Where'),country:val('Country'),email:val('Email'),phone:val('Phone'),source:val('Found us'),kit:k,
    details:'Cleaning for: '+val('Needs')+'. How often: '+val('Often')+'. Starts: '+(val('Starts')||'-')+'. Target price per clean: '+(val('Budget')||'-')+'. '+[br,val('Details')].filter(Boolean).join(' ')+' Kit: '+(k==='host'?'host supplies':k==='cleaner'?'cleaner brings':'not sure')+'.'}}
  var o={avail:{},sk:[],kits:[]};['website','name','phone','email','area','country','langs','ride','cant','extra','load','rate','laundry','dbs','ins','pid','exp','expnote','refby','weekly','r1n','r1p','r2n','r2p'].forEach(function(k){o[k]=val(k)});
- o.rate1=money(val('rate1'));o.rate2=money(val('rate2'));o.hourly=money(val('hourly'));o.dbsdate=o.dbs==='yes'?val('dbsdate'):'';o.consent=f.elements.consent.checked;o.lang=/^ro/.test(document.documentElement.lang)?'ro':'en';
+ o.rate1=money(val('rate1'));o.rate2=money(val('rate2'));o.hourly=money(val('hourly'));o.dbsdate=o.dbs==='yes'?val('dbsdate'):'';o.consent=f.elements.consent.checked;if(f.elements.over18)o.over18=f.elements.over18.checked;o.lang=/^ro/.test(document.documentElement.lang)?'ro':'en';
  f.querySelectorAll('.ag input:checked').forEach(function(c){(o.avail[c.dataset.d]=o.avail[c.dataset.d]||[]).push(c.dataset.s)});
  f.querySelectorAll('input[data-kit]:checked').forEach(function(c){o.kits.push(c.dataset.kit)});
  f.querySelectorAll('input[data-k]:checked').forEach(function(c){o.sk.push(c.dataset.k)});return o}

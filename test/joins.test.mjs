@@ -65,12 +65,12 @@ test("website reminders come from the back office, and the admin still opens wit
 });
 test("who sent a new cleaner is asked on the form, saved, and Adrian sees it", async () => {
   const form = readFileSync(new URL("../public/join.html", import.meta.url), "utf8"), flow = readFileSync(new URL("../public/flow.js", import.meta.url), "utf8"), adm = readFileSync(new URL("../public/admin.js", import.meta.url), "utf8"); assert.match(form, /name="refby"/); assert.match(flow, /'refby'/); assert.match(adm, /\["Sent by",p\.refby\]/);
-  const S = await app(), b = { name: "Maria Test", phone: "07700900301", email: "maria@example.test", area: "RG21", consent: true, refby: "Holly Example" }; assert.equal((await S.req("/api/join", { body: b })).status, 200);
+  const S = await app(), b = { name: "Maria Test", phone: "07700900301", email: "maria@example.test", area: "RG21", over18: true, consent: true, refby: "Holly Example" }; assert.equal((await S.req("/api/join", { body: b })).status, 200);
   const r = (await S.req("/api/admin/list", { cookie: await S.admin() })).j.rows.find(x => x.email === b.email); assert.equal(r.pf.refby, "Holly Example"); assert.match(r.details, /referred by Holly Example/); assert.ok(S.mails.some(m => m.to === "boss@example.test" && /referred by Holly Example/.test(m.body)));
 });
 test("the Romanian join link", async () => { const S = await app(), r = await S.req("/join-ro"); assert.deepEqual([r.status, r.headers.get("location")], [302, "/join?lang=ro"]); });
 test("someone who joins in Romanian is answered in Romanian, and only them", async () => {
-  const S = await app(), join = (email, lang) => S.req("/api/join", { body: { name: "Maria Test", phone: "07700900301", email, area: "RG21", consent: true, lang } }), to = e => S.mails.find(m => m.to === e);
+  const S = await app(), join = (email, lang) => S.req("/api/join", { body: { name: "Maria Test", phone: "07700900301", email, area: "RG21", over18: true, consent: true, lang } }), to = e => S.mails.find(m => m.to === e);
   await join("ro@example.test", "ro"); await join("en@example.test", "en"); await join("no@example.test");
   assert.match(to("ro@example.test").body, /^Bună Maria,\n\nÎți mulțumim/); assert.match(to("ro@example.test").subject, /^Am primit/); for (const e of ["en", "no"]) assert.match(to(e + "@example.test").body, /^Hi Maria,/);
   const nd = (await S.req("/api/admin/list", { cookie: await S.admin() })).j.rows, of = e => nd.find(r => r.email === e).nd.mail.text; assert.match(of("ro@example.test"), /^Bună/); assert.match(of("en@example.test"), /^Hi/);

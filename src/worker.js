@@ -11,7 +11,7 @@ import { evening, morning, noteOnce, queuedTests, round } from "./news.js";
 import { docApi, docFile, docNo, MAX_DOC } from "./docs.js";
 import { jobApi } from "./joblink.js";
 import { practiceApi } from "./practice.js";
-import { askNow, askRound, finishApi, needList, saveKit } from "./need.js";
+import { askNow, askRound, finishApi, needList, saveKit, saveAdult } from "./need.js";
 import { halfTen, readyRound } from "./ready.js";
 import { thursday, weekAdmin, weekApi, weekRound } from "./week.js";
 import { saveTodo } from "./todo.js";
@@ -219,11 +219,12 @@ async function route(req, env, url, p) {
       if (phone.replace(/[^0-9]/g, "").length < 10) return json({ error: "Please give a full mobile number, with at least 10 digits." }, 400);
       const refby = clip(d.refby, 80);
       if (!(refby && !email) && (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))) return json({ error: "Please give a valid email address. We need it for your app login and job alerts." }, 400);
+      if (!d.over18) return json({ error: "Please tick to say you’re 18 or over. We can only give work to adults." }, 400);
       if (!d.consent) return json({ error: "Please tick the box so we can store your details." }, 400);
       const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], SL = ["morning", "afternoon", "evening"];
       const av = {}; for (const k of DAYS) { const a = Array.isArray(d.avail && d.avail[k]) ? d.avail[k].filter(s => SL.includes(s)) : []; if (a.length) av[k] = a; }
       const pick = (v, list) => (list.includes(v) ? v : "");
-      const pr = { name, phone, email, area, country: clip(d.country, 40), langs: clip(d.langs, 120), avail: av, cant: clip(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: clip(d.rate, 80), dbs: pick(d.dbs, ["yes", "no", "applying"]), dbsdate: clip(d.dbsdate, 10), sk: (Array.isArray(d.sk) ? d.sk : []).filter(k => SKILLS.includes(k)), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: clip(d.expnote, 400), weekly: pick(d.weekly, ["0", "1-5", "5-10", "10+"]), rate1: clip(d.rate1, 40), rate2: clip(d.rate2, 40), hourly: clip(d.hourly, 20), r1n: clip(d.r1n, 80), r1p: clip(d.r1p, 40), r2n: clip(d.r2n, 80), r2p: clip(d.r2p, 40), refby: refby, ...kitRide(d) };
+      const pr = { adult: "yes", name, phone, email, area, country: clip(d.country, 40), langs: clip(d.langs, 120), avail: av, cant: clip(d.cant, 300), extra: pick(d.extra, ["0-5", "5-10", "10-20", "20+"]), load: pick(d.load, ["quiet", "some", "busy", "full"]), rate: clip(d.rate, 80), dbs: pick(d.dbs, ["yes", "no", "applying"]), dbsdate: clip(d.dbsdate, 10), sk: (Array.isArray(d.sk) ? d.sk : []).filter(k => SKILLS.includes(k)), laundry: pick(d.laundry, ["yes", "no"]), ins: pick(d.ins, ["yes", "no", "soon"]), pid: pick(d.pid, ["yes", "no"]), exp: pick(d.exp, ["none", "<1", "1-3", "3+"]), expnote: clip(d.expnote, 400), weekly: pick(d.weekly, ["0", "1-5", "5-10", "10+"]), rate1: clip(d.rate1, 40), rate2: clip(d.rate2, 40), hourly: clip(d.hourly, 20), r1n: clip(d.r1n, 80), r1p: clip(d.r1p, 40), r2n: clip(d.r2n, 80), r2p: clip(d.r2p, 40), refby: refby, ...kitRide(d) };
       const dayTxt = Object.keys(av).map(k => k[0].toUpperCase() + k.slice(1) + " " + av[k].map(s => s[0]).join("/").toUpperCase()).join(", ") || "no days given";
       const syn = [name.split(" ")[0], area, pr.ride && pr.ride !== "own" ? { lift: "gets a lift", bus: "by bus", foot: "walks or cycles" }[pr.ride] : pr.drives === "yes" ? "drives" : pr.drives === "no" ? "no car" : "", dayTxt + " (M/A/E)", pr.extra ? "wants " + pr.extra + " h/wk" : "", pr.load ? "workload: " + pr.load : "", pr.weekly ? "changeovers/wk " + pr.weekly : "", pr.rate1 || pr.rate2 ? "1 bed " + (pr.rate1 || "?") + " / 2 bed " + (pr.rate2 || "?") : (pr.rate ? "rate: " + pr.rate : ""), pr.hourly ? pr.hourly + " an hour" : "", (pr.r1n && pr.r1p ? 1 : 0) + (pr.r2n && pr.r2p ? 1 : 0) + " refs", pr.laundry === "yes" ? "does laundry" : "", pr.dbs === "yes" ? "DBS" : pr.dbs === "applying" ? "DBS applying" : "", pr.kits && pr.kits.length ? "kit: " + pr.kits.join(", ") : pr.kit === "yes" ? "own kit" : pr.kit === "no" ? "no kit" : "", pr.sk && pr.sk.length ? pr.sk.length + "/11 Airbnb skills" : "", refby ? "referred by " + refby : "", pr.ins === "yes" ? "says insured" : pr.ins === "soon" ? "insurance soon" : "no insurance yet", pr.pid === "yes" ? "ID ready" : "", pr.exp ? "exp " + pr.exp : ""].filter(Boolean).join(" · ");
       if (d.lang === "ro") pr.lang = "ro"; // the form was in Romanian, so what we send them is too
@@ -336,6 +337,7 @@ async function route(req, env, url, p) {
     }
     if (p === "/api/admin/todo" && req.method === "POST") return saveTodo(env, await req.json());
     if (p === "/api/admin/kit" && req.method === "POST") return saveKit(env, await req.json());
+    if (p === "/api/admin/adult" && req.method === "POST") return saveAdult(env, await req.json());
     if (p === "/api/admin/write" && req.method === "POST") return writeTo(env, await req.json());
     if (p === "/api/admin/ask" && req.method === "POST") return askNow(env, await req.json());
     if (p === "/api/admin/doc" && req.method === "GET") return docFile(env, url);
