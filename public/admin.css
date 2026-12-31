@@ -151,3 +151,5 @@
 .cert{display:block;margin:0 0 18px;border-radius:16px;overflow:hidden;border:1px solid var(--line,#e6dccb);text-decoration:none;color:inherit;background:#fff}.cert img{display:block;width:100%;max-height:300px;object-fit:contain;background:#f6f0e5}.cert span{display:flex;align-items:center;gap:8px;padding:14px 16px;font-weight:700}
 .toast.un{display:flex;align-items:center;gap:14px;text-align:left;padding:10px 10px 10px 22px}.toast.un button{flex:none;border:0;border-radius:999px;min-height:48px;padding:8px 20px;background:#fff;color:var(--ink);font:700 17px Figtree,sans-serif;cursor:pointer}
 .nxt{outline:3px solid var(--coral2);outline-offset:2px}.dn{text-align:center}.dn h2{padding:0 46px}.dn>.i{width:56px;height:56px;color:var(--ok);margin:6px auto 12px}.dn .b2{margin-top:12px}
+.who{font-size:16px;line-height:1.35;margin:10px 0 0;text-align:left;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.whot{font-size:18px;margin:0 0 10px;white-space:pre-line}
+.whof{margin:0 0 10px;font-size:17px}.whof b{display:block;font-size:14px;color:var(--soft)}

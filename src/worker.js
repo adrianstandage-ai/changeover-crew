@@ -119,6 +119,13 @@ async function savePerson(env, d) {
   if (d.job_value !== undefined || d.fee_due !== undefined) await env.DB.prepare("UPDATE contacts SET fee_due=ROUND(job_value*?)/100 WHERE id=? AND COALESCE(fee_due,0)=0 AND job_value>0").bind(Number(env.FEE_PCT || 10), id).run();
   return json({ ok: true, row: await row(id) });
 }
+/* Who someone is, in Adrian's words, so he can tell people apart. Kept on the contact, which the person never sees in their app. */
+const ABOUT = { who: 600, team: 80, exp: 200, travel: 200, likes: 300, bday: 20 };
+async function saveAbout(env, d) {
+  const a = {}; for (const k in ABOUT) { const v = clip(d[k], ABOUT[k]); if (v) a[k] = v; }
+  const r = await env.DB.prepare("UPDATE contacts SET about=?,updated_at=? WHERE id=? RETURNING id").bind(Object.keys(a).length ? JSON.stringify(a) : "", new Date().toISOString(), Number(d.id) || 0).first();
+  return r ? json({ ok: true }) : json({ error: "This person has been deleted." }, 404);
+}
 const LEDGER_STATUSES = ["Doing", "Waiting on Ade", "Parked (cost)", "Parked (later)", "Done", "Said no"];
 /* A first name we can safely put in an email: letters only, so nobody can use a form to send a link in our name. */
 /* What a cleaner gets straight after the join form: [subject, text]. */
@@ -337,6 +344,7 @@ async function route(req, env, url, p) {
     }
     if (p === "/api/admin/todo" && req.method === "POST") return saveTodo(env, await req.json());
     if (p === "/api/admin/kit" && req.method === "POST") return saveKit(env, await req.json());
+    if (p === "/api/admin/about" && req.method === "POST") return saveAbout(env, await req.json());
     if (p === "/api/admin/adult" && req.method === "POST") return saveAdult(env, await req.json());
     if (p === "/api/admin/write" && req.method === "POST") return writeTo(env, await req.json());
     if (p === "/api/admin/ask" && req.method === "POST") return askNow(env, await req.json());
