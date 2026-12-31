@@ -44,8 +44,8 @@ SIZES.forEach(function(s){var card=el('div','size'),head=el('button','head'),n=e
  d.appendChild(el('p','not',s.price?'Oven, fridge, inside cupboards, windows, ironing and laundry are extras.':'Tell us about your home and we’ll price it for you.'));
  card.append(head,d);$('sizes').appendChild(card)});
 // the questions
-function steps(){var s=size(),a=[];if(s.beds)a.push(beds);if(s.some)a.push(which);return a.concat(baths,addons,often,quick,you)}
-function open(s){if(sent){A={extra:{},rooms:{},days:{},you:{}};sent=false}A.size=s;step=0;qz.hidden=false;document.documentElement.style.overflow='hidden';history.pushState({qz:0},'');draw()}
+function steps(){var s=size(),a=[];if(s.beds)a.push(beds);if(s.some)a.push(which);return a.concat(baths,addons,often,quick,you,check)}
+function open(s){if(sent){A={extra:{},rooms:{},days:{},you:{}};sent=false}A.size=s;step=0;if(CCReq.name&&!A.you.name)A.you.name=CCReq.name;qz.hidden=false;document.documentElement.style.overflow='hidden';history.pushState({qz:0},'');draw()}
 function shut(){qz.hidden=true;document.documentElement.style.overflow=''}
 function next(){step++;history.pushState({qz:step},'');draw()}
 var collapsing=false;
@@ -72,29 +72,27 @@ var QUICK=[['pets','Any pets?',['No pets','We have pets']],['kit','Hoover and pr
 function quick(){ask('A few quick ones','So we allow the right time.');var er=el('p','qz-er');
  pills(QUICK,er);
  box.appendChild(er);onward('',function(){if(A.pets&&A.kit&&A.state)return true;er.textContent='Tap one answer for each.'})}
-function you(){ask('Last bit, about you');var f=el('form'),er=el('p','qz-er'),b=el('button','qz-go','Get my quote'),days=el('fieldset'),w=el('div','qz-pills');f.noValidate=true;er.setAttribute('role','alert');b.type='submit';days.appendChild(el('legend','','Best days'));
+function you(){ask('Last bit, about you');var f=el('form'),er=el('p','qz-er'),b=el('button','qz-go','Check it'),days=el('fieldset'),w=el('div','qz-pills');f.noValidate=true;er.setAttribute('role','alert');b.type='submit';days.appendChild(el('legend','','Best days'));
  ['Mon','Tue','Wed','Thu','Fri','Sat'].forEach(function(n){var l=el('label'),c=el('input');c.type='checkbox';c.checked=!!A.days[n];c.addEventListener('change',function(){A.days[n]=c.checked});l.append(c,el('span','',n));w.appendChild(l)});days.appendChild(w);f.appendChild(days);
  var hp=el('input','vh');hp.name='website';hp.tabIndex=-1;hp.autocomplete='off';hp.setAttribute('aria-hidden','true');f.appendChild(hp);
- [['name','Your name','name',120],['how','Your phone number or email','',200],['place','Your postcode or town','postal-code',160],['more','Anything else? (optional)','',600]].forEach(function(x){var i=el(x[0]==='more'?'textarea':'input');i.id='qz-'+x[0];i.name=x[0];i.maxLength=x[3];i.autocomplete=x[2]||'off';if(x[0]==='more')i.rows=3;i.value=A.you[x[0]]||'';i.addEventListener('input',function(){A.you[x[0]]=i.value});var l=el('label','qz-l',x[1]);l.htmlFor=i.id;f.append(l,i)});
+ [['name','Your name','name',120],['how','Your phone number or email','',200],['place','Your postcode or town','postal-code',160],['more','Anything else? (optional)','',600]].filter(function(x){return !CCReq.byUs||(x[0]!=='how'&&x[0]!=='place')}).forEach(function(x){var i=el(x[0]==='more'?'textarea':'input');i.id='qz-'+x[0];i.name=x[0];i.maxLength=x[3];i.autocomplete=x[2]||'off';if(x[0]==='more')i.rows=3;i.value=A.you[x[0]]||'';i.addEventListener('input',function(){A.you[x[0]]=i.value});var l=el('label','qz-l',x[1]);l.htmlFor=i.id;f.append(l,i)});
  f.append(er,b,el('p','qz-note','We only use this to reply to you and find you a cleaner.'));box.appendChild(f);
  f.addEventListener('submit',function(e){e.preventDefault();if(b.disabled)return;send(f,b,er,hp.value)})}
 function words(){var x=extras(),t=total(),d=Object.keys(A.days).filter(function(k){return A.days[k]});
- return ['Home: '+home(),'Kitchen: '+A.kitchen.toLowerCase(),'Bathrooms and toilets: '+A.baths,'Extras: '+(x.length?list(x.map(function(e){return e.name.toLowerCase()+(cost(e)?' (£'+cost(e)+')':e.hourly?' (£'+e.hourly+' an hour, on top)':' (price to work out)')})):'none'),'How often: '+A.often,'Pets: '+(A.pets==='No pets'?'no':'yes'),'Hoover and products: '+{'Use mine':'customer has them','Bring them':'cleaner to bring them','I have some':'customer has some'}[A.kit],'Home now: '+A.state.toLowerCase(),'Best days: '+(d.length?d.join(', '):'not said'),t?'Guide price shown: from £'+t+' a visit':'No price shown, please price it'].join('\n')}
+ return ['Home: '+home(),'Kitchen: '+A.kitchen.toLowerCase(),'Bathrooms and toilets: '+A.baths,'Extras: '+(x.length?list(x.map(function(e){return e.name.toLowerCase()+(cost(e)?' (£'+cost(e)+')':e.hourly?' (£'+e.hourly+' an hour, on top)':' (price to work out)')})):'none'),'How often: '+A.often,'Pets: '+(A.pets==='No pets'?'no':'yes'),'Hoover and products: '+{'Use mine':'from the home','Bring them':'cleaner brings them','I have some':'some at home'}[A.kit],'Home now: '+A.state.toLowerCase(),'Best days: '+(d.length?d.join(', '):'not said'),t?'Guide price shown: from £'+t+' a visit':'No price shown, please price it'].join('\n')}
 function forUs(){var t=total(),more=[];if(A.kitchen==='Large')more.push('large kitchen');if(A.baths!=='1')more.push(A.baths+' bathrooms');if(A.state==='Needs a catch-up')more.push('needs a catch-up first');
  return 'For Adrian: '+(t?'about '+Math.round(t/24*2)/2+' hours':'hours to work out')+(more.length?'. Allow more time: '+list(more):'')+'.'}
 function send(f,b,er,trap){var v=function(n){return (A.you[n]||'').trim()},h=v('how'),mail=/@/.test(h),bad=function(n,m){er.textContent=m;f.querySelector('#qz-'+n).focus()};er.textContent='';
  if(!v('name'))return bad('name','Please tell us your name.');
- if(mail?!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(h):h.replace(/\D/g,'').length<10)return bad('how','Please give a full phone number or an email, so we can reply.');
- if(!v('place'))return bad('place','Please tell us your postcode or town.');
- var w=words(),note=v('more')?'\nNotes: '+v('more'):'',wa='https://wa.me/447751435993?text='+encodeURIComponent('Hi Adrian, please can I get a quote for a regular clean at home?\n'+w+note+'\nName: '+v('name')+'\nWhere: '+v('place'));
- b.disabled=true;b.textContent='Sending...';
- fetch('/api/enquiry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'host',site:'home',website:trap,name:v('name'),place:v('place'),country:'United Kingdom',email:mail?h:'',phone:mail?'':h,kit:{'Use mine':'host','Bring them':'cleaner','I have some':'unsure'}[A.kit],source:'Home cleaning page',details:'Regular cleaning at home.\n'+w+'\n'+forUs()+note})})
- .then(function(r){return r.json()}).then(function(r){if(!r.ok)throw new Error(r.error||'');done(w,h,mail,wa)})
- .catch(function(y){b.disabled=false;b.textContent='Try again';er.textContent=y.name==='Error'&&y.message?y.message:'Sorry, that didn’t send.';
-  var l=f.querySelector('.qz-wa')||f.insertBefore(el('a','qz-go qz-wa','Send it on WhatsApp instead'),er.nextSibling);l.href=wa;l.target='_blank';l.rel='noopener'})}
-function done(w,h,mail,wa){sent=true;if(step){collapsing=true;history.go(-step)}box.textContent='';box.scrollTop=0;$('qz-sum').hidden=true;$('qz-back').hidden=true;$('qz-bar').style.width='100%';
- ask('Thank you. We have it.');var p=el('p','qz-price');price(total(),p,' a visit');var u=el('ul','qz-recap');w.split('\n').slice(0,-1).forEach(function(x){u.appendChild(el('li','',x.replace(/\(£(\d+) an hour, on top\)/,'(£$1 an hour)').replace('customer has','you have').replace('cleaner to bring them','your cleaner brings them').replace('price to work out','we’ll price it')))});
+ if(!CCReq.byUs&&(!CCReq.c||h)&&(mail?!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(h):h.replace(/\D/g,'').length<10))return bad('how','Please give a full phone number or an email, so we can reply.');
+ if(!CCReq.byUs&&!CCReq.c&&!v('place'))return bad('place','Please tell us your postcode or town.');
+ A.trap=trap;next()}
+function check(){var v=function(n){return (A.you[n]||'').trim()},h=v('how'),mail=/@/.test(h),w=words(),note=v('more'),lines=w.split('\n').map(function(x){var i=x.indexOf(': ');return i<0?['Price',x]:[x.slice(0,i),x.slice(i+2)]});if(note)lines.push(['Notes',note]);
+ var wa='https://wa.me/447751435993?text='+encodeURIComponent('Hi Adrian, please can I get a quote for a regular clean at home?\n'+w+(note?'\nNotes: '+note:'')+'\nName: '+v('name')+'\nWhere: '+v('place'));
+ $('qz-bar').style.width='100%';CCReq.check(box,{lines:lines,wa:wa,done:function(extra){done(w,h,mail,wa,extra)},data:{kind:'home',website:A.trap,name:v('name'),how:h,place:v('place'),kit:{'Use mine':'host','Bring them':'cleaner','I have some':'unsure'}[A.kit],mine:forUs()}})}
+function done(w,h,mail,wa,extra){sent=true;if(step){collapsing=true;history.go(-step)}box.textContent='';box.scrollTop=0;$('qz-sum').hidden=true;$('qz-back').hidden=true;$('qz-bar').style.width='100%';
+ ask('Thank you. We have it.');var p=el('p','qz-price');price(total(),p,' a visit');var u=el('ul','qz-recap');w.split('\n').slice(0,-1).forEach(function(x){u.appendChild(el('li','',x.replace(/\(£(\d+) an hour, on top\)/,'(£$1 an hour)').replace('price to work out','we’ll price it')))});
  var g=el('a','qz-go','Get the app'),s=el('a','qz-link','Say hello on WhatsApp');g.href='/app#home';g.onclick=function(){try{if(mail)localStorage.setItem('cc_new',h)}catch(x){}};s.href=wa;s.target='_blank';s.rel='noopener';
- box.append(p,el('p','','Adrian will confirm your price before you say yes.'),u,g,el('p','qz-note','Follow your request in the app. We email you a code to sign in.'),s)}
+ box.append(p,el('p','','Adrian will confirm your price before you say yes.'));extra.forEach(function(x){box.appendChild(x)});box.append(u,g,el('p','qz-note','Follow your request in the app. We email you a code to sign in.'),s)}
 // the areas we're in, from the app
 CC_areas().then(function(l){var n=l.map(function(a){return a.name});if(n.length)$('ha').textContent=list(n)}).catch(function(){})})();

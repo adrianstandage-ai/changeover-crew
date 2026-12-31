@@ -21,6 +21,7 @@ import { complain, tick } from "./plan.js";
 import { eight, hello } from "./hello.js";
 import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
 import { quoteApi, quoteHtml, quoteOff, saveQuote } from "./quotes.js";
+import { linkInfo, linkName, oldVideos, requestsPage, sendRequest, sendVideo, sharedPage, video } from "./request.js";
 import { saveCover, saveIns, saveRoute, crewPaid, holdJob, setLate } from "./full.js";
 import { makeInvoice, changeInvoice, sendInvoice, feeFor } from "./invoices.js";
 import { handleApp, syncAll, appAdmin, profileComplete, erasePerson, mail, tellTeams, SKILLS, kitRide } from "./app.js";
@@ -146,7 +147,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
     if (p === "/join-ro") return new Response(null, { status: 302, headers: { location: "/join?lang=ro", "x-robots-tag": "noindex" } }); // printed and posted, so keep it working
-    if (!(p.startsWith("/api/") || p.startsWith("/admin") || p.startsWith("/app/") || p.startsWith("/areas/") || p.startsWith("/q/") || p === "/sitemap.xml")) return env.ASSETS.fetch(req);
+    if (!(p.startsWith("/api/") || p.startsWith("/admin") || p.startsWith("/app/") || p.startsWith("/areas/") || p.startsWith("/q/") || p.startsWith("/s/") || p === "/sitemap.xml")) return env.ASSETS.fetch(req);
     try { return guard(await route(req, env, url, p)); }
     catch (e) { console.error("Failed:", req.method, p, e && (e.stack || e.message)); return guard(json({ error: "Something went wrong. Please try again." }, 500)); }
     finally { await saveNoted(env); }
@@ -163,6 +164,7 @@ async function timed(event, env) {
       await round(env); await nag(env); return;
     }
     await nag(env);
+    try { await oldVideos(env); } catch (e) { console.error("Old videos not deleted:", e && e.message); }
     let saved = true; try { await backup(env); } catch (e) { saved = false; console.error("Backup failed:", e && e.message); }
     try { await env.DB.batch([env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString()), env.DB.prepare("DELETE FROM weeks WHERE week<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString().slice(0, 10))]); } catch (e) { console.error("Sent list not tidied:", e && e.name); }
     if (!saved) await sendMail(env, env.ADMIN_EMAIL, "Changeover Crew: backup didn't save", "Today's backup did NOT save. Please tell Claude.");
@@ -171,12 +173,13 @@ async function timed(event, env) {
 /* A reminder that fails must never stop the backup or the messages. */
 const nag = async env => { try { await complain(env); } catch (e) { console.error("Reminder not sent:", e && e.message); } };
 
-const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/sent", "/api/admin/app/msgs", "/api/admin/doc"];
+const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/sent", "/api/admin/app/msgs", "/api/admin/doc", "/api/admin/video", "/api/admin/requestlink", "/admin/requests"];
 async function route(req, env, url, p) {
     await ensure(env);
     if (req.method !== "GET" && req.method !== "HEAD") {
       const from = req.headers.get("origin");
       if (from && from !== url.origin) return json({ error: "not allowed" }, 403);
+      if (p === "/api/request/video") return req.method === "POST" ? sendVideo(env, req, url) : json({ error: "not found" }, 404); // streamed, so it is never held in memory
       const long = () => json({ error: "That is too long to send." }, 413);
       const max = p === "/api/doc" || p === "/api/app/team/doc" ? MAX_DOC : MAX_BODY; // only a certificate can be bigger
       if (Number(req.headers.get("content-length") || 0) > max) return long();
@@ -185,6 +188,9 @@ async function route(req, env, url, p) {
     }
 
     if (p.startsWith("/q/")) return new Response(quoteHtml(version(env)), { headers: { "content-type": "text/html;charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer" } });
+    if (p.startsWith("/s/")) return sharedPage(env, req, p);
+    if (p === "/api/request" && req.method === "POST") return sendRequest(env, req, !!await authed(env, req));
+    if (p === "/api/request/name" && req.method === "GET") return await limited(env, req, "rname", 60, 600e3) ? json({ error: "Too many tries." }, 429) : linkName(env, url);
     { const qr = await quoteApi(env, req, url, p); if (qr) return qr; }
     const ar = await handleApp(env, req, url); if (ar) return ar;
 
@@ -322,6 +328,9 @@ async function route(req, env, url, p) {
     if (!until) return json({ error: "login" }, 401);
     if (req.method !== "POST" && !READS.includes(p)) return json({ error: "not found" }, 404);
     if (p === "/api/admin/logout") { await env.DB.prepare("INSERT INTO settings(k,v) VALUES('adm_sv',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(hex(8)).run(); return json({ ok: true }, 200, { "set-cookie": "cc_s=; Path=/; Max-Age=0; HttpOnly; Secure" }); }
+    if (p === "/admin/requests") return requestsPage(env, url);
+    if (p === "/api/admin/video") return video(env, req, url);
+    if (p === "/api/admin/requestlink") return linkInfo(env, url);
     if (p === "/api/admin/match") {
       const day = url.searchParams.get("day") || "", slot = url.searchParams.get("slot") || "", area = (url.searchParams.get("area") || "").toLowerCase().trim();
       const rs = await env.DB.prepare("SELECT p.id,p.contact_id,p.user_id,p.data,p.created_at,c.status FROM profiles p LEFT JOIN contacts c ON c.id=p.contact_id ORDER BY p.id DESC LIMIT 500").all();
