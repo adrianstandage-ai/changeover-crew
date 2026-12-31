@@ -1,5 +1,9 @@
 /* Italian text for the website. Keys are the exact English strings. Draft: to be checked by a native speaker. */
 window.CC_IT={
+/* After the joining form, 31 Dec: not yet checked by a native speaker. */
+"Say hello to Adrian now. If you have insurance, send a photo of your certificate too.": "Saluta Adrian adesso. Se hai un’assicurazione, manda anche una foto del certificato.",
+"WhatsApp Adrian": "Scrivi ad Adrian su WhatsApp",
+"Prefer email?": "Preferisci l’email?",
 /* 18+ lines, 28 Dec: not yet checked by a native speaker. */
 "I’m 18 or over": "Ho almeno 18 anni",
 "Please tick to say you’re 18 or over. We can only give work to adults.": "Spunta la casella per confermare che hai almeno 18 anni. Possiamo dare lavoro solo agli adulti.",
