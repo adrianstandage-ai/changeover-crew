@@ -1,7 +1,12 @@
 /* Italian text for the website. Keys are the exact English strings. Draft: to be checked by a native speaker. */
 window.CC_IT={
+"Get the app": "Scarica l’app",
+"Get the app to see what’s still needed and message Adrian.": "Apri l’app per vedere cosa manca e scrivere ad Adrian.",
+"Get the app to follow your request and message Adrian.": "Apri l’app per seguire la tua richiesta e scrivere ad Adrian.",
+"We email you a code to sign in, then show you how to put it on your home screen.": "Ti mandiamo un codice via email per entrare, poi ti mostriamo come metterla sulla schermata Home.",
+"Or say hello on WhatsApp. You can send a photo of your insurance certificate there too.": "Oppure scrivi su WhatsApp. Lì puoi mandare anche una foto del certificato di assicurazione.",
+"We can’t promise any amount of work yet, as we’re just starting.": "Siamo all’inizio, quindi non possiamo promettere quanto lavoro ci sarà.",
 /* After the joining form, 31 Dec: not yet checked by a native speaker. */
-"Say hello to Adrian now. If you have insurance, send a photo of your certificate too.": "Saluta Adrian adesso. Se hai un’assicurazione, manda anche una foto del certificato.",
 "WhatsApp Adrian": "Scrivi ad Adrian su WhatsApp",
 "Prefer email?": "Preferisci l’email?",
 /* 18+ lines, 28 Dec: not yet checked by a native speaker. */

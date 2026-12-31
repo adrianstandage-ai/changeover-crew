@@ -254,6 +254,7 @@ async function route(req, env, url, p) {
       const now = new Date().toISOString(), hall = kind === "host" && d.site === "hall", what = hall ? "hall or office" : kind === "host" && d.site === "builders" ? "after-builders clean" : kind === "host" && d.site === "home" ? "home cleaning" : kind; // from /halls: they want one invoice. Adrian can change it on the person
       const r = await env.DB.prepare("INSERT INTO contacts(kind,name,business,email,phone,place,country,details,source,created_at,updated_at,kit,route) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
         .bind(kind, c.name, c.business, c.email, c.phone, c.place, c.country, c.details, c.source, now, now, ["host", "cleaner", "unsure"].includes(d.kit) ? d.kit : "", hall ? "full" : "").run();
+      if (c.email && kind === "host") await env.DB.prepare("INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind("asked:" + c.email.toLowerCase(), now).run(); // their app says we have it
       try {
         await sendMail(env, env.ADMIN_EMAIL, `New ${what} enquiry: ${c.name}${c.place ? " (" + c.place + ")" : ""}`,
           `New ${what} enquiry #${r.meta.last_row_id}\n\nName: ${c.name}\nBusiness: ${c.business}\nEmail: ${c.email}\nPhone: ${c.phone}\nWhere: ${c.place} ${c.country}\nHow they found us: ${c.source}\n\n${c.details}\n\nOpen the list: ${env.SITE_URL}/admin`);
