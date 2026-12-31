@@ -466,6 +466,9 @@ window.CC_RO={
 "Thank you. We have it.": "Mulțumim. Am primit-o.",
 "Thank you. We have your details.": "Mulțumim. Avem datele tale.",
 "Here is what happens next.": "Iată ce urmează.",
+"Say hello to Adrian now. If you have insurance, send a photo of your certificate too.": "Salută-l pe Adrian acum. Dacă ai asigurare, trimite și o poză cu certificatul.",
+"WhatsApp Adrian": "Scrie-i lui Adrian pe WhatsApp",
+"Prefer email?": "Preferi e-mailul?",
 "Adrian will be in touch by WhatsApp or phone within 48 hours.": "Adrian te va contacta pe WhatsApp sau telefonic în 48 de ore.",
 "We can’t promise any amount of work yet, as we’re just starting. You can close this page now.": "Suntem la început, așa că nu putem promite câte lucrări vor fi. Poți închide pagina acum."
 };
