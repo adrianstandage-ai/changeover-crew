@@ -40,6 +40,13 @@ export async function app({ db = new DatabaseSync(":memory:"), max = 50, vars = 
     throw new Error("no network in tests: " + u);
   };
   const bucket = { async put(k, b) { S.files.set(k, new Uint8Array(await new Response(b).arrayBuffer())); }, async list() { return { objects: [...S.files.keys()].map(key => ({ key })), truncated: false }; }, async get(k) { const b = S.files.get(k); return b ? { body: b } : null; }, async delete(k) { for (const x of [].concat(k)) S.files.delete(x); } };
+  S.mpu = new Map();
+  const part = id => ({
+    async uploadPart(n, b) { if (S.badPart) { S.badPart--; throw new Error("dropped"); } const u = S.mpu.get(id); u.parts[n - 1] = new Uint8Array(await new Response(b).arrayBuffer()); return { partNumber: n, etag: "e" + n }; },
+    async complete() { const u = S.mpu.get(id); S.files.set(u.key, new Uint8Array(await new Blob(u.parts).arrayBuffer())); S.mpu.delete(id); return { size: S.files.get(u.key).length }; },
+    async abort() { S.mpu.delete(id); }
+  });
+  Object.assign(bucket, { async createMultipartUpload(key) { const uploadId = "u" + Math.random(); S.mpu.set(uploadId, { key, parts: [] }); return { uploadId }; }, resumeMultipartUpload: (key, id) => part(id) });
   const env = () => { const m = { queries: 0, max }; S.last = m; return { ...(S.websites && { WEBSITES: { todo: S.websites } }), DB: d1(db, m), MAIL: { async send(x) { if (S.nomail === x.to) throw new Error("not verified"); const body = Buffer.from(x.raw.split("\r\n\r\n")[/multipart/.test(x.raw) ? 2 : 1].split("\r\n--")[0], "base64").toString(), sub = /Subject: =\?UTF-8\?B\?(.*?)\?=/.exec(x.raw)[1]; S.mails.push({ to: x.to, subject: Buffer.from(sub, "base64").toString(), body, raw: x.raw }); } }, BACKUPS: bucket, ASSETS: { fetch: () => new Response("asset") }, FEE_PCT: "10", SITE_NAME: "Changeover Crew", FROM_EMAIL: "hello@example.test", ADMIN_EMAIL: "boss@example.test", SITE_URL: "https://crew.test", ...vars }; };
   S.req = async (path, { body, cookie, method, headers = {}, ip = "1.1.1.1" } = {}) => {
     const r = await mod.fetch(new Request("https://crew.test" + path, { method: method || (body !== undefined ? "POST" : "GET"), headers: { "cf-connecting-ip": ip, ...(cookie ? { cookie } : {}), ...headers }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body), redirect: "manual" }), env(), { waitUntil() {} });

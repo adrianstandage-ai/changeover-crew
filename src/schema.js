@@ -3,7 +3,7 @@
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
 import { LATE } from "./full.js";
-const SCHEMA = "21";
+const SCHEMA = "22";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -40,6 +40,7 @@ const COLUMNS = {
   profiles: ["user_id INTEGER"],
   jobs: ["price REAL", "route TEXT", "crew_paid TEXT", "hold TEXT", "late TEXT"], // route as it was when offered; the day we paid the cleaner; why their money is waiting; cancelled too late, see src/full.js
   invoices: ["mailed_on TEXT", "told_on TEXT", "bill_addr TEXT", "route TEXT", "due TEXT"],
+  requests: ["vmpu TEXT DEFAULT ''", "vwa INTEGER DEFAULT 0", "rpref TEXT", "rto TEXT"], // a video half sent; one coming by WhatsApp instead
   quotes: ["route TEXT", "pay TEXT", "often TEXT", "what TEXT", "liked_on TEXT"],
   // invoices: when we emailed it, when the host said they'd paid, and their address as it was on the day
   crew_msgs: ["us INTEGER DEFAULT 0", "seen INTEGER DEFAULT 0"], // us = Adrian wrote it; seen = the other side has read it
