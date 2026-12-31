@@ -156,3 +156,4 @@
 .jw{margin:0 0 12px;white-space:pre-line;overflow-wrap:anywhere}.jm{background:#f7f3ea;border:1.5px solid rgba(16,40,42,.13);border-radius:14px;padding:14px;margin:0 0 12px}.jm p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px;user-select:all}.jm .b2{min-height:48px;margin:0}
 .pln>.b2.c.w{margin-bottom:10px}.jobr .b2.c.w,.jobs .b2.c.w{margin-bottom:10px}.jobr summary,.jobs summary{gap:10px}.jobr summary span,.jobs summary span{display:block;padding:8px 0}.jobr summary small,.jobs summary small{display:block;font:600 15px Figtree,sans-serif;color:var(--soft)}.jobr summary{font-size:18px}
 .pln .ac [data-a=todo],.jobr .ac [data-a=todo]{flex:0 0 64px}
+.a-wrap>#nd:first-child{margin-top:64px}
