@@ -179,7 +179,7 @@ async function route(req, env, url, p) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       const from = req.headers.get("origin");
       if (from && from !== url.origin) return json({ error: "not allowed" }, 403);
-      if (p === "/api/request/video") return req.method === "POST" ? sendVideo(env, req, url) : json({ error: "not found" }, 404); // streamed, so it is never held in memory
+      if (p.startsWith("/api/request/video/")) return req.method === "POST" ? sendVideo(env, req, url) : json({ error: "not found" }, 404); // streamed, so it is never held in memory
       const long = () => json({ error: "That is too long to send." }, 413);
       const max = p === "/api/doc" || p === "/api/app/team/doc" ? MAX_DOC : MAX_BODY; // only a certificate can be bigger
       if (Number(req.headers.get("content-length") || 0) > max) return long();

@@ -30,22 +30,22 @@ var STEPS=[
  function(){ask('Anything special?','Floors, windows, deadlines, anything that bothers you now.');field(box,'more','Tell us (optional)',600,'',true);onward()},
  function(){ask('Last bit, about you');var f=el('form'),er=el('p','qz-er'),b=el('button','qz-go','Check it');f.noValidate=true;er.setAttribute('role','alert');b.type='submit';
   var hp=el('input','vh');hp.name='website';hp.tabIndex=-1;hp.autocomplete='off';hp.setAttribute('aria-hidden','true');f.appendChild(hp);
-  field(f,'name','Your name',120,'name');field(f,'org','Business or organisation',160,'organization');if(!CCReq.byUs){field(f,'how','Your phone number or email',200);field(f,'place','Postcode or town of the place',160,'postal-code')}
+  field(f,'name','Your name',120,'name');field(f,'org','Business or organisation',160,'organization');var replyOk;if(!CCReq.byUs){replyOk=CCReq.reply(f,A.you,er);field(f,'place','Postcode or town of the place',160,'postal-code')}
   f.append(er,b,el('p','qz-note','We only use this to reply to you and find you a cleaner.'));box.appendChild(f);
-  f.addEventListener('submit',function(e){e.preventDefault();var h=v('how'),bad=function(k,m){er.textContent=m;f.querySelector('#qz-'+k).focus()};er.textContent='';
+  f.addEventListener('submit',function(e){e.preventDefault();var bad=function(k,m){er.textContent=m;f.querySelector('#qz-'+k).focus()};er.textContent='';
    if(!v('name'))return bad('name','Please tell us your name.');
-   if(!CCReq.byUs&&(!CCReq.c||h)&&(/@/.test(h)?!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(h):h.replace(/\D/g,'').length<10))return bad('how','Please give a full phone number or an email, so we can reply.');
+   if(!CCReq.byUs&&!replyOk())return;
    if(!CCReq.byUs&&!CCReq.c&&!v('place'))return bad('place','Please tell us your postcode or town.');
    A.trap=hp.value;next()})},
- function(){var lines=words();CCReq.check(box,{lines:lines,done:done,data:{kind:'business',type:A.type,website:A.trap,name:v('name'),business:v('org'),how:v('how'),place:v('place'),kit:{'We do':'host','The cleaner':'cleaner','Not sure yet':'unsure'}[A.kit]},
+ function(){var lines=words(),pref=A.you.pref,how=v('how');CCReq.check(box,{lines:lines,done:function(extra){done(extra,pref,how)},data:{kind:'business',type:A.type,website:A.trap,name:v('name'),business:v('org'),pref:CCReq.byUs?'':A.you.pref,how:CCReq.byUs?'':v('how'),place:v('place'),kit:{'We do':'host','The cleaner':'cleaner','Not sure yet':'unsure'}[A.kit]},
   wa:'https://wa.me/447751435993?text='+encodeURIComponent('Hi Adrian, please can I get a quote for cleaning?\n'+lines.map(function(l){return l[0]+': '+l[1]}).join('\n')+'\nName: '+v('name')+'\nWhere: '+v('place'))})}];
 function words(){var d=on(A.days,DAYS),t=on(A.times,TIMES),l=[['Place',A.type],['Rooms',on(A.areas,AREAS[A.type]).join(', ')],['Size',A.size],['Toilets',A.toilets],['Kitchens',A.kitchens],['How often',A.often],['Days',d.length?d.join(', '):'Not said'],['Time',t.length?t.join(', '):'Not said'],['Getting in',A.keys],['Products and hoover',A.kit]];if(v('more'))l.push(['Anything special',v('more')]);return l}
 function sum(){$('qz-what').textContent=[A.type,A.size,A.often].filter(Boolean).join(' · ')}
 function draw(){box.textContent='';box.scrollTop=0;$('qz-bar').style.width=(step+1)/STEPS.length*100+'%';$('qz-sum').hidden=!A.type;$('qz-back').hidden=false;STEPS[step]();sum();var h=box.querySelector('h3');h.tabIndex=-1;h.focus({preventScroll:true})}
 function open(){if(sent){fresh();sent=false}if(CCReq.name&&!A.you.name)A.you.name=CCReq.name;step=0;qz.hidden=false;document.documentElement.style.overflow='hidden';history.pushState({qz:0},'');draw()}
 function shut(){qz.hidden=true;document.documentElement.style.overflow=''}
-function done(extra){sent=true;collapsing=true;history.go(-step);box.textContent='';box.scrollTop=0;$('qz-sum').hidden=true;$('qz-back').hidden=true;$('qz-bar').style.width='100%';
- ask('Thank you. We have it.');box.appendChild(el('p','','Adrian will be in touch with your quote.'));extra.forEach(function(x){box.appendChild(x)})}
+function done(extra,pref,how){sent=true;collapsing=true;history.go(-step);box.textContent='';box.scrollTop=0;$('qz-sum').hidden=true;$('qz-back').hidden=true;$('qz-bar').style.width='100%';
+ ask('Thank you. We have it.');extra.concat(CCReq.after(pref,how,'/app')).forEach(function(x){box.appendChild(x)})}
 var collapsing=false;
 addEventListener('popstate',function(e){var s=e.state;if(qz.hidden)return;if(collapsing){collapsing=false;return}if(s&&s.qz!=null&&!sent){step=s.qz;draw()}else shut()});
 $('qz-back').addEventListener('click',function(){history.back()});
