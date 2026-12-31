@@ -155,3 +155,9 @@ test("a WhatsApp from outside a job marks them contacted and asks in two days if
   for (let n = 0; n < 2; n++) assert.equal((await S.req("/api/admin/todo", A({ messaged: "447700900888" }))).j.who, "Tina");
   assert.equal(S.one("SELECT status FROM contacts WHERE id=?", id).status, "contacted"); assert.equal(S.all("SELECT 1 x FROM todos WHERE go=? AND title='Did Tina reply?'", `c:${id}`).length, 1);
 });
+test("who someone is can be written down, and only Adrian can", async () => {
+  const S = await app(), admin = await S.admin(), id = Number(S.db.prepare("INSERT INTO contacts(kind,name,status,created_at,updated_at) VALUES('cleaner','Jo Test','new','2027-01-01','2027-01-01')").run().lastInsertRowid);
+  assert.equal((await S.req("/api/admin/about", { body: { id, who: "x" } })).status, 401);
+  assert.equal((await S.req("/api/admin/about", { cookie: admin, body: { id, who: "Runs a team of six", team: "6", nope: "1" } })).j.ok, true);
+  assert.deepEqual(JSON.parse(S.one("SELECT about FROM contacts WHERE id=?", id).about), { who: "Runs a team of six", team: "6" });
+});
