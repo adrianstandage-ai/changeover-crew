@@ -1,5 +1,5 @@
 /* Cleaning at home page: the price for a visit, and the enquiry.
-   THE ONE PLACE for home cleaning prices. Pounds a visit, shown as "from", with our margin already in. null shows "Ask us". */
+   THE ONE PLACE for home cleaning prices. Pounds a visit, shown as "from". null shows "Ask us". */
 (function(){var SIZES=[
  {tab:'1 bed',name:'1-bed home',beds:1,price:50},
  {tab:'2 bed',name:'2-bed home',beds:2,price:70,pick:true},
