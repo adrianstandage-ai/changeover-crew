@@ -545,7 +545,7 @@ export async function appAdmin(env, req, url) {
     if (to && !t) return json({ error: "That cleaner isn't on the app." }, 400);
     if (to && to === j.team_id && j.status !== "requested") return json({ ok: true });
     if (to && !(await grown(env, to))) return json({ error: "Tick 18 or over on their page first.", code: "age" }, 400);
-    if (to && !(await canWork(env, to, j.date))) return json({ error: NEED, code: "rtw" }, 400);
+    if (to && !(await canWork(env, to, j.date))) return json({ error: NEED + " If it's done, make sure their page has the email they sign in with.", code: "rtw" }, 400);
     if (to && j.rt === "full") { const g = (await gapsFor(env, [{ ...j, team_id: to }]))[j.id]; if (g) return json({ error: "This one can't be offered yet. Still missing: " + g.map(x => x.t).join(". ") + ".", code: "gaps", gaps: g }, 400); }
     const done = await env.DB.prepare(`UPDATE jobs SET team_id=?, status=?, route=${FIX_ROUTE}, updated_at=? WHERE id=? AND status IN ('requested','offered','accepted')`).bind(to || null, to ? "offered" : "requested", now, j.id).run();
     if (!done.meta.changes) return json({ error: "That clean is finished or cancelled." }, 400);

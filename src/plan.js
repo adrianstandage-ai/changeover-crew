@@ -76,7 +76,7 @@ export async function planFor(env, now = Date.now()) {
   const gaps = await gapsFor(env, jobs.filter(j => j.rt === "full" && j.date >= T)), groups = {};
   const list = jobs.map(j => {
     const left = gap(j.date, T), full = j.rt === "full", yes = j.status === "accepted", c = j.team_id ? first(j.tname || j.temail, "the cleaner") : "";
-    const mine = people.results.filter(p => (p.email && p.email === j.temail) || (tail(j.tphone) && tail(p.phone) === tail(j.tphone)));
+    const mine = people.results.filter(p => p.email && p.email === j.temail); // by email only, as in rtw.js
     const s = { ins: j.team_id ? insured(mine, j.date) : "", way: j.way, pay: j.noted ? "paid" : j.inv === "sent" ? "sent" : j.inv || "none", paper: (gaps[j.id] || []).map(g => g.t.charAt(0).toLowerCase() + g.t.slice(1)).join(", ") };
     const x = { place: j.place, when: near(j.date, T), h: first(j.hname || j.hemail, "the host"), c, s, full, home: j.home };
     const keys = left < 0 ? ["after"] : ORDER.filter(k => k !== "after" && (k === "paper" || !["ins", "terms"].includes(k) || !full) && (k !== "paper" || full) && !(k === "pay" && full && j.pay_when === "after"));

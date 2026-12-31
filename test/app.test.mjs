@@ -343,3 +343,17 @@ test("a home customer gets home wording, and can see their clean and message us"
   assert.equal((await S.req("/api/app/msg", { cookie: p.host, body: { body: "Hi Adrian" } })).j.ok, true);
   assert.equal((await S.req("/api/app/me", { cookie: p.team })).j.jobs[0].home, 1);
 });
+test("knowing a checked cleaner's phone number doesn't get you their checks", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p);
+  await S.req("/api/admin/app/user", { cookie: p.admin, body: { email: "other@example.test", role: "team", name: "Other" } });
+  const uid = S.one("SELECT id FROM users WHERE email='other@example.test'").id, ph = S.one("SELECT phone FROM contacts WHERE id=?", p.cid).phone;
+  S.db.prepare("INSERT INTO profiles(user_id,data,created_at) VALUES(?,?,'2027-01-01')").run(uid, JSON.stringify({ phone: ph || "07700900555", adult: "yes" }));
+  S.db.prepare("UPDATE contacts SET phone=COALESCE(NULLIF(phone,''),'07700900555') WHERE id=?").run(p.cid);
+  assert.equal((await offer(S, p, id, uid)).status, 400); assert.equal((await offer(S, p, id)).status, 200);
+});
+test("someone marked under 18 can't get round it by filling the join form in again", async () => {
+  const S = await app(), p = await pair(S), { id } = await book(S, p);
+  S.db.exec("UPDATE profiles SET data=json_set(data,'$.adult','no')");
+  await S.req("/api/join", { body: { ...PROFILE, email: "clean@example.test", over18: true, consent: true } });
+  assert.match((await offer(S, p, id)).j.error, /18 or over/);
+});

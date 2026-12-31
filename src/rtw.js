@@ -11,17 +11,21 @@ export const plusDays = n => new Date(Date.now() + n * 864e5).toISOString().slic
 export const covers = (c, date) => !!(c && c.rtw === "yes" && c.rtw_date && c.rtw_how && (!c.rtw_until || c.rtw_until >= date));
 const tail = p => { const d = String(p || "").replace(/\D/g, ""); return d.length > 9 ? d.slice(-10) : ""; };
 /* The same person can be a contact and an app login. They are matched by email, or by the phone on their app profile, as the admin does. */
-const mine = (list, u) => { const t = tail(u.phone); return list.filter(c => (c.email && c.email === u.email) || (t && tail(c.phone) === t)); };
+/* Checks follow the email someone signs in with, and nothing else. A cleaner types their own phone number, so matching on it
+   would let anyone who knows a checked cleaner's number borrow their checks. */
+const mine = (list, u) => list.filter(c => c.email && c.email === u.email);
 const CHECKED = "SELECT lower(trim(email)) email,phone,rtw,rtw_date,rtw_how,rtw_until FROM contacts WHERE kind='cleaner' AND rtw='yes'";
 const PHONE = "(SELECT json_extract(data,'$.phone') FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) phone";
 
 /* Jobs are for over-18s only: they tick it when they join, or Adrian ticks it for them. No date of birth is kept. */
 export async function grown(env, uid) {
   const [u, c, p] = await env.DB.batch([env.DB.prepare(`SELECT lower(u.email) email,${PHONE} FROM users u WHERE u.id=?`).bind(uid), env.DB.prepare("SELECT id,lower(trim(email)) email,phone FROM contacts WHERE kind='cleaner'"),
-    env.DB.prepare("SELECT user_id,contact_id FROM profiles WHERE json_extract(data,'$.adult')='yes'")]);
+    env.DB.prepare("SELECT user_id,contact_id,json_extract(data,'$.adult') adult FROM profiles WHERE json_extract(data,'$.adult') IS NOT NULL")]);
   if (!u.results[0]) return false;
   const ids = new Set(mine(c.results, u.results[0]).map(x => x.id));
-  return p.results.some(x => x.user_id === uid || ids.has(x.contact_id));
+  const theirs = p.results.filter(x => x.user_id === uid || ids.has(x.contact_id));
+  // "no" = we know they're under 18, so filling the form in again doesn't undo it. Only Adrian's tick does.
+  return theirs.some(x => x.adult === "yes") && !theirs.some(x => x.adult === "no");
 }
 
 export async function canWork(env, uid, date) {

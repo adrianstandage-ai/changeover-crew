@@ -142,7 +142,7 @@ export async function gapsFor(env, jobs) {
     if (!isOn(c)) add("read", "Read the two agreements and switch them on");
     else if ((hosts.results.find(h => h.id === j.host_id) || {}).fterms !== agreed(c)) add("cust", "Their yes to your terms, from a one-invoice quote");
     if (j.team_id) {
-      const u = teams.results.find(t => t.id === j.team_id), t = u && tail(u.phone), all = u ? people.results.filter(p => (p.email && p.email === u.email) || (t && tail(p.phone) === t)).map(insOf).filter(Boolean) : [];
+      const u = teams.results.find(t => t.id === j.team_id), all = u ? people.results.filter(p => p.email && p.email === u.email).map(insOf).filter(Boolean) : []; // by email only, as in rtw.js
       if (!all.some(i => insOk(i, c, j.date))) add("ins", !all.length ? "The cleaner's insurance certificate" : all.some(i => i.until >= j.date) ? `The cleaner's insurance limit is lower than yours, ${big(c.lim)}` : "The cleaner's insurance runs out before this day");
     }
     if (g.length) out[j.id] = g;
