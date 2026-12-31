@@ -153,3 +153,6 @@
 .nxt{outline:3px solid var(--coral2);outline-offset:2px}.dn{text-align:center}.dn h2{padding:0 46px}.dn>.i{width:56px;height:56px;color:var(--ok);margin:6px auto 12px}.dn .b2{margin-top:12px}
 .who{font-size:16px;line-height:1.35;margin:10px 0 0;text-align:left;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.whot{font-size:18px;margin:0 0 10px;white-space:pre-line}
 .whof{margin:0 0 10px;font-size:17px}.whof b{display:block;font-size:14px;color:var(--soft)}
+.jw{margin:0 0 12px;white-space:pre-line;overflow-wrap:anywhere}.jm{background:#f7f3ea;border:1.5px solid rgba(16,40,42,.13);border-radius:14px;padding:14px;margin:0 0 12px}.jm p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px;user-select:all}.jm .b2{min-height:48px;margin:0}
+.pln>.b2.c.w{margin-bottom:10px}.jobr .b2.c.w,.jobs .b2.c.w{margin-bottom:10px}.jobr summary,.jobs summary{gap:10px}.jobr summary span,.jobs summary span{display:block;padding:8px 0}.jobr summary small,.jobs summary small{display:block;font:600 15px Figtree,sans-serif;color:var(--soft)}.jobr summary{font-size:18px}
+.pln .ac [data-a=todo],.jobr .ac [data-a=todo]{flex:0 0 64px}
