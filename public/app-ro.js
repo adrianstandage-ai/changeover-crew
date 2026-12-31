@@ -2,6 +2,13 @@
    Written by Claude. Still to be checked by a native speaker. test/romanian.test.mjs fails if anything is missing. */
 window.CC_APP_RO={
 /* signing in */
+"Before your first clean":"Înainte de prima curățenie",
+"Your form":"Formularul tău",
+"We've got it.":"L-am primit.",
+"Send us a photo of your certificate.":"Trimite-ne o poză cu certificatul.",
+"Adrian will arrange this with you.":"Adrian va stabili asta cu tine.",
+"Two references":"Două referințe",
+"Adrian will ask you for them.":"Adrian ți le va cere.",
 "Welcome":"Bun venit","Every checkout becomes a clean, automatically":"După fiecare check-out se programează automat o curățenie","Pick the date. We line up a cleaner":"Alegi data. Noi găsim pe cineva pentru curățenie",
 "Too many tries. Please wait a few minutes.":"Prea multe încercări. Așteaptă câteva minute.","Please enter a valid email.":"Scrie o adresă de email corectă.",
 "We have already sent you a few links. Please check your inbox and spam, or try again in an hour.":"Ți-am trimis deja câteva emailuri. Verifică inboxul și spamul sau încearcă din nou peste o oră.",

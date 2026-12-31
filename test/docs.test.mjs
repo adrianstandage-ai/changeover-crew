@@ -38,7 +38,7 @@ test("anything that isn't a photo or a PDF, is too big, or has a wrong link is t
 });
 test("from inside the app too, and the app says it's being checked", async () => {
   const { S, p, send } = await start(); S.db.prepare("UPDATE contacts SET ins='',chk_ins='' WHERE id=?").run(p.cid); assert.equal((await send("/api/app/team/doc", bytes(JPG), p.team)).status, 200); assert.equal((await send("/api/app/team/doc", bytes(JPG), p.host)).status, 404);
-  assert.deepEqual((await S.req("/api/app/me", { cookie: p.team })).j.checks, { rtw: true, ins: false, cert: true });
+  assert.deepEqual((await S.req("/api/app/me", { cookie: p.team })).j.checks, { rtw: true, ins: false, cert: true, ref: false });
 });
 test("one clean answered from its link: no sign-in, no address, and only by the cleaner it was offered to", async () => {
   const { S, p } = await start(), A = body => ({ cookie: p.admin, body }), offer = async () => { await S.req("/api/app/job", { cookie: p.host, body: { property_id: p.prop, date: day(5) } }); const id = S.one("SELECT MAX(id) n FROM jobs").n; await S.req("/api/admin/app/assign", A({ job_id: id, team_id: p.tid })); return { id, u: "/api/job?" + /job\?(c=[\w-]+)/.exec(S.mails.filter(m => m.to === "clean@example.test").at(-1).body)[1] }; };
