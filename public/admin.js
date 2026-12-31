@@ -284,10 +284,11 @@ function todoLate(t){return Math.max(0,Math.round((D8(today())-D8(t.due))/864e5)
 function jobText(t){var n=t.note||"",m=/\n-{3,}[ \t]*\n/.exec(n)||/copy this( into[^:\n]*)?:\s*/i.exec(n);if(m)return{why:n.slice(0,m.index).trim(),msg:n.slice(m.index+m[0].length).trim()};return/^(wa|c):/.test(t.go)?{why:"",msg:n}:{why:n,msg:""}}
 function links(s){return E(s).replace(/\b((?:https:\/\/)?(?:www\.)?(?:changeovercrew\.co\.uk|facebook\.com|nextdoor\.co\.uk|mail\.google\.com|gov\.uk)\/[^\s<]*[^\s<.,)])/g,function(m){return'<a target="_blank" rel="noopener" href="'+(/^https:/.test(m)?m:"https://"+m)+'">'+m+'</a>'})}
 /* Everything one job needs: why, the words to send, the one button that opens the right place, then Done, Later or Not needed. */
-function jobBody(t){var x=todoWho(t),j=jobText(t),nd=x&&/^need:/.test(t.go)&&x.c.nd,all=nd&&!nd.need.length,g=/^(wa|c|need):/.test(t.go)?"wa":t.go,ms=nd?nd.wa||"":j.msg,ph=x?x.phone:/^wa:/.test(t.go)?t.go.slice(3):"",web=/^(https:\/\/|\/(?!\/))/.test(t.go),w=' data-w="td:'+t.id+'"',open="";
+function jobBody(t){var x=todoWho(t),j=jobText(t),nd=x&&/^need:/.test(t.go)&&x.c.nd,all=nd&&!nd.need.length,g=/^(wa|c|need):/.test(t.go)?"wa":t.go,ms=nd?nd.wa||"":j.msg,ph=x?x.phone:/^wa:/.test(t.go)?t.go.slice(3):"",land=/^(0|\+?44)[12]/.test(String(ph||"").replace(/[\s()-]/g,""))&&x&&x.email,web=/^(https:\/\/|\/(?!\/))/.test(t.go),w=' data-w="td:'+t.id+'"',open="";
  var btn=function(href,icon,label,more){return'<a class="b2 c w" target="_blank" rel="noopener" href="'+E(href)+'"'+(more||"")+'>'+I(icon)+label+'</a>'};
- if(g==="wa"&&ph&&!all)open=btn(wa({phone:ph},ms),"message-circle","Open WhatsApp",w);
+ if(g==="wa"&&ph&&!land&&!all)open=btn(wa({phone:ph},ms),"message-circle","Open WhatsApp",w);
  else if(g==="wa"&&x&&x.email&&!all)open='<button class="b2 c w" data-a="mail" data-k="'+x.key+'"'+w+' data-t="'+E(nd?nd.mail.text:ms)+'">'+I("mail")+'Read and email</button>';
+ else if(/^mailto:/.test(t.go))open=btn(t.go+"?subject=Changeover%20Crew&body="+encodeURIComponent(ms),"mail","Open email",w);
  else if(web){var site=/nextdoor\./.test(t.go)?"Nextdoor":/facebook\./.test(t.go)?"Facebook":/mail\.google|^https:\/\/gmail/.test(t.go)?"Gmail":"the page";open=btn(t.go,"arrow-right",ms?"Copy and open "+site:"Open "+site,ms?w+' data-copy="'+t.id+'"':"")}
  else if(/^(ni|cis)$/.test(g))open='<button class="b2 c w" data-a="'+g+'">'+I("banknote")+'Open it</button>';
  else if(g==="ask")open='<button class="b2 c w" data-a="askall" data-k="'+t.id+'">'+I("mail")+'Read and send</button>';
