@@ -1,5 +1,6 @@
 /* Changeover Crew app: hosts + cleaning teams. Properties, jobs, iCal sync, team days off.
    Auth: emailed link per user, cookie cc_u = uid.exp.sig. Emails to non-admin people need RESEND_API_KEY (else only the owner gets email). */
+import { dropVideos } from "./request.js";
 import { planFor } from "./plan.js";
 import { findCleans } from "./find.js";
 import { notifyUser, notifyUsers, pushRoutes } from "./push.js";
@@ -244,6 +245,8 @@ export async function erasePerson(env, id) {
     ]);
   }
   await dropDocs(env, id);
+  await dropVideos(env, "contact_id=?", id);
+  await D.prepare("DELETE FROM requests WHERE contact_id=?").bind(id).run();
   await D.batch([D.prepare("DELETE FROM contacts WHERE id=?").bind(id), D.prepare("DELETE FROM weeks WHERE contact_id=?").bind(id), D.prepare("DELETE FROM outbox WHERE contact_id=? OR (?!='' AND email=?)").bind(id, c.email || "", c.email || ""), D.prepare("DELETE FROM profiles WHERE contact_id=? AND user_id IS NULL").bind(id), ...(c.email ? [D.prepare("DELETE FROM quotes WHERE lower(email)=?").bind(c.email)] : []), D.prepare("UPDATE invoices SET bill_to='',bill_addr='',lines=(SELECT json_group_array(json_remove(l.value,'$.place','$.was.place')) FROM json_each(invoices.lines) l) WHERE contact_id=?").bind(id), D.prepare("UPDATE profiles SET contact_id=NULL WHERE contact_id=?").bind(id)]);
 }
 

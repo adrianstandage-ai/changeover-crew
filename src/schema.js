@@ -3,7 +3,7 @@
 import { SEED } from "./areas.js";
 import { STORY } from "./news.js";
 import { LATE } from "./full.js";
-const SCHEMA = "20";
+const SCHEMA = "21";
 const TABLES = [
   `contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', name TEXT, business TEXT, email TEXT, phone TEXT, place TEXT, country TEXT, details TEXT, source TEXT, matched_with TEXT, notes TEXT, follow_up TEXT, created_at TEXT, updated_at TEXT)`,
   `settings(k TEXT PRIMARY KEY, v TEXT)`,
@@ -30,6 +30,7 @@ const TABLES = [
   `outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, email TEXT, contact_id INTEGER, kind TEXT, subject TEXT, ok INTEGER)`, // every email to a host or cleaner, see src/outbox.js
   `todos(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, note TEXT, due TEXT, go TEXT, made_at TEXT, done_at TEXT)`, // things Adrian has to do, see src/todo.js
   `weeks(contact_id INTEGER, week TEXT, days TEXT, same INTEGER, by TEXT, at TEXT, PRIMARY KEY(contact_id,week))`, // the days a cleaner says they're free one week (its Monday), see src/week.js
+  `requests(id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT UNIQUE, up TEXT, contact_id INTEGER, kind TEXT, name TEXT, lines TEXT, status TEXT, reply TEXT, by_us INTEGER DEFAULT 0, vkey TEXT DEFAULT '', vsize INTEGER DEFAULT 0, vtype TEXT, vat TEXT, made_at TEXT, answered_at TEXT)`, // filled in from the quote link, see src/request.js
   `docs(id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, key TEXT, type TEXT, size INTEGER, at TEXT, seen TEXT DEFAULT '')` // insurance certificates they've sent, see src/docs.js
 ];
 const COLUMNS = {
