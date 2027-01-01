@@ -475,5 +475,12 @@ window.CC_RO={
 "Or say hello on WhatsApp. You can send a photo of your insurance certificate there too.": "Sau scrie-i pe WhatsApp. Poți trimite acolo și o poză cu certificatul de asigurare.",
 "We can’t promise any amount of work yet, as we’re just starting.": "Suntem la început, așa că nu putem promite câte lucrări vor fi.",
 "Adrian will be in touch by WhatsApp or phone within 48 hours.": "Adrian te va contacta pe WhatsApp sau telefonic în 48 de ore.",
-"We can’t promise any amount of work yet, as we’re just starting. You can close this page now.": "Suntem la început, așa că nu putem promite câte lucrări vor fi. Poți închide pagina acum."
+"We can’t promise any amount of work yet, as we’re just starting. You can close this page now.": "Suntem la început, așa că nu putem promite câte lucrări vor fi. Poți închide pagina acum.",
+"Have you done any specialist work? (optional)": "Ai făcut lucrări specializate? (opțional)",
+"Ovens": "Cuptoare",
+"Carpets": "Covoare și mochete",
+"Mould": "Mucegai",
+"Hoarding or clearances": "Locuințe foarte aglomerate sau golire de case",
+"After-builders cleans": "Curățenie după constructori",
+"None of these": "Niciuna dintre acestea"
 };

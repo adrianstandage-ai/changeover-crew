@@ -302,5 +302,12 @@ window.CC_IT={
 "Email hello@changeovercrew.co.uk and we will reply.": "Scrivi a hello@changeovercrew.co.uk e ti risponderemo.",
 "Sending...": "Invio in corso...",
 "Thank you. We have your details. We will reply as soon as we can.": "Grazie. Abbiamo ricevuto i tuoi dati. Ti risponderemo appena possibile.",
-"Sorry, that did not send. Please try again in a moment.": "Spiacenti, non è stato inviato. Riprova tra un attimo."
+"Sorry, that did not send. Please try again in a moment.": "Spiacenti, non è stato inviato. Riprova tra un attimo.",
+"Have you done any specialist work? (optional)": "Hai già fatto lavori specializzati? (facoltativo)",
+"Ovens": "Forni",
+"Carpets": "Tappeti e moquette",
+"Mould": "Muffa",
+"Hoarding or clearances": "Case molto ingombre o sgomberi",
+"After-builders cleans": "Pulizie dopo i lavori edili",
+"None of these": "Nessuno di questi"
 };

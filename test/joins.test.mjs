@@ -82,3 +82,10 @@ test("school cleaning is asked only once everything else is sorted, and Adrian s
   let x = await prof(); assert.deepEqual([x.school, x.dbs, x.dbskind, x.dbsdate], ["yes", "yes", "enhanced", ""], "a date still to come isn't kept"); await say({ dbs: "yes", kind: "basic", date: day(-30) }); x = await prof(); assert.deepEqual([x.dbskind, x.dbsdate], ["basic", day(-30)]);
   assert.equal(x.phone, before.phone); await S.req("/api/app/team/profile", { cookie: p.team, body: before }); assert.equal((await prof()).school, "yes"); assert.equal(S.mails.length, n, "nobody is emailed"); assert.equal((await S.req("/api/app/team/school", { cookie: p.host, body: { want: "yes" } })).status >= 400, true);
 });
+
+test("specialist work on the join form is kept for the admin, and is optional", async () => {
+  const S = await app(), b = (email, spec) => ({ name: "Maria Test", phone: "07700900301", email, area: "RG21", over18: true, consent: true, ...(spec && { spec }) });
+  for (const [e, s] of [["a@example.test", ["ovens", "mould", "none", "made-up"]], ["b@example.test", ["none"]], ["c@example.test"]]) assert.equal((await S.req("/api/join", { body: b(e, s) })).status, 200);
+  const rows = (await S.req("/api/admin/list", { cookie: await S.admin() })).j.rows, of = e => rows.find(r => r.email === e).pf.spec;
+  assert.deepEqual([of("a@example.test"), of("b@example.test"), of("c@example.test")], [["ovens", "mould"], ["none"], undefined]);
+});
