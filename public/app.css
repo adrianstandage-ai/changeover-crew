@@ -115,3 +115,4 @@ button.cd.earn{display:block;width:100%;text-align:left;cursor:pointer;font-size
 .cd h3 small{font:600 17px Figtree,sans-serif;color:var(--soft);margin-left:6px}
 .upb{position:relative;cursor:pointer}.upb input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.upb:focus-within{outline:3px solid #e0a63a;outline-offset:3px}
 .setup .sh+ul{margin-top:14px}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 18px}.shots figure{margin:0}.shots img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;display:block}.shots figcaption{font-size:16px;padding-top:4px}.upb input[type=file]{position:absolute;opacity:0;width:1px;height:1px}

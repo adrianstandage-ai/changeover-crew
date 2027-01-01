@@ -72,5 +72,31 @@ window.CC_APP_RO={
 "Have you already got a DBS check?":"Ai deja o verificare DBS?","It's fine if not. We only want to know.":"E în regulă și dacă nu ai. Vrem doar să știm.","No, not yet":"Nu, încă nu","Yes, a basic one":"Da, una de bază (basic)","Yes, an enhanced one":"Da, una extinsă (enhanced)","Yes, but I'm not sure which":"Da, dar nu știu exact ce tip este","The date on it, if you have it":"Data de pe certificat, dacă o ai","Thank you. We've saved that.":"Mulțumim. Am salvat răspunsul.","Pick one first.":"Alege mai întâi o variantă.","Please send us everything else first.":"Te rugăm să ne trimiți mai întâi restul informațiilor.",
 /* sending the insurance certificate */
 "We have your certificate. Adrian is checking it.":"Avem certificatul tău. Adrian îl verifică.","We haven't seen it yet. Take a photo of your certificate and send it here.":"Încă nu l-am văzut. Fă o poză certificatului și trimite-o aici.","Add your certificate":"Adaugă certificatul","Your insurance certificate":"Certificatul tău de asigurare","Take a photo of it, or pick one you already have. A PDF is fine too.":"Fă-i o poză sau alege una pe care o ai deja. Merge și un PDF.","Choose or take a photo":"Alege sau fă o poză","Only Adrian can see it. Please don't send any ID this way.":"Doar Adrian îl vede. Te rugăm să nu trimiți acte de identitate aici.","Sending...":"Se trimite...","Got it. Thank you!":"L-am primit. Mulțumim!","We need to see your insurance before your first clean.":"Trebuie să vedem asigurarea ta înainte de prima curățenie.","That didn't save. Please try again.":"Nu s-a salvat. Încearcă din nou.",
-"That file is too big. Please send a photo of it instead.":"Fișierul e prea mare. Trimite mai bine o poză.","Please send a photo or a PDF.":"Trimite o poză sau un PDF.","Please send it to Adrian on WhatsApp instead.":"Trimite-l lui Adrian pe WhatsApp.","Please ask Adrian for a new link.":"Cere-i lui Adrian un link nou."
+"That file is too big. Please send a photo of it instead.":"Fișierul e prea mare. Trimite mai bine o poză.","Please send a photo or a PDF.":"Trimite o poză sau un PDF.","Please send it to Adrian on WhatsApp instead.":"Trimite-l lui Adrian pe WhatsApp.","Please ask Adrian for a new link.":"Cere-i lui Adrian un link nou.",
+/* room photos */
+"Kitchen and bathrooms first, hoover last":"Întâi bucătăria și baia, aspiratul la final",
+"Photos of the rooms":"Poze cu camerele",
+"First clean at %1: send two photos":"Prima curățenie la %1: trimite două poze",
+"One of the kitchen and one of the bathroom, when you've finished.":"Una cu bucătăria și una cu baia, după ce ai terminat.",
+"Add the photos":"Adaugă pozele",
+"Only the customer, the cleaner on this clean and Adrian can see these. Please leave out people, post and anything private.":"Le văd doar clientul, persoana care face această curățenie și Adrian. Te rugăm să nu apară oameni, scrisori sau lucruri private.",
+"Kitchen":"Bucătărie",
+"Bathroom":"Baie",
+"Bedroom":"Dormitor",
+"Living room":"Sufragerie",
+"Somewhere else":"Altundeva",
+"Before":"Înainte",
+"After":"După",
+"Remove":"Șterge",
+"Which room?":"Ce cameră?",
+"Before or after?":"Înainte sau după?",
+"Add a photo":"Adaugă o poză",
+"Photo saved. Thank you.":"Poza a fost salvată. Mulțumim.",
+"That didn't send. Please try again.":"Nu s-a trimis. Te rugăm să încerci din nou.",
+"You can't add photos to that clean.":"Nu poți adăuga poze la această curățenie.",
+"That photo has gone.":"Poza nu mai există.",
+"Pick the room first.":"Alege mai întâi camera.",
+"That photo is too big. Please try another.":"Poza e prea mare. Te rugăm să încerci alta.",
+"Please send a photo.":"Te rugăm să trimiți o poză.",
+"That clean has enough photos. Remove one first.":"Sunt destule poze la această curățenie. Șterge una mai întâi."
 };

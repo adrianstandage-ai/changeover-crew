@@ -15,6 +15,7 @@ import { listInvoices, shapeAll, strandedJobs, hostInvoices, hostSaysPaid } from
 import { FIX_ROUTE, JOB_ROUTE, ROUTE, agreed, cleanerTerms, customerTerms, big, coverOf, coverQuery, coverRow, gapsFor, isOn, OWED } from "./full.js";
 import { jobLink } from "./joblink.js";
 import { docApi, dropDocs } from "./docs.js";
+import { photoApi, FIRST, SHOTS } from "./photos.js";
 import { dayChanged, monday, weekApp, weeksOf } from "./week.js";
 import { json, hex, sign, same, clip, sendMail, limited, over, tapPage, formToken, stay } from "./worker.js";
 
@@ -287,7 +288,7 @@ async function meetings(env, where, uid) {
 /* Everything the app shows one person. */
 async function me(env, u) {
   if (u.role === "team") {
-    const jobs = await env.DB.prepare(`SELECT j.id,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,CASE WHEN j.route='full' THEN 1 ELSE 0 END "full",CASE WHEN j.route='full' THEN COALESCE(j.crew_paid,'') ELSE '' END crew_paid,p.name pname,p.address,p.city,p.notes pnotes,${isHome("j.host_id")} home FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND (j.status!='cancelled' OR ${OWED}) ORDER BY j.date`).bind(u.id, ahead(-400)).all();
+    const jobs = await env.DB.prepare(`SELECT j.id,${FIRST} first,${SHOTS} shots,j.date,j.checkout_time,j.next_checkin,j.status,j.notes,j.price,CASE WHEN j.route='full' THEN 1 ELSE 0 END "full",CASE WHEN j.route='full' THEN COALESCE(j.crew_paid,'') ELSE '' END crew_paid,p.name pname,p.address,p.city,p.notes pnotes,${isHome("j.host_id")} home FROM jobs j JOIN properties p ON p.id=j.property_id WHERE j.team_id=? AND j.date>=? AND (j.status!='cancelled' OR ${OWED}) ORDER BY j.date`).bind(u.id, ahead(-400)).all();
     const meet = await meetings(env, "j.team_id=?", u.id);
     const off = await env.DB.prepare("SELECT date FROM team_off WHERE user_id=? AND date>=?").bind(u.id, ahead(-1)).all();
     let pr = await profileOf(env, u.id);
@@ -385,9 +386,10 @@ export async function handleApp(env, req, url) {
   if (!p.startsWith("/api/app/")) return null;
   const u = await user(env, req);
   if (!u) return json({ error: "login" }, 401);
-  if (req.method !== "POST" && !["/api/app/me", "/api/app/push/key", "/api/app/alert"].includes(p)) return json({ error: "not found" }, 404); // changes are never made by a plain link
+  if (req.method !== "POST" && !["/api/app/me", "/api/app/push/key", "/api/app/alert", "/api/app/photo"].includes(p)) return json({ error: "not found" }, 404); // changes are never made by a plain link
   const now = new Date().toISOString(), who = u.name || u.email;
   if (p === "/api/app/me") return stay(await me(env, u), Number(/(?:^|; )cc_u=\d+\.(\d+)/.exec(req.headers.get("cookie"))[1]), STAY, () => session(env, u));
+  if (p === "/api/app/photo" || p.startsWith("/api/app/photo")) return photoApi(env, req, url, u);
   const body = async () => { try { const d = await req.json(); return d && typeof d === "object" ? d : {}; } catch { return {}; } };
   { const pr = await pushRoutes(env, p, req, u, body, json); if (pr) return pr; }
 
