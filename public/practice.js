@@ -56,6 +56,7 @@ function reply(p,b){
  if(p==="/api/app/lang"){S.lang=b.lang==="ro"?"ro":"en";save();return{ok:true}}
  if(p==="/api/app/msg"){S.msgs.push({us:0,body:String(b.body),at:new Date().toISOString(),seen:1});S.msgs.push({us:1,body:"This is only practice, so nobody gets your message. A real one comes straight to Adrian.",at:new Date().toISOString(),seen:0});save();return{ok:true,msgs:S.msgs}}
  if(p==="/api/app/msg/seen"){S.msgs.forEach(function(m){m.seen=1});save();return{ok:true}}
+ if(p.indexOf("/api/app/photo")===0)return{error:"This is only practice, so photos aren't saved."};
  if(p==="/api/app/logout"){S.inn=false;save();return{ok:true}}
  return{ok:true}}
 window.fetch=function(u,o){var x=new URL(typeof u==="string"?u:u.url,location.href);if(x.origin!==location.origin||x.pathname.indexOf("/api/")!==0||x.pathname==="/api/practice"&&!(o&&o.method==="POST"))return real(u,o);

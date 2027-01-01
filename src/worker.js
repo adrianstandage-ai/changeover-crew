@@ -19,7 +19,8 @@ import { KEEP_SENT, saveNoted, writeTo } from "./outbox.js";
 import { areaPage, sitemap } from "./areapage.js";
 import { complain, tick } from "./plan.js";
 import { eight, hello } from "./hello.js";
-import { rtwNotes, saveCheck, plusDays } from "./rtw.js";
+import { rtwNotes, saveCheck, saveFirm, plusDays } from "./rtw.js";
+import { adminPhotos, oldPhotos } from "./photos.js";
 import { quoteApi, quoteHtml, quoteOff, saveQuote } from "./quotes.js";
 import { linkInfo, linkName, oldVideos, requestsPage, sendRequest, sendVideo, sharedPage, video } from "./request.js";
 import { saveCover, saveIns, saveRoute, crewPaid, holdJob, setLate } from "./full.js";
@@ -164,6 +165,7 @@ async function timed(event, env) {
       await round(env); await nag(env); return;
     }
     await nag(env);
+    try { await oldPhotos(env); } catch (e) { console.error("Old photos not deleted:", e && e.message); }
     try { await oldVideos(env); } catch (e) { console.error("Old videos not deleted:", e && e.message); }
     let saved = true; try { await backup(env); } catch (e) { saved = false; console.error("Backup failed:", e && e.message); }
     try { await env.DB.batch([env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString()), env.DB.prepare("DELETE FROM weeks WHERE week<?").bind(new Date(Date.now() - KEEP_SENT * 864e5).toISOString().slice(0, 10))]); } catch (e) { console.error("Sent list not tidied:", e && e.name); }
@@ -173,7 +175,7 @@ async function timed(event, env) {
 /* A reminder that fails must never stop the backup or the messages. */
 const nag = async env => { try { await complain(env); } catch (e) { console.error("Reminder not sent:", e && e.message); } };
 
-const READS = ["/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/sent", "/api/admin/app/msgs", "/api/admin/doc", "/api/admin/video", "/api/admin/requestlink", "/admin/requests"];
+const READS = ["/api/admin/photos", "/api/admin/match", "/api/admin/list", "/api/admin/ledger", "/api/admin/app", "/api/admin/app/cleans", "/api/admin/app/crew", "/api/admin/app/story", "/api/admin/app/sent", "/api/admin/app/msgs", "/api/admin/doc", "/api/admin/video", "/api/admin/requestlink", "/admin/requests"];
 async function route(req, env, url, p) {
     await ensure(env);
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -362,6 +364,8 @@ async function route(req, env, url, p) {
     if (p === "/api/admin/docno" && req.method === "POST") return docNo(env, await req.json());
     if (p === "/api/admin/week" && req.method === "POST") return weekAdmin(env, await req.json());
     if (p === "/api/admin/rtw" && req.method === "POST") return saveCheck(env, await req.json());
+    if (p === "/api/admin/firm" && req.method === "POST") return saveFirm(env, await req.json());
+    if (p === "/api/admin/photos" && req.method === "GET") return adminPhotos(env, url);
     if (p === "/api/admin/route" && req.method === "POST") return saveRoute(env, await req.json());
     if (p === "/api/admin/cover" && req.method === "POST") return saveCover(env, await req.json());
     if (p === "/api/admin/ins" && req.method === "POST") return saveIns(env, await req.json());

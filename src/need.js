@@ -47,11 +47,11 @@ const TOWN = { en: t => `One quick extra: would you travel to ${t} for a clean? 
 /* x: {first, need, refs, link, rtw, town, lead, subject}. wa = the version for WhatsApp, when there's no email to send it to. */
 export function letterFor(x, lang = "en", wa = false) {
   const l = ASK[lang] ? lang : "en", named = x.first && x.first !== "there", [title, open, photo, rtw, end] = TEXT[l]({ ...x, wa, hi: named ? " " + x.first : "", to: named ? x.first + ", h" : "H", list: x.need.map(k => "- " + ASK[l][k === "refs" && x.refs === 1 ? "ref1" : k]).join("\n") });
-  return { title: x.subject || title, text: [open, ...(x.town ? [TOWN[l](x.town)] : []), ...(x.need.includes("insp") ? [photo] : []), ...(x.rtw ? [] : [rtw]), end].join("\n\n"), short: x.subject || title };
+  return { title: x.subject || title, text: [open, ...(x.town ? [TOWN[l](x.town)] : []), ...(x.need.includes("insp") ? [photo] : []), ...(x.rtw || x.firm ? [] : [rtw]), end].join("\n\n"), short: x.subject || title };
 }
 export const SAMPLE_ASK = { first: "Maria", need: ["insp", "hourly", "kit", "refs"], refs: 0, link: "https://changeovercrew.co.uk/finish?c=example" };
 
-export const PEOPLE = `SELECT c.id,c.name,c.email,c.phone,c.kit,c.hourly,c.chk_ins,c.chk_ref,c.ins,c.rtw,c.rtw_date,c.rtw_how,c.rtw_until,c.created_at,(SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd,u.id uid,u.lang,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) ud,
+export const PEOPLE = `SELECT c.id,c.name,c.email,c.phone,c.kit,c.hourly,c.chk_ins,c.chk_ref,c.ins,c.rtw,c.rtw_date,c.rtw_how,c.rtw_until,c.firm,c.created_at,(SELECT data FROM profiles WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) pd,u.id uid,u.lang,(SELECT data FROM profiles WHERE user_id=u.id ORDER BY id DESC LIMIT 1) ud,
   (SELECT COUNT(*) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked,(SELECT MAX(at) FROM outbox WHERE contact_id=c.id AND kind IN ('c_need','c_need_you') AND COALESCE(ok,1)=1) asked_on,
   (SELECT id FROM docs WHERE contact_id=c.id ORDER BY id DESC LIMIT 1) doc,(SELECT at FROM docs WHERE contact_id=c.id AND seen='' ORDER BY id DESC LIMIT 1) cert,(SELECT v FROM settings WHERE k='ask_town') town,(SELECT json_extract(v,'$."'||c.id||'"') FROM settings WHERE k='ask_lead') own
   FROM contacts c LEFT JOIN users u ON u.role='team' AND u.off=0 AND u.email=lower(trim(c.email)) WHERE c.kind='cleaner' AND c.status!='lost'`;

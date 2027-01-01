@@ -68,7 +68,7 @@ const insured = (l, d) => { let out = ""; for (const x of l) { let i = null; try
 export async function planFor(env, now = Date.now()) {
   const T = london(now), [js, people, ticks, sw] = await env.DB.batch([
     env.DB.prepare(JOBS).bind(add(T, -BACK), add(T, SEE), T),
-    env.DB.prepare("SELECT lower(trim(email)) email,phone,rtw,rtw_date,rtw_how,rtw_until,ins,chk_ins FROM contacts WHERE kind='cleaner'"),
+    env.DB.prepare("SELECT lower(trim(email)) email,phone,rtw,rtw_date,rtw_how,rtw_until,ins,chk_ins,firm FROM contacts WHERE kind='cleaner'"),
     env.DB.prepare("SELECT k.job_id,k.k,k.fp FROM ticks k JOIN jobs j ON j.id=k.job_id WHERE j.date>=? AND k.k NOT LIKE 'mail:%'").bind(add(T, -BACK)),
     env.DB.prepare("SELECT json_extract(v,'$.c_day') d FROM settings WHERE k='msgs'")
   ]);
